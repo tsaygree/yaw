@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:;">
+<title>YAW: UI mockup</title>
+<style>
+:root{--font:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;--disp:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:14px/1.43 var(--font);overflow:hidden;background:#000;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+svg{flex:none}
+[hidden]{display:none!important}
+
+/* ---------- theme tokens (Windows 11 inspired) ---------- */
+.t-light{color-scheme:light;--bg:rgba(243,243,243,.82);--bg-solid:#f3f3f3;--card:rgba(255,255,255,.7);--card-solid:#fbfbfb;--stroke:rgba(0,0,0,.06);--stroke2:rgba(0,0,0,.14);--text:#1a1a1a;--text2:#5c5c5c;--text3:#8b8b8b;--accent:#005fb8;--accent-hover:#1a6fc0;--on-accent:#fff;--ctrl:rgba(255,255,255,.75);--ctrl-hover:rgba(249,249,249,.55);--ctrl-stroke:rgba(0,0,0,.07);--ctrl-bottom:rgba(0,0,0,.17);--hover:rgba(0,0,0,.045);--press:rgba(0,0,0,.07);--seg:rgba(0,0,0,.035);--seg-on:#fff;--menu:rgba(249,249,249,.94);--tb:rgba(238,238,238,.84);--tl-night:#3b4a7c;--warn:#c42b1c;color:var(--text)}
+.t-dark{color-scheme:dark;--bg:rgba(32,32,32,.84);--bg-solid:#202020;--card:rgba(255,255,255,.05);--card-solid:#2b2b2b;--stroke:rgba(255,255,255,.07);--stroke2:rgba(255,255,255,.14);--text:#fff;--text2:#c8c8c8;--text3:#9d9d9d;--accent:#60cdff;--accent-hover:#5bbde8;--on-accent:#000;--ctrl:rgba(255,255,255,.06);--ctrl-hover:rgba(255,255,255,.09);--ctrl-stroke:rgba(255,255,255,.07);--ctrl-bottom:rgba(255,255,255,.1);--hover:rgba(255,255,255,.06);--press:rgba(255,255,255,.04);--seg:rgba(0,0,0,.22);--seg-on:rgba(255,255,255,.1);--menu:rgba(44,44,44,.95);--tb:rgba(28,28,28,.86);--tl-night:#3a4888;--warn:#ff99a4;color:var(--text)}
+
+/* ---------- mockup control bar (not part of the app) ---------- */
+.mockbar{position:fixed;top:0;left:0;right:0;height:48px;display:flex;align-items:center;gap:18px;padding:0 16px;background:#fafafa;color:#1b1b1b;border-bottom:1px solid #d6d6d6;z-index:100;font-size:13px;white-space:nowrap}
+.mockbar .tag{font-weight:600;padding:3px 8px;border-radius:4px;background:#ffe8a3}
+.mockbar .grp{display:flex;align-items:center;gap:8px}
+.mockbar button{border:1px solid #c8c8c8;background:#fff;border-radius:4px;padding:3px 10px;cursor:pointer}
+.mockbar button.on{background:#005fb8;border-color:#005fb8;color:#fff}
+.mseg{display:inline-flex}
+.mseg button{border-radius:0}
+.mseg button:first-child{border-radius:4px 0 0 4px}
+.mseg button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.mockbar input[type=range]{width:220px;accent-color:#005fb8}
+.mockbar b{font-variant-numeric:tabular-nums;min-width:86px}
+.mockbar .hint{color:#666;margin-left:auto;overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+/* ---------- fake Windows desktop ---------- */
+.desktop{position:fixed;top:48px;left:0;right:0;bottom:0;overflow:hidden}
+.wall{position:absolute;inset:0;opacity:0;transition:opacity .9s ease}
+
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;background:var(--tb);backdrop-filter:blur(40px) saturate(1.5);border-top:1px solid var(--stroke);display:flex;align-items:center;justify-content:center;transition:background-color .5s,color .5s;z-index:10}
+.tb-apps{display:flex;gap:4px}
+.tb-app{width:40px;height:40px;border-radius:4px;display:grid;place-items:center;position:relative;border:0;background:none;padding:0}
+.tb-app:hover{background:var(--hover)}
+.tb-app.running::after{content:"";position:absolute;bottom:2px;left:50%;width:16px;height:3px;margin-left:-8px;border-radius:2px;background:var(--accent)}
+.tb-tray{position:absolute;right:6px;top:4px;bottom:4px;display:flex;align-items:center;gap:2px;font-size:12px}
+.tb-ico{height:40px;min-width:30px;padding:0 6px;border-radius:4px;display:grid;place-items:center;border:0;background:none;color:var(--text)}
+.tb-ico:hover{background:var(--hover)}
+.tb-clock{padding:0 8px;text-align:right;line-height:1.35;font-variant-numeric:tabular-nums}
+
+/* ---------- app window ---------- */
+.window{position:absolute;left:50%;top:calc(50% - 24px);transform:translate(-50%,-50%);width:min(1080px,95vw);height:min(800px,calc(100% - 72px));display:flex;flex-direction:column;border-radius:8px;overflow:hidden;background:var(--bg);backdrop-filter:blur(60px) saturate(1.3);border:1px solid var(--stroke2);box-shadow:0 32px 64px rgba(0,0,0,.35),0 2px 21px rgba(0,0,0,.2);transition:opacity .18s,transform .18s,background-color .4s,color .4s;z-index:5}
+.window.pages{width:min(1000px,95vw)}
+.window.hidden{opacity:0;transform:translate(-50%,-47%) scale(.97);pointer-events:none}
+.titlebar{height:40px;flex:none;display:flex;align-items:center;gap:10px;padding-left:14px;font-size:12px;user-select:none}
+.caps{margin-left:auto;display:flex;align-self:stretch}
+.cap{width:46px;border:0;background:transparent;display:grid;place-items:center}
+.cap:hover{background:var(--hover)}
+.cap.close:hover{background:#c42b1c;color:#fff}
+.wbody{flex:1;min-height:0;display:flex}
+.content{flex:1;min-width:0;overflow:auto;padding:0 20px 20px}
+.content::-webkit-scrollbar{width:12px}
+.content::-webkit-scrollbar-thumb{background:var(--stroke2);border-radius:6px;border:4px solid transparent;background-clip:content-box}
+
+.card{background:var(--card);border:1px solid var(--stroke);border-radius:8px}
+.muted{color:var(--text2)}
+.small{font-size:12px}
+.b{font-weight:600}
+.inline{display:inline-flex;align-items:center;gap:8px}
+.inline.wrap{flex-wrap:wrap}
+.gap{width:14px}
+.ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.warn{color:var(--warn);font-size:12px}
+
+/* ---------- controls ---------- */
+.btn{min-height:32px;padding:4px 12px;border-radius:4px;border:1px solid var(--ctrl-stroke);border-bottom-color:var(--ctrl-bottom);background:var(--ctrl);cursor:pointer;white-space:nowrap;color:var(--text)}
+.btn:hover{background:var(--ctrl-hover)}
+.btn:active{background:var(--press);color:var(--text2)}
+.btn[disabled]{opacity:.55;cursor:default;background:var(--ctrl)}
+.btn.sm{min-height:28px;padding:2px 10px;font-size:13px}
+.link{border:0;background:none;color:var(--accent);cursor:pointer;padding:0}
+.link:hover{text-decoration:underline}
+.seg{display:inline-flex;padding:2px;gap:2px;border-radius:6px;background:var(--seg);border:1px solid var(--ctrl-stroke)}
+.seg button{border:0;background:transparent;padding:4px 12px;border-radius:4px;cursor:pointer;color:var(--text2);white-space:nowrap}
+.seg button:hover{color:var(--text);background:var(--hover)}
+.seg button.on{background:var(--seg-on);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12),inset 0 -2px 0 var(--accent)}
+.tog{display:inline-flex;align-items:center;gap:10px;cursor:pointer;border:0;background:none;padding:0;color:var(--text)}
+.tog span{font-size:13px;color:var(--text2);min-width:22px;text-align:right}
+.tog i{width:40px;height:20px;border-radius:10px;border:1px solid var(--text2);position:relative;transition:background .15s}
+.tog i::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:50%;background:var(--text2);transition:left .15s,background .15s}
+.tog.on i{background:var(--accent);border-color:var(--accent)}
+.tog.on i::after{left:23px;background:var(--on-accent)}
+.field{height:32px;padding:0 10px;border-radius:4px;border:1px solid var(--ctrl-stroke);border-bottom-color:var(--ctrl-bottom);background:var(--ctrl);color:var(--text);font:inherit;outline:none}
+.field:hover{background:var(--ctrl-hover)}
+.field:focus{border-bottom:2px solid var(--accent);background:var(--card-solid)}
+.field.time{width:68px;text-align:center;font-variant-numeric:tabular-nums}
+.field.num{width:72px}
+.field.bad{border-bottom:2px solid var(--warn)}
+.sel{position:relative;display:inline-flex}
+.sel select{appearance:none;padding-right:30px;min-width:124px;cursor:pointer}
+.sel svg{position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text2)}
+.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--text)}
+.chk input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+.path{display:flex;gap:8px;align-items:center;min-width:0}
+.path-text{flex:1;min-width:0;height:32px;line-height:30px;padding:0 10px;border-radius:4px;border:1px solid var(--ctrl-stroke);background:var(--seg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- pictures, colors ---------- */
+.thumbs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.thumb{width:48px;height:28px;border-radius:4px;background-size:cover;background-position:center;border:1px solid var(--stroke2)}
+.thumb.cur{outline:2px solid var(--accent);outline-offset:1px}
+.folder-meta{display:flex;align-items:center;gap:14px;margin:2px 0 8px}
+.sw{width:26px;height:26px;border-radius:4px;border:1px solid rgba(128,128,128,.45);padding:0;cursor:pointer;display:inline-grid;place-items:center;transition:transform .08s}
+.sw:hover{transform:scale(1.1)}
+.sw.sel{box-shadow:0 0 0 2px var(--bg-solid),0 0 0 4px var(--text)}
+.pal-grid{display:grid;grid-template-columns:repeat(8,26px);gap:6px}
+.pal-foot{display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap}
+.pal-foot .muted{margin-right:2px}
+.pal-foot .btn{margin-left:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 2px 0 4px;border-radius:6px;border:1px solid var(--ctrl-stroke);background:var(--ctrl);cursor:grab}
+.chip .sw{width:22px;height:22px;cursor:grab}
+.chip .sw:hover{transform:none}
+.chip.cur{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.chip.dragging{opacity:.35}
+.chip .x{width:22px;height:22px;border:0;border-radius:4px;background:none;color:var(--text2);cursor:pointer;display:grid;place-items:center;padding:0}
+.chip .x:hover{background:var(--hover);color:var(--text)}
+
+/* ---------- preview (mini desktop) ---------- */
+.pv{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000;box-shadow:0 0 0 1px var(--stroke2),0 4px 12px rgba(0,0,0,.15);user-select:none}
+.pv .bg{position:absolute;inset:0;transition:background-color .6s}
+.mini-win{position:absolute;left:16%;top:13%;width:46%;height:54%;border-radius:4px;background:var(--bg-solid);box-shadow:0 4px 14px rgba(0,0,0,.35);padding:5%;display:flex;flex-direction:column;gap:7%;transition:background-color .4s}
+.mini-win .mt{height:10%;width:42%;border-radius:2px;background:var(--text);opacity:.55}
+.mini-win .ml{height:7%;border-radius:2px;background:var(--stroke2)}
+.mini-tb{position:absolute;left:0;right:0;bottom:0;height:9%;background:var(--tb);display:flex;align-items:center;justify-content:center;gap:2.4%}
+.mini-tb i{width:3.4%;aspect-ratio:1;border-radius:2px;background:var(--text);opacity:.4}
+.mini-tb i:first-child{background:#0a84ff;opacity:1}
+.pv-badge{position:absolute;top:6px;left:6px;font-size:10.5px;line-height:1;padding:4px 7px;border-radius:10px;background:rgba(0,0,0,.55);color:#fff}
+.pv-cap{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:6px;min-height:18px;min-width:0;max-width:100%}
+.pv-cap .sw{width:12px;height:12px;border-radius:3px;cursor:default}
+.pv-cap .sw:hover{transform:none}
+
+/* ---------- side-by-side layout ---------- */
+.sched{padding:14px 16px 12px;margin-top:2px}
+.sched-head{display:flex;align-items:flex-start;gap:16px}
+.sched-head .grow{flex:1;min-width:0}
+.h2{font:600 16px/1.3 var(--disp)}
+.status{color:var(--text2);margin-top:2px}
+.sched-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 2px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.theme{padding:16px;transition:border-color .3s}
+.theme.active{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.th-top{display:grid;grid-template-columns:208px minmax(0,1fr);gap:16px;align-items:start;margin-bottom:12px}
+.th-info{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:0}
+.th-name{display:flex;align-items:center;gap:8px;font:600 20px/1.2 var(--disp)}
+.pill{font:600 11px/1.2 var(--font);padding:3px 8px;border-radius:10px;background:var(--accent);color:var(--on-accent)}
+.rows{display:flex;flex-direction:column;gap:2px;border-top:1px solid var(--stroke);padding-top:10px}
+.row{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;column-gap:12px;min-height:38px}
+.row>.lbl{color:var(--text2)}
+.row.full{grid-template-columns:minmax(0,1fr);padding:4px 0}
+.note{margin:4px 0;color:var(--text2);font-size:13px;line-height:1.5}
+.footer{display:flex;align-items:center;gap:16px;margin-top:14px;padding:10px 16px}
+.footer .grow{flex:1}
+@media (max-width:1100px){.cols{grid-template-columns:1fr}}
+
+/* ---------- timeline ---------- */
+.tl{position:relative;height:72px;margin:4px 14px 0}
+.tl-bar{position:absolute;left:0;right:0;top:28px;height:14px;border-radius:7px;background:var(--tl-night);overflow:hidden}
+.tl-seg{position:absolute;top:0;bottom:0;background:linear-gradient(90deg,#ffcb63,#ffe9a6 50%,#ffcb63)}
+.tl-now{position:absolute;top:24px;height:22px;width:2px;margin-left:-1px;background:#e81123;border-radius:1px;pointer-events:none}
+.tl-now::before{content:"";position:absolute;top:-6px;left:-4px;border:5px solid transparent;border-top-color:#e81123}
+.tl-handle{position:absolute;top:21px;width:28px;height:28px;margin-left:-14px;border-radius:50%;display:grid;place-items:center;cursor:ew-resize;background:var(--card-solid);border:1px solid var(--stroke2);box-shadow:0 2px 6px rgba(0,0,0,.28);color:var(--text);touch-action:none;z-index:2}
+.tl-handle:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent),0 2px 6px rgba(0,0,0,.28)}
+.tl-handle .lbl{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tl-ticks span{position:absolute;top:54px;transform:translateX(-50%);font-size:11px;color:var(--text3);font-variant-numeric:tabular-nums}
+
+/* ---------- pages layout ---------- */
+.nav{width:232px;flex:none;padding:4px 8px 12px;display:flex;flex-direction:column;gap:2px}
+.nav-item{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:4px;border:0;background:none;cursor:pointer;position:relative;text-align:left;color:var(--text)}
+.nav-item:hover{background:var(--hover)}
+.nav-item.on{background:var(--hover);font-weight:600}
+.nav-item.on::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}
+.nav-spacer{flex:1}
+.content.pg{padding:0 28px 24px 12px}
+.h1{font:600 28px/1.3 var(--disp);margin:6px 0 0;display:flex;align-items:center;gap:12px}
+.h1-sub{color:var(--text2);margin:2px 0 16px}
+.srows{display:flex;flex-direction:column;gap:4px;max-width:820px}
+.srow{display:flex;align-items:center;gap:16px;min-height:64px;padding:10px 16px}
+.srow.col{display:block;padding:14px 16px}
+.srow.col>.s-lbl{margin-bottom:10px}
+.s-lbl{flex:1;min-width:0}
+.s-desc{font-size:12px;color:var(--text2)}
+.s-ctl{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;max-width:60%}
+.s-ctl .path{width:420px;max-width:100%}
+.hero{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:20px;align-items:start;margin-bottom:16px;max-width:820px}
+.sched-p{padding:14px 16px 10px;margin-bottom:12px;max-width:820px}
+
+/* ---------- tray menu, toast ---------- */
+.traymenu{position:absolute;right:120px;bottom:56px;width:272px;padding:4px;border-radius:8px;background:var(--menu);backdrop-filter:blur(30px);border:1px solid var(--stroke2);box-shadow:0 8px 16px rgba(0,0,0,.26);display:none;z-index:20}
+.traymenu.open{display:block;animation:pop .12s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.traymenu button{display:flex;align-items:center;gap:12px;width:100%;height:34px;padding:0 12px;border:0;border-radius:4px;background:none;text-align:left;color:var(--text);cursor:default}
+.traymenu button:hover:not([disabled]){background:var(--hover)}
+.traymenu button[disabled]{color:var(--text3)}
+.tm-head{display:flex;gap:10px;align-items:center;padding:8px 12px 6px}
+.tm-sep{height:1px;background:var(--stroke2);margin:4px 0}
+.tm-sub{position:relative}
+.tm-sub .chev{margin-left:auto;display:grid}
+.tm-subm{position:absolute;right:calc(100% + 4px);bottom:-4px;width:176px;padding:4px;border-radius:8px;background:var(--menu);border:1px solid var(--stroke2);box-shadow:0 8px 16px rgba(0,0,0,.26);display:none}
+.tm-sub:hover .tm-subm{display:block}
+.toast{position:absolute;right:12px;bottom:60px;width:364px;padding:14px 16px;border-radius:8px;background:var(--menu);backdrop-filter:blur(30px);border:1px solid var(--stroke2);box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:flex-start;opacity:0;transform:translateX(20px);transition:.25s;pointer-events:none;z-index:30}
+.toast.show{opacity:1;transform:none}
+</style>
+</head>
+<body>
+
+<!-- shared app icon -->
+<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+  <defs>
+    <linearGradient id="yaw-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd76e"/><stop offset="1" stop-color="#ff9d57"/></linearGradient>
+    <linearGradient id="yaw-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d4f93"/><stop offset="1" stop-color="#121a3a"/></linearGradient>
+    <clipPath id="yaw-c"><rect x="2" y="2" width="28" height="28" rx="7"/></clipPath>
+  </defs>
+  <symbol id="yaw" viewBox="0 0 32 32">
+    <g clip-path="url(#yaw-c)"><rect x="2" y="2" width="28" height="28" fill="url(#yaw-b)"/><path d="M2 2H30L2 30Z" fill="url(#yaw-a)"/></g>
+    <circle cx="10.5" cy="10.5" r="3.4" fill="#fffaf0"/>
+    <path d="M24.2 19.2a4.4 4.4 0 1 1-4.7-4.7 3.4 3.4 0 0 0 4.7 4.7z" fill="#e9edff"/>
+  </symbol>
+</svg>
+
+<div class="mockbar">
+  <span class="tag">YAW mockup</span>
+  <div class="grp"><span>Layout</span><div class="mseg"><button data-mlayout="side">Side by side</button><button data-mlayout="pages">Pages</button></div></div>
+  <div class="grp"><span>Simulated time</span><input type="range" id="timeRange" min="0" max="1435" step="5"><b id="timeLbl"></b><button data-act="real">Real time</button></div>
+  <button id="startBtn" data-act="start" hidden>Start YAW</button>
+  <span class="hint">Drag the time to watch YAW switch. Tray icon: click opens settings, right-click shows the menu. Slideshows run at demo speed (1 minute = 2 seconds).</span>
+</div>
+
+<div class="desktop">
+  <div class="wall" id="wallA"></div>
+  <div class="wall" id="wallB"></div>
+
+  <div class="window" id="win">
+    <div class="titlebar">
+      <svg width="16" height="16"><use href="#yaw"/></svg><span>YAW</span>
+      <div class="caps">
+        <button class="cap" data-act="min" title="Minimize"></button>
+        <button class="cap" title="Maximize"></button>
+        <button class="cap close" data-act="close" title="Close"></button>
+      </div>
+    </div>
+    <div class="wbody" id="winbody"></div>
+  </div>
+
+  <div class="taskbar" id="taskbar">
+    <div class="tb-apps" id="tbApps"></div>
+    <div class="tb-tray">
+      <button class="tb-ico" title="Show hidden icons" id="tbChev"></button>
+      <button class="tb-ico" id="trayBtn" data-act="open"><svg width="16" height="16"><use href="#yaw"/></svg></button>
+      <span class="tb-ico" id="tbSys"></span>
+      <div class="tb-clock" id="clock"></div>
+    </div>
+  </div>
+
+  <div class="traymenu" id="traymenu"></div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<input type="color" id="cpick" style="position:fixed;left:-200px;top:0" tabindex="-1">
+
+<script>
+'use strict';
+/* ================= helpers ================= */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const pad = n => String(n).padStart(2, '0');
+const norm = m => ((m % 1440) + 1440) % 1440;
+const fmt = m => { m = norm(m); return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
+const pct = m => (m / 1440 * 100).toFixed(3) + '%';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ucfirst = s => s[0].toUpperCase() + s.slice(1);
+const other = k => (k === 'light' ? 'dark' : 'light');
+const NAME = { light: 'Light', dark: 'Dark' };
+const realNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const dur = m => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
+const parseTime = v => { const r = /^\s*(\d{1,2})[:.]?(\d{2})\s*$/.exec(v || ''); if (!r) return null; const h = +r[1], m = +r[2]; return h < 24 && m < 60 ? h * 60 + m : null; };
+const styleStr = o => Object.entries(o).map(([k, v]) => k.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + ':' + v).join(';');
+const contrast = hex => { const n = parseInt(hex.slice(1), 16); const r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255; return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6 ? '#000' : '#fff'; };
+
+/* ================= icons ================= */
+const sv = (s, body) => `<svg width="${s}" height="${s}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const I = {
+  sun: (s = 16) => sv(s, '<circle cx="8" cy="8" r="2.9"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1.05 1.05M11.45 11.45l1.05 1.05M3.5 12.5l1.05-1.05M11.45 4.55l1.05-1.05"/>'),
+  moon: (s = 16) => sv(s, '<path d="M13.4 9.7A5.6 5.6 0 0 1 6.3 2.6a5.6 5.6 0 1 0 7.1 7.1z"/>'),
+  clock: (s = 16) => sv(s, '<circle cx="8" cy="8" r="6.2"/><path d="M8 4.6V8l2.3 1.5"/>'),
+  gear: (s = 16) => sv(s, '<circle cx="8" cy="8" r="2.1"/><path d="M8 1.7l1.1 1.6 1.9-.4.4 1.9 1.6 1.1-1 1.7 1 1.7-1.6 1.1-.4 1.9-1.9-.4L8 14.3l-1.1-1.6-1.9.4-.4-1.9-1.6-1.1 1-1.7-1-1.7 1.6-1.1.4-1.9 1.9.4z"/>'),
+  chev: sv(12, '<path d="M4 6l4 4 4-4"/>'),
+  chevR: sv(12, '<path d="M6 4l4 4-4 4"/>'),
+  chevU: sv(14, '<path d="M4 10l4-4 4 4"/>'),
+  next: sv(16, '<path d="M3.5 3.5l6 4.5-6 4.5zM12 3.5v9"/>'),
+  pause: sv(16, '<path d="M5.5 3.5v9M10.5 3.5v9"/>'),
+  play: sv(16, '<path d="M5 3.5l7 4.5-7 4.5z"/>'),
+  power: sv(16, '<path d="M8 2v5.5"/><path d="M4.6 4.4a5 5 0 1 0 6.8 0"/>'),
+  x: sv(12, '<path d="M4 4l8 8M12 4l-8 8"/>'),
+  min: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5.5h10" stroke="currentColor"/></svg>',
+  max: '<svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor"/></svg>',
+  close: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor"/></svg>',
+  wifi: sv(16, '<path d="M2 6.2a8.5 8.5 0 0 1 12 0M4.2 8.5a5.3 5.3 0 0 1 7.6 0M6.4 10.8a2.2 2.2 0 0 1 3.2 0"/><circle cx="8" cy="13" r=".6" fill="currentColor"/>'),
+  vol: sv(16, '<path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/>'),
+};
+const appIcon = s => `<svg width="${s}" height="${s}"><use href="#yaw"/></svg>`;
+const check = c => `<svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="${contrast(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+/* ================= sample pictures (generated locally, no network) ================= */
+const enc = s => encodeURIComponent(s).replace(/[()'!*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+const rng = seed => { let r = seed; return () => (r = (r * 16807) % 2147483647) / 2147483647; };
+function scene(o) {
+  const { w, h } = o, X = v => (v * w).toFixed(1), Y = v => (v * h).toFixed(1);
+  const pts = p => p.map((v, i) => (i % 2 ? Y(v) : X(v))).join(' ');
+  let s = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}'><defs><linearGradient id='s' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='${o.sky[0]}'/><stop offset='1' stop-color='${o.sky[1]}'/></linearGradient></defs><rect width='${w}' height='${h}' fill='url(#s)'/>`;
+  if (o.stars) { const rnd = rng(o.seed || 7); for (let i = 0; i < o.stars; i++) s += `<circle cx='${X(rnd())}' cy='${Y(rnd() * 0.62)}' r='${((0.8 + rnd() * 2.2) * w / 1600).toFixed(2)}' fill='#fff' opacity='${(0.35 + rnd() * 0.65).toFixed(2)}'/>`; }
+  for (const g of o.glow || []) s += `<ellipse cx='${X(g[0])}' cy='${Y(g[1])}' rx='${X(g[2])}' ry='${Y(g[3])}' fill='${g[4]}' opacity='${g[5]}'/>`;
+  if (o.sun) s += `<circle cx='${X(o.sun[0])}' cy='${Y(o.sun[1])}' r='${(o.sun[2] * Math.min(w, h)).toFixed(1)}' fill='${o.sun[3]}'/>`;
+  for (const L of o.layers || []) s += `<polygon points='${pts(L[1])}' fill='${L[0]}'${L[2] != null ? ` opacity='${L[2]}'` : ''}/>`;
+  for (const R of o.rects || []) s += `<rect x='${X(R[0])}' y='${Y(R[1])}' width='${X(R[2])}' height='${Y(R[3])}' fill='${R[4]}'/>`;
+  return 'data:image/svg+xml,' + enc(s + '</svg>');
+}
+function patternSrc() {
+  const s = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'><rect width='240' height='240' fill='#eef2f8'/><circle cx='0' cy='0' r='110' fill='#9cc0e8'/><circle cx='240' cy='240' r='110' fill='#f4c095'/><circle cx='240' cy='0' r='62' fill='#a8d5b5'/><circle cx='0' cy='240' r='62' fill='#c9b6e4'/><circle cx='120' cy='120' r='34' fill='#fff' opacity='.85'/></svg>`;
+  return 'data:image/svg+xml,' + enc(s);
+}
+const cityRects = (() => { const rnd = rng(4), out = [], lit = []; let x = 0; while (x < 1) { const bw = 0.04 + rnd() * 0.06, bh = 0.18 + rnd() * 0.34; out.push([x, 1 - bh, bw + 0.003, bh, rnd() > 0.5 ? '#0b1324' : '#111b31']); for (let j = 0; j < 4; j++) if (rnd() > 0.35) lit.push([x + 0.008 + rnd() * (bw - 0.02), 1 - bh + 0.03 + rnd() * (bh - 0.08), 0.006, 0.014, '#f5d47a']); x += bw; } return out.concat(lit); })();
+
+const DAYDIR = 'C:\\Users\\you\\Pictures\\Day', NIGHTDIR = 'C:\\Users\\you\\Pictures\\Night';
+const PICS = {
+  [DAYDIR]: [
+    { name: 'alpine-morning.jpg', w: 2400, h: 1600, src: scene({ w: 2400, h: 1600, sky: ['#7fb6f0', '#e3f1ff'], sun: [.74, .26, .07, '#fff6cf'], layers: [['#a9c1dc', [0, .62, .14, .4, .29, .57, .45, .33, .61, .58, .77, .38, 1, .56, 1, 1, 0, 1]], ['#6f8fb2', [0, .72, .18, .55, .35, .7, .52, .5, .7, .72, .86, .58, 1, .7, 1, 1, 0, 1]], ['#3f6b4f', [0, .84, .25, .74, .5, .86, .75, .76, 1, .85, 1, 1, 0, 1]]] }) },
+    { name: 'meadow.jpg', w: 1920, h: 1080, src: scene({ w: 1920, h: 1080, sky: ['#9cc4f7', '#d9efff'], sun: [.2, .24, .06, '#fffbe3'], layers: [['#8fd18a', [0, .66, .3, .56, .6, .7, 1, .58, 1, 1, 0, 1]], ['#55ad5b', [0, .82, .35, .72, .7, .86, 1, .76, 1, 1, 0, 1]], ['#3d8b45', [0, .94, .5, .88, 1, .95, 1, 1, 0, 1]]] }) },
+    { name: 'coast.jpg', w: 1600, h: 1200, src: scene({ w: 1600, h: 1200, sky: ['#ffd9b8', '#ffb08a'], sun: [.5, .52, .1, '#fff0c4'], layers: [['#2f7fb8', [0, .6, 1, .6, 1, 1, 0, 1]], ['#2a6d9e', [0, .7, 1, .68, 1, 1, 0, 1], .8], ['#f2d6a2', [0, .84, .45, .79, 1, .88, 1, 1, 0, 1]]] }) },
+    { name: 'dunes.jpg', w: 2560, h: 1440, src: scene({ w: 2560, h: 1440, sky: ['#f8d77b', '#fdab86'], sun: [.8, .3, .05, '#fffaf0'], layers: [['#e7a764', [0, .66, .35, .52, .7, .7, 1, .58, 1, 1, 0, 1]], ['#cf8443', [0, .86, .45, .68, 1, .88, 1, 1, 0, 1]]] }) },
+    { name: 'birches.jpg', w: 1080, h: 1620, src: scene({ w: 1080, h: 1620, sky: ['#cdeccf', '#8fcf9b'], layers: [['#6fae78', [0, .7, .5, .62, 1, .72, 1, 1, 0, 1]]], rects: [[.16, .1, .05, .9, '#f4f2ea'], [.42, .04, .06, .96, '#f7f5ee'], [.7, .16, .045, .84, '#efede4'], [0, .9, 1, .1, '#4f8f58']] }) },
+    { name: 'pattern.png', w: 240, h: 240, src: patternSrc() },
+  ],
+  [NIGHTDIR]: [
+    { name: 'aurora.jpg', w: 2400, h: 1350, src: scene({ w: 2400, h: 1350, sky: ['#06141f', '#173544'], stars: 90, seed: 3, glow: [[.4, .32, .5, .12, '#3ddc97', .35], [.62, .24, .35, .08, '#7cf0c0', .25]], layers: [['#0b1a24', [0, .78, .2, .6, .4, .75, .6, .55, .8, .74, 1, .62, 1, 1, 0, 1]]] }) },
+    { name: 'city-night.jpg', w: 1920, h: 1080, src: scene({ w: 1920, h: 1080, sky: ['#101a2e', '#2a3f63'], stars: 40, seed: 11, sun: [.82, .2, .05, '#f3efd9'], rects: cityRects }) },
+    { name: 'moon-lake.jpg', w: 1600, h: 1200, src: scene({ w: 1600, h: 1200, sky: ['#1c3770', '#2f5596'], stars: 50, seed: 5, sun: [.3, .25, .06, '#f2f0e1'], layers: [['#14284e', [0, .6, .25, .42, .5, .58, .75, .44, 1, .6, 1, 1, 0, 1]], ['#1d3d74', [0, .66, 1, .66, 1, 1, 0, 1]]] }) },
+    { name: 'stars.jpg', w: 1080, h: 1920, src: scene({ w: 1080, h: 1920, sky: ['#000428', '#004e92'], stars: 120, seed: 9, layers: [['#020b1f', [0, .86, .5, .8, 1, .88, 1, 1, 0, 1]]] }) },
+  ],
+};
+const ALLPICS = Object.entries(PICS).flatMap(([dir, list]) => list.map(p => Object.assign(p, { path: dir + '\\' + p.name })));
+const picByPath = p => ALLPICS.find(x => x.path === p);
+
+const PALETTE = ['#FFFFFF', '#F3F3F3', '#E3E8EF', '#FDE2E4', '#FFF1C1', '#DFF5E1', '#D6ECFF', '#E8DEFF',
+  '#0063B1', '#2D7D9A', '#00B294', '#498205', '#FFB900', '#E74856', '#8764B8', '#7A7574',
+  '#000000', '#1F1F1F', '#4C4A48', '#5C4033', '#1E3A8A', '#0B3D2E', '#4A154B', '#2B2B40'];
+const FITS = ['fill', 'fit', 'stretch', 'tile', 'center', 'span'];
+
+/* ================= state (the user's example setup) ================= */
+const S = {
+  layout: 'side', page: 'schedule',
+  lightStart: 8 * 60, darkStart: 17 * 60,
+  enabled: true, startWithWindows: true,
+  now: realNow(), follow: true,
+  override: null, paused: null, frozen: 'dark',
+  running: true, windowOpen: true, trayOpen: false, toldTray: false,
+  themes: {
+    light: {
+      source: 'picture', mode: 'slideshow',
+      picture: { path: DAYDIR + '\\meadow.jpg', fit: 'fill' },
+      pictureSlideshow: { folder: DAYDIR, sub: false, interval: 1, shuffle: false, fit: 'fill' },
+      color: { value: '#D6ECFF' },
+      colorSlideshow: { colors: ['#FFFFFF', '#D6ECFF', '#FFF1C1'], interval: 5, shuffle: false },
+    },
+    dark: {
+      source: 'color', mode: 'slideshow',
+      picture: { path: NIGHTDIR + '\\aurora.jpg', fit: 'fill' },
+      pictureSlideshow: { folder: NIGHTDIR, sub: false, interval: 5, shuffle: false, fit: 'fill' },
+      color: { value: '#1E3A8A' },
+      colorSlideshow: { colors: ['#1E3A8A', '#4C4A48', '#000000', '#5C4033'], interval: 2, shuffle: false },
+    },
+  },
+  recent: ['#2B2B40', '#0B3D2E', '#FFB900'],
+  idx: { light: 0, dark: 0 }, bag: { light: null, dark: null }, tick: 0, pickFor: null,
+};
+
+/* URL hash presets, e.g. #layout=pages&page=dark&time=20:00&tray=1 */
+(() => {
+  const H = new URLSearchParams(location.hash.slice(1));
+  if (H.get('layout')) S.layout = H.get('layout');
+  if (H.get('page')) S.page = H.get('page');
+  const t = parseTime(H.get('time')); if (t != null) { S.now = t; S.follow = false; }
+  if (H.get('tray') === '1') S.trayOpen = true;
+  if (H.get('window') === '0') S.windowOpen = false;
+  for (const [key, th] of [['l', 'light'], ['d', 'dark']]) {
+    if (H.get(key + 'src')) S.themes[th].source = H.get(key + 'src');
+    if (H.get(key + 'mode')) S.themes[th].mode = H.get(key + 'mode');
+    if (H.get(key + 'fit')) { S.themes[th].picture.fit = H.get(key + 'fit'); S.themes[th].pictureSlideshow.fit = H.get(key + 'fit'); }
+  }
+})();
+
+/* ================= schedule logic ================= */
+const startOf = k => (k === 'light' ? S.lightStart : S.darkStart);
+function scheduled(t = S.now) {
+  const ls = S.lightStart, ds = S.darkStart;
+  return ls < ds ? (t >= ls && t < ds ? 'light' : 'dark') : (t >= ls || t < ds ? 'light' : 'dark');
+}
+function normalizeOverride() { if (S.override && scheduled() !== S.override.seg) S.override = null; }
+function eff() {
+  if (!S.running || !S.enabled || S.paused) return S.frozen;
+  if (S.override && scheduled() === S.override.seg) return S.override.theme;
+  return scheduled();
+}
+const rangeOf = k => `${fmt(startOf(k))} – ${fmt(startOf(other(k)) - 1)}`;
+function statusText() {
+  const e = eff();
+  if (!S.running) return 'YAW is not running.';
+  if (!S.enabled) return `Automatic switching is off. ${NAME[e]} stays on.`;
+  if (S.paused) return `Paused ${S.paused}. ${NAME[e]} stays on.`;
+  const o = other(e), at = startOf(o), inMin = norm(at - S.now) || 1440;
+  return S.override
+    ? `${NAME[e]} now, switched manually. ${NAME[o]} returns at ${fmt(at)}, in ${dur(inMin)}.`
+    : `${NAME[e]} now. ${NAME[o]} starts at ${fmt(at)}, in ${dur(inMin)}.`;
+}
+function trayStatus() {
+  const e = eff();
+  if (!S.running) return 'Not running';
+  if (!S.enabled) return `${NAME[e]}, automatic switching off`;
+  if (S.paused) return `${NAME[e]}, paused ${S.paused}`;
+  return `${NAME[e]} until ${fmt(startOf(other(e)))}` + (S.override ? ' (manual)' : '');
+}
+function switchTo(x) {
+  if (!S.running) return;
+  if (!S.enabled || S.paused) { S.frozen = x; return; }
+  S.override = x === scheduled() ? null : { theme: x, seg: scheduled() };
+}
+
+/* ================= slideshow logic ================= */
+const isSlideshow = k => S.themes[k].source !== 'none' && S.themes[k].mode === 'slideshow';
+const slideCfg = k => (S.themes[k].source === 'picture' ? S.themes[k].pictureSlideshow : S.themes[k].colorSlideshow);
+const items = k => (S.themes[k].source === 'picture' ? (PICS[S.themes[k].pictureSlideshow.folder] || []) : S.themes[k].colorSlideshow.colors);
+const perm = n => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function orderFor(k, n) {
+  if (!slideCfg(k).shuffle) return [...Array(n).keys()];
+  if (!S.bag[k] || S.bag[k].length !== n) S.bag[k] = perm(n);
+  return S.bag[k];
+}
+function advance(k) {
+  if (!isSlideshow(k)) return;
+  const n = items(k).length; if (n < 2) return;
+  S.idx[k] = (S.idx[k] % n) + 1;
+  if (S.idx[k] >= n) {
+    S.idx[k] = 0;
+    if (slideCfg(k).shuffle) { const last = orderFor(k, n)[n - 1]; let p; do { p = perm(n); } while (p[0] === last); S.bag[k] = p; }
+  }
+}
+function currentItem(k) {
+  const t = S.themes[k];
+  if (t.source === 'none') return { kind: 'none' };
+  if (t.mode === 'single') {
+    if (t.source === 'picture') { const p = picByPath(t.picture.path); return p ? { kind: 'pic', pic: p, fit: t.picture.fit } : { kind: 'empty', why: 'No picture chosen' }; }
+    return { kind: 'color', color: t.color.value };
+  }
+  const list = items(k), n = list.length;
+  if (!n) return { kind: 'empty', why: t.source === 'picture' ? 'The folder has no pictures' : 'No colors yet' };
+  const order = orderFor(k, n), step = S.idx[k] % n, i = order[step];
+  const pos = { i, n, step: step + 1 };
+  return t.source === 'picture' ? { kind: 'pic', pic: list[i], fit: t.pictureSlideshow.fit, pos } : { kind: 'color', color: list[i], pos };
+}
+const BASE = { backgroundImage: 'none', backgroundSize: 'auto', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', backgroundColor: '#000' };
+const BLOOM = 'radial-gradient(ellipse 60% 70% at 58% 55%, #8fd3ff 0%, #2f86d8 22%, #123f8f 48%, #071a42 75%, #030b1f 100%)';
+function itemStyle(it) {
+  if (it.kind === 'pic') {
+    const st = { ...BASE, backgroundImage: `url("${it.pic.src}")` }, natural = (it.pic.w / 19.2).toFixed(3) + '% auto'; // the desktop is treated as a 1920 px wide screen
+    if (it.fit === 'fill' || it.fit === 'span') st.backgroundSize = 'cover';
+    else if (it.fit === 'fit') st.backgroundSize = 'contain';
+    else if (it.fit === 'stretch') st.backgroundSize = '100% 100%';
+    else if (it.fit === 'center') st.backgroundSize = natural;
+    else if (it.fit === 'tile') { st.backgroundSize = natural; st.backgroundRepeat = 'repeat'; st.backgroundPosition = '0 0'; }
+    return st;
+  }
+  if (it.kind === 'color') return { ...BASE, backgroundColor: it.color };
+  if (it.kind === 'none') return { ...BASE, backgroundImage: BLOOM };
+  return { ...BASE, backgroundColor: '#3a3a3a' };
+}
+function caption(it) {
+  const pos = it.pos ? `<span class="muted">${it.pos.step} of ${it.pos.n}</span>` : '';
+  switch (it.kind) {
+    case 'none': return '<span>Keeps the current background</span>';
+    case 'empty': return `<span class="warn">${esc(it.why)}</span>`;
+    case 'pic': return `<span class="ell">${esc(it.pic.name)}</span>${pos}`;
+    default: return `<span class="sw" style="background:${it.color}"></span><span>${it.color}</span>${pos}`;
+  }
+}
+
+/* ================= components ================= */
+const seg = (id, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button class="${v === val ? 'on' : ''}" data-seg="${id}" data-v="${v}">${l}</button>`).join('')}</div>`;
+const toggle = (id, on, text = true) => `<button class="tog ${on ? 'on' : ''}" data-tog="${id}" role="switch" aria-checked="${on}">${text ? `<span>${on ? 'On' : 'Off'}</span>` : ''}<i></i></button>`;
+const fitSel = (k, part, v) => `<span class="sel"><select class="field" data-fit="${k}:${part}">${FITS.map(f => `<option value="${f}"${f === v ? ' selected' : ''}>${ucfirst(f)}</option>`).join('')}</select>${I.chev}</span>`;
+const pathField = (p, act, k) => `<div class="path"><span class="path-text" title="${esc(p)}">${esc(p)}</span><button class="btn" data-act="${act}" data-k="${k}">Browse…</button></div>`;
+const timeInput = k => `<input class="field time" data-time="${k}" value="${fmt(startOf(k))}" maxlength="5" spellcheck="false">`;
+const intervalShuffle = (k, c) => `<div class="inline wrap"><input class="field num" type="number" min="1" max="1440" value="${c.interval}" data-num="${k}"><span class="muted">minutes</span><span class="gap"></span><span class="muted">Shuffle</span>${toggle(`shuf:${k}`, c.shuffle, false)}</div>`;
+
+function thumbs(k) {
+  const list = PICS[S.themes[k].pictureSlideshow.folder] || [], cur = currentItem(k), max = 6;
+  return `<div class="thumbs" data-thumbs="${k}">${list.slice(0, max).map((p, i) => `<span class="thumb${cur.pos && cur.pos.i === i ? ' cur' : ''}" data-i="${i}" title="${esc(p.name)}" style="background-image:url(&quot;${p.src}&quot;)"></span>`).join('')}${list.length > max ? `<span class="muted small">+${list.length - max}</span>` : ''}</div>`;
+}
+function chips(k) {
+  const L = S.themes[k].colorSlideshow.colors, cur = currentItem(k);
+  return `<div class="chips" data-chips="${k}">${L.map((c, i) => `<div class="chip${cur.pos && cur.pos.i === i ? ' cur' : ''}" draggable="true" data-i="${i}" data-k="${k}" title="${c}"><span class="sw" style="background:${c}"></span><button class="x" data-act="rmColor" data-k="${k}" data-i="${i}" title="Remove ${c}">${I.x}</button></div>`).join('')}${L.length < 2 ? '<span class="warn">Add at least 2 colors</span>' : ''}</div>`;
+}
+function palette(k) {
+  const t = S.themes[k], multi = t.mode === 'slideshow', L = t.colorSlideshow.colors;
+  const sw = c => { const on = multi ? L.includes(c) : t.color.value === c; return `<button class="sw${on && !multi ? ' sel' : ''}" style="background:${c}" data-color="${c}" data-k="${k}" title="${c}${multi ? (on ? ', click to remove' : ', click to add') : ''}">${multi && on ? check(c) : ''}</button>`; };
+  return `<div class="pal"><div class="pal-grid">${PALETTE.map(sw).join('')}</div><div class="pal-foot"><span class="muted small">Recent</span>${S.recent.map(sw).join('')}<button class="btn sm" data-act="custom" data-k="${k}">Custom color…</button></div></div>`;
+}
+function preview(k) {
+  const it = currentItem(k);
+  return `<div class="pv" data-pv="${k}"><div class="bg" style="${esc(styleStr(itemStyle(it)))}"></div>
+    <div class="mini-win t-${k}"><span class="mt"></span><span class="ml"></span><span class="ml" style="width:70%"></span><span class="ml"></span></div>
+    <div class="mini-tb t-${k}"><i></i><i></i><i></i><i></i><i></i></div>
+    ${isSlideshow(k) ? '<span class="pv-badge">Slideshow preview</span>' : ''}</div>`;
+}
+function switchBtn(k) {
+  if (!S.running) return '';
+  const e = eff();
+  if (S.override && S.override.theme === k && e === k) return '<button class="btn sm" data-act="schedule">Back to schedule</button>';
+  if (e === k) return '<button class="btn sm" disabled>On the desktop now</button>';
+  return `<button class="btn sm" data-act="switch" data-k="${k}">Switch to ${NAME[k]} now</button>`;
+}
+
+/* rows for one theme's editor; rendered compactly (side by side) or as settings cards (pages) */
+function editor(k) {
+  const t = S.themes[k], R = [];
+  R.push({ label: 'Background', desc: 'What YAW puts on the desktop in this period', html: seg(`src:${k}`, [['none', "Don't change"], ['picture', 'Picture'], ['color', 'Color']], t.source) });
+  if (t.source === 'none') {
+    R.push({ full: true, html: `<p class="note">YAW only switches the theme in this period and leaves the background alone. Whatever is on the desktop stays, including a background the ${other(k)} theme set.</p>` });
+    return R;
+  }
+  R.push({ label: 'Type', desc: t.source === 'picture' ? 'One picture, or a folder as a slideshow' : 'One color, or a list of colors as a slideshow', html: seg(`mode:${k}`, [['single', 'Single'], ['slideshow', 'Slideshow']], t.mode) });
+  if (t.source === 'picture' && t.mode === 'single') {
+    R.push({ label: 'Picture', desc: 'Any picture on this PC', html: pathField(t.picture.path, 'browsePic', k) });
+    R.push({ label: 'Fit', desc: 'How the picture fills the screen', html: fitSel(k, 'picture', t.picture.fit) });
+  } else if (t.source === 'picture') {
+    const c = t.pictureSlideshow, n = (PICS[c.folder] || []).length;
+    R.push({ label: 'Folder', desc: 'Pictures added later are picked up', html: pathField(c.folder, 'browseFolder', k) });
+    R.push({ label: '', html: `<div class="folder-meta"><span class="muted">${n} pictures</span><label class="chk"><input type="checkbox" data-chk="${k}"${c.sub ? ' checked' : ''}> Include subfolders</label></div>${thumbs(k)}` });
+    R.push({ label: 'Change every', desc: 'Shuffle shows every picture once before repeating', html: intervalShuffle(k, c) });
+    R.push({ label: 'Fit', desc: 'How pictures fill the screen', html: fitSel(k, 'pictureSlideshow', c.fit) });
+  } else if (t.mode === 'single') {
+    R.push({ label: 'Color', full: true, html: palette(k) });
+  } else {
+    const c = t.colorSlideshow;
+    R.push({ label: 'Colors', desc: 'Drag to reorder', html: chips(k) });
+    R.push({ label: 'Palette', full: true, html: palette(k) });
+    R.push({ label: 'Change every', desc: 'Shuffle shows every color once before repeating', html: intervalShuffle(k, c) });
+  }
+  return R;
+}
+const rowC = r => (r.full ? `<div class="row full">${r.html}</div>` : `<div class="row"><div class="lbl">${r.label}</div><div class="ctl">${r.html}</div></div>`);
+const rowP = r => (r.full || !r.label
+  ? `<div class="srow card col">${r.label && !r.hideLabel ? `<div class="s-lbl">${r.label}</div>` : ''}${r.html}</div>`
+  : `<div class="srow card"><div class="s-lbl"><div>${r.label}</div>${r.desc ? `<div class="s-desc">${r.desc}</div>` : ''}</div><div class="s-ctl">${r.html}</div></div>`);
+
+function timeline() {
+  const ls = S.lightStart, ds = S.darkStart;
+  return `<div class="tl" id="tl">
+    <div class="tl-bar">${segsHtml()}</div>
+    <div class="tl-now" style="left:${pct(S.now)}" title="Now"></div>
+    <div class="tl-handle" data-h="light" style="left:${pct(ls)}" title="Drag to change when light starts">${I.sun()}<span class="lbl">${fmt(ls)}</span></div>
+    <div class="tl-handle" data-h="dark" style="left:${pct(ds)}" title="Drag to change when dark starts">${I.moon()}<span class="lbl">${fmt(ds)}</span></div>
+    <div class="tl-ticks">${[0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${pct(h * 60)}">${pad(h)}</span>`).join('')}</div>
+  </div>`;
+}
+function segsHtml() {
+  const ls = S.lightStart, ds = S.darkStart, segs = ls < ds ? [[ls, ds]] : [[ls, 1440], [0, ds]];
+  return segs.map(([a, b]) => `<div class="tl-seg" style="left:${pct(a)};width:${pct(b - a)}"></div>`).join('');
+}
+
+/* ================= layouts ================= */
+function renderSide() {
+  return `<div class="content">
+    <section class="card sched">
+      <div class="sched-head">
+        <div class="grow"><div class="h2">Schedule</div><div class="status">${esc(statusText())}</div></div>
+        <span class="inline"><span class="muted">Automatic switching</span>${toggle('enabled', S.enabled)}</span>
+      </div>
+      ${timeline()}
+      <div class="sched-foot">
+        <label class="inline">${I.sun()}<span>Light starts at</span>${timeInput('light')}</label>
+        <span class="muted small">Drag the handles or type a time</span>
+        <label class="inline">${I.moon()}<span>Dark starts at</span>${timeInput('dark')}</label>
+      </div>
+    </section>
+    <div class="cols">${themeCard('light')}${themeCard('dark')}</div>
+    <div class="footer card">
+      <span class="inline">${toggle('startWithWindows', S.startWithWindows, false)}<span>Start with Windows</span></span>
+      <span class="grow muted small">Changes are saved automatically.</span>
+      <button class="link" data-act="about">About YAW</button>
+    </div>
+  </div>`;
+}
+function themeCard(k) {
+  const active = S.running && eff() === k;
+  return `<section class="card theme${active ? ' active' : ''}">
+    <div class="th-top">${preview(k)}
+      <div class="th-info">
+        <div class="th-name">${k === 'light' ? I.sun(20) : I.moon(20)}${NAME[k]}${active ? '<span class="pill">On now</span>' : ''}</div>
+        <div class="muted">${rangeOf(k)}</div>
+        <div class="pv-cap" data-cap="${k}">${caption(currentItem(k))}</div>
+        ${switchBtn(k)}
+      </div>
+    </div>
+    <div class="rows">${editor(k).map(rowC).join('')}</div>
+  </section>`;
+}
+function renderPages() {
+  const nav = (id, icon, label) => `<button class="nav-item${S.page === id ? ' on' : ''}" data-nav="${id}">${icon}<span>${label}</span></button>`;
+  let page;
+  if (S.page === 'light' || S.page === 'dark') page = themePage(S.page);
+  else if (S.page === 'settings') page = settingsPage();
+  else page = schedulePage();
+  return `<nav class="nav">${nav('schedule', I.clock(), 'Schedule')}${nav('light', I.sun(), 'Light')}${nav('dark', I.moon(), 'Dark')}<div class="nav-spacer"></div>${nav('settings', I.gear(), 'Settings')}</nav>
+    <div class="content pg">${page}</div>`;
+}
+function schedulePage() {
+  return `<div class="h1">Schedule</div><div class="h1-sub status">${esc(statusText())}</div>
+    <section class="card sched-p">${timeline()}</section>
+    <div class="srows">
+      ${rowP({ label: 'Automatic switching', desc: 'Switch between light and dark at the times below', html: toggle('enabled', S.enabled) })}
+      ${rowP({ label: `<span class="inline">${I.sun()}Light starts at</span>`, desc: `Light: ${rangeOf('light')}`, html: timeInput('light') })}
+      ${rowP({ label: `<span class="inline">${I.moon()}Dark starts at</span>`, desc: `Dark: ${rangeOf('dark')}`, html: timeInput('dark') })}
+    </div>`;
+}
+function themePage(k) {
+  const active = S.running && eff() === k;
+  return `<div class="h1">${k === 'light' ? I.sun(28) : I.moon(28)}${NAME[k]}${active ? '<span class="pill">On now</span>' : ''}</div>
+    <div class="h1-sub">${rangeOf(k)}</div>
+    <div class="hero">${preview(k)}<div class="th-info"><div class="pv-cap" data-cap="${k}">${caption(currentItem(k))}</div>${switchBtn(k)}</div></div>
+    <div class="srows">${editor(k).map(rowP).join('')}</div>`;
+}
+function settingsPage() {
+  return `<div class="h1">Settings</div><div class="h1-sub">&nbsp;</div>
+    <div class="srows">
+      ${rowP({ label: 'Start with Windows', desc: 'YAW starts in the tray when you sign in, so switching continues after a restart', html: toggle('startWithWindows', S.startWithWindows) })}
+      ${rowP({ label: 'Privacy', desc: 'No network access and no logs. Only your settings are stored, in %LocalAppData%\\Yaw', html: '' })}
+      ${rowP({ label: 'About YAW', desc: 'Yet Another Wallpaper, version 0.1 (mockup)', html: '<button class="btn" data-act="about">Details</button>' })}
+    </div>`;
+}
+
+/* ================= taskbar, tray, toast ================= */
+function renderTaskbar() {
+  const start = '<svg width="22" height="22" viewBox="0 0 22 22"><rect x="1" y="1" width="9.4" height="9.4" rx="1.4" fill="#1f8bff"/><rect x="11.6" y="1" width="9.4" height="9.4" rx="1.4" fill="#2aa1ff"/><rect x="1" y="11.6" width="9.4" height="9.4" rx="1.4" fill="#0a6fe0"/><rect x="11.6" y="11.6" width="9.4" height="9.4" rx="1.4" fill="#1f8bff"/></svg>';
+  const search = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.6 12.6L17 17" stroke-linecap="round"/></svg>';
+  const folder = '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M2 6a2 2 0 0 1 2-2h4.5l2 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="#f2b300"/><path d="M2 9h18v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" fill="#ffd34f"/></svg>';
+  const browser = '<svg width="22" height="22" viewBox="0 0 22 22"><defs><linearGradient id="tbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#36d1b0"/><stop offset="1" stop-color="#1667d9"/></linearGradient></defs><circle cx="11" cy="11" r="9.5" fill="url(#tbg)"/><path d="M5 12.5c1-3.5 5-5 8.5-3.5 2 .9 2.6 3 1.2 4.2-1.4 1.2-4.2.6-4.2-1.2" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  const term = '<svg width="22" height="22" viewBox="0 0 22 22"><rect x="1.5" y="3" width="19" height="16" rx="3" fill="#2d2d2d" stroke="#555"/><path d="M6 9l3 2.2L6 13.4M11 14h5" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('#tbApps').innerHTML = [start, search, folder, browser, term].map(i => `<span class="tb-app">${i}</span>`).join('')
+    + (S.running && S.windowOpen ? `<button class="tb-app running" title="YAW">${appIcon(22)}</button>` : '');
+  $('#tbChev').innerHTML = I.chevU;
+  $('#tbSys').innerHTML = `<span class="inline" style="gap:10px">${I.wifi}${I.vol}</span>`;
+}
+function renderTray() {
+  const m = $('#traymenu'), e = eff(), o = other(e);
+  m.className = `traymenu t-${e}` + (S.trayOpen && S.running ? ' open' : '');
+  m.innerHTML = `<div class="tm-head">${appIcon(22)}<div><div class="b">YAW</div><div class="muted small">${esc(trayStatus())}</div></div></div>
+    <div class="tm-sep"></div>
+    <button data-act="switch" data-k="${o}">${o === 'light' ? I.sun() : I.moon()}<span>Switch to ${NAME[o]} now</span></button>
+    <button data-act="next"${isSlideshow(e) && !S.paused && S.enabled ? '' : ' disabled'}>${I.next}<span>Next background</span></button>
+    ${S.paused ? `<button data-act="resume">${I.play}<span>Resume</span></button>`
+      : `<div class="tm-sub"><button>${I.pause}<span>Pause</span><span class="chev">${I.chevR}</span></button><div class="tm-subm"><button data-act="pause" data-v="for 1 hour">For 1 hour</button><button data-act="pause" data-v="until tomorrow">Until tomorrow</button><button data-act="pause" data-v="until you resume">Until I resume</button></div></div>`}
+    <div class="tm-sep"></div>
+    <button data-act="open">${I.gear()}<span>Open settings…</span></button>
+    <button data-act="exit">${I.power}<span>Exit</span></button>`;
+}
+function toast(msg) {
+  const el = $('#toast');
+  el.innerHTML = `${appIcon(20)}<div><div class="b">YAW</div><div class="muted">${esc(msg)}</div></div>`;
+  el.className = `toast show t-${eff()}`;
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 4500);
+}
+
+/* ================= desktop wallpaper (crossfade, like Windows) ================= */
+let wallKey = '', front = 0;
+function updateDesktop() {
+  if (wallKey && (!S.running || !S.enabled || S.paused)) return;
+  const it = currentItem(eff());
+  if (it.kind === 'none' && wallKey) return; // "Don't change": YAW leaves whatever is there
+  const st = itemStyle(it), key = JSON.stringify(st);
+  if (key === wallKey) return;
+  wallKey = key;
+  const L = [$('#wallA'), $('#wallB')], nx = L[1 - front], cur = L[front];
+  Object.assign(nx.style, st);
+  nx.style.transition = 'none'; nx.style.opacity = '0'; nx.style.zIndex = '2'; cur.style.zIndex = '1';
+  void nx.offsetWidth;
+  nx.style.transition = ''; nx.style.opacity = '1';
+  clearTimeout(updateDesktop.t); updateDesktop.t = setTimeout(() => { cur.style.opacity = '0'; }, 950);
+  front = 1 - front;
+}
+
+/* ================= render ================= */
+let lastEff = null;
+function render() {
+  normalizeOverride();
+  const e = eff();
+  $('#win').className = `window t-${e} ${S.layout}` + (S.windowOpen && S.running ? '' : ' hidden');
+  $$('#win .cap')[0].innerHTML = I.min; $$('#win .cap')[1].innerHTML = I.max; $$('#win .cap')[2].innerHTML = I.close;
+  $('#winbody').innerHTML = S.layout === 'side' ? renderSide() : renderPages();
+  $('#taskbar').className = `taskbar t-${e}`;
+  $('#trayBtn').hidden = !S.running;
+  renderTaskbar(); renderTray(); live(); updateDesktop(); syncMock();
+  lastEff = e;
+}
+function live() {
+  $('#clock').innerHTML = `${fmt(S.now)}<br>${new Date().toLocaleDateString()}`;
+  $$('.status').forEach(el => { el.textContent = statusText(); });
+  $$('.tl-now').forEach(el => { el.style.left = pct(S.now); });
+  $('#trayBtn').title = 'YAW: ' + trayStatus();
+}
+function syncMock() {
+  $$('[data-mlayout]').forEach(b => b.classList.toggle('on', b.dataset.mlayout === S.layout));
+  $('#timeRange').value = S.now;
+  $('#timeLbl').textContent = fmt(S.now) + (S.follow ? ' (real)' : '');
+  $('#startBtn').hidden = S.running;
+}
+function paintPreview(k) {
+  const it = currentItem(k), st = itemStyle(it);
+  $$(`[data-pv="${k}"] .bg`).forEach(el => Object.assign(el.style, st));
+  $$(`[data-cap="${k}"]`).forEach(el => { el.innerHTML = caption(it); });
+  $$(`[data-thumbs="${k}"] .thumb`).forEach(el => el.classList.toggle('cur', !!it.pos && +el.dataset.i === it.pos.i));
+  $$(`[data-chips="${k}"] .chip`).forEach(el => el.classList.toggle('cur', !!it.pos && +el.dataset.i === it.pos.i));
+}
+
+/* ================= events ================= */
+function pickColor(k, c) {
+  const t = S.themes[k];
+  if (t.mode === 'single') t.color.value = c;
+  else { const L = t.colorSlideshow.colors, i = L.indexOf(c); if (i >= 0) L.splice(i, 1); else L.push(c); }
+  render();
+}
+function act(a, d) {
+  const k = d.k;
+  switch (a) {
+    case 'browsePic': { const t = S.themes[k], i = ALLPICS.findIndex(p => p.path === t.picture.path); t.picture.path = ALLPICS[(i + 1) % ALLPICS.length].path; break; }
+    case 'browseFolder': { const c = S.themes[k].pictureSlideshow; c.folder = c.folder === DAYDIR ? NIGHTDIR : DAYDIR; S.idx[k] = 0; S.bag[k] = null; break; }
+    case 'rmColor': S.themes[k].colorSlideshow.colors.splice(+d.i, 1); break;
+    case 'custom': { S.pickFor = k; const cp = $('#cpick'); cp.value = '#3a6ea5'; if (cp.showPicker) cp.showPicker(); else cp.click(); return; }
+    case 'switch': switchTo(k); S.trayOpen = false; break;
+    case 'schedule': S.override = null; break;
+    case 'next': advance(eff()); S.trayOpen = false; break;
+    case 'pause': S.frozen = eff(); S.paused = d.v; S.trayOpen = false; break;
+    case 'resume': S.paused = null; S.trayOpen = false; break;
+    case 'open': S.windowOpen = true; S.trayOpen = false; break;
+    case 'exit': S.frozen = eff(); S.running = false; S.trayOpen = false; toast('YAW stopped. It starts again the next time you sign in.'); break;
+    case 'start': S.running = true; S.windowOpen = true; break;
+    case 'close': case 'min':
+      S.windowOpen = false;
+      if (!S.toldTray) { S.toldTray = true; toast('YAW keeps running in the tray. Right-click its icon for quick actions.'); }
+      break;
+    case 'about': toast('YAW (Yet Another Wallpaper) 0.1, UI mockup.'); break;
+    case 'real': S.follow = true; S.now = realNow(); break;
+  }
+  render();
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (S.trayOpen && !t.closest('#traymenu') && !t.closest('#trayBtn')) { S.trayOpen = false; renderTray(); }
+  let el;
+  if ((el = t.closest('[data-seg]'))) {
+    const [what, k] = el.dataset.seg.split(':'), th = S.themes[k];
+    if (what === 'src') th.source = el.dataset.v; else th.mode = el.dataset.v;
+    S.idx[k] = 0; return render();
+  }
+  if ((el = t.closest('[data-tog]'))) {
+    const id = el.dataset.tog;
+    if (id === 'enabled') { if (S.enabled) S.frozen = eff(); S.enabled = !S.enabled; S.override = null; }
+    else if (id === 'startWithWindows') S.startWithWindows = !S.startWithWindows;
+    else if (id.startsWith('shuf:')) { const k = id.slice(5), c = slideCfg(k); c.shuffle = !c.shuffle; S.bag[k] = null; S.idx[k] = 0; }
+    return render();
+  }
+  if ((el = t.closest('[data-color]'))) return pickColor(el.dataset.k, el.dataset.color);
+  if ((el = t.closest('[data-nav]'))) { S.page = el.dataset.nav; return render(); }
+  if ((el = t.closest('[data-mlayout]'))) { S.layout = el.dataset.mlayout; return render(); }
+  if ((el = t.closest('[data-act]'))) act(el.dataset.act, el.dataset);
+});
+$('#trayBtn').addEventListener('contextmenu', e => { e.preventDefault(); S.trayOpen = !S.trayOpen; renderTray(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.trayOpen) { S.trayOpen = false; renderTray(); } });
+document.addEventListener('input', e => { if (e.target.dataset.time) e.target.classList.remove('bad'); });
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.time) {
+    const k = t.dataset.time, m = parseTime(t.value), o = startOf(other(k));
+    if (m == null || m === o) { t.classList.add('bad'); t.title = m == null ? 'Use HH:MM, for example 08:00' : "Light and dark can't start at the same time"; return; }
+    if (k === 'light') S.lightStart = m; else S.darkStart = m;
+    return render();
+  }
+  if (t.dataset.num) { slideCfg(t.dataset.num).interval = Math.max(1, Math.min(1440, Math.round(+t.value || 1))); return render(); }
+  if (t.dataset.fit) { const [k, part] = t.dataset.fit.split(':'); S.themes[k][part].fit = t.value; return render(); }
+  if (t.dataset.chk) { S.themes[t.dataset.chk].pictureSlideshow.sub = t.checked; return render(); }
+  if (t.id === 'cpick' && S.pickFor) { const c = t.value.toUpperCase(); S.recent = [c, ...S.recent.filter(x => x !== c)].slice(0, 8); pickColor(S.pickFor, c); }
+});
+
+/* timeline handles */
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest('.tl-handle'); if (!h) return;
+  e.preventDefault();
+  const tl = h.closest('.tl'), which = h.dataset.h;
+  h.setPointerCapture(e.pointerId);
+  const move = ev => {
+    const r = tl.getBoundingClientRect();
+    let m = Math.round(((ev.clientX - r.left) / r.width) * 1440 / 5) * 5;
+    m = Math.max(0, Math.min(1435, m));
+    if (m === startOf(other(which))) return;
+    if (which === 'light') S.lightStart = m; else S.darkStart = m;
+    tl.querySelector('.tl-bar').innerHTML = segsHtml();
+    h.style.left = pct(m); h.querySelector('.lbl').textContent = fmt(m);
+    $$(`[data-time="${which}"]`).forEach(i => { i.value = fmt(m); i.classList.remove('bad'); });
+    live();
+  };
+  const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); render(); };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+});
+
+/* color chips: drag to reorder */
+let drag = null;
+document.addEventListener('dragstart', e => { const c = e.target.closest && e.target.closest('.chip'); if (!c) return; drag = { k: c.dataset.k, i: +c.dataset.i }; c.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+document.addEventListener('dragover', e => { if (drag && e.target.closest && e.target.closest('.chip')) e.preventDefault(); });
+document.addEventListener('drop', e => {
+  const c = e.target.closest && e.target.closest('.chip'); if (!drag || !c || c.dataset.k !== drag.k) return;
+  e.preventDefault();
+  const L = S.themes[drag.k].colorSlideshow.colors, [x] = L.splice(drag.i, 1); L.splice(+c.dataset.i, 0, x);
+  drag = null; render();
+});
+document.addEventListener('dragend', () => { drag = null; $$('.chip.dragging').forEach(c => c.classList.remove('dragging')); });
+
+/* simulated clock */
+$('#timeRange').addEventListener('input', e => {
+  S.follow = false; S.now = +e.target.value;
+  normalizeOverride();
+  if (eff() !== lastEff) render(); else { live(); syncMock(); renderTray(); }
+});
+
+/* one-second heartbeat: real clock, slideshows at demo speed (1 minute = 2 seconds) */
+setInterval(() => {
+  S.tick++;
+  if (S.follow) { const n = realNow(); if (n !== S.now) { S.now = n; syncMock(); } }
+  normalizeOverride();
+  if (eff() !== lastEff) render(); else live();
+  for (const k of ['light', 'dark']) {
+    if (!isSlideshow(k) || items(k).length < 2) continue;
+    const every = Math.min(12, Math.max(2, slideCfg(k).interval * 2));
+    if (S.tick % every === 0) { advance(k); paintPreview(k); }
+  }
+  updateDesktop();
+}, 1000);
+
+render();
+</script>
+</body>
+</html>

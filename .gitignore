@@ -1,0 +1,59 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+artifacts/
+publish/
+Releases/
+*.nupkg
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+*.user
+*.suo
+*.userprefs
+*.rsuser
+launchSettings.json
+
+# Test results and coverage
+TestResults/
+[Tt]est[Rr]esult*/
+coverage*/
+*.coverage
+*.trx
+
+# WinUI / MSIX packaging leftovers
+AppPackages/
+BundleArtifacts/
+*.appx
+*.msix
+*.msixbundle
+
+# Signing material — never commit
+*.pfx
+*.snk
+*.p12
+*.cer
+
+# Local runtime data (never commit a real user's settings)
+config.json
+state.json
+
+# Secrets / local env
+.env
+.env.*
+*.local.json
+
+# Tool-local state
+.claude/settings.local.json
+.codegraph/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store

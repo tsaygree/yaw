@@ -1,0 +1,32 @@
+# YAW — Yet Another Wallpaper
+
+Scheduled light/dark theme and wallpapers for Windows 11.
+
+Automatically switch Windows 11 between light and dark mode on a schedule, with a separate
+desktop background for each mode: a picture, a solid color, or a slideshow of either.
+
+> **Status:** design phase. Nothing is implemented yet. See [docs/DESIGN.md](docs/DESIGN.md).
+
+## Planned features
+
+- Daily schedule: choose when light mode and dark mode start.
+- Switches both app and system mode, so everything that follows Windows' theme follows YAW.
+- Per-mode background: leave unchanged, a single picture, a single color, a picture slideshow
+  from a folder, or a color slideshow.
+- Slideshow options: change every N minutes, shuffle, and fit (Fit, Fill, Stretch, Tile,
+  Center, Span).
+- Color palette with a custom color picker.
+- Tray icon: switch now, next background, pause.
+
+## Requirements
+
+Windows 11.
+
+## Privacy
+
+YAW makes no network calls, writes no logs and collects nothing. It stores only your
+settings, in `%LocalAppData%\Yaw\`.
+
+## License
+
+Not chosen yet.

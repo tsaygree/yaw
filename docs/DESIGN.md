@@ -1,7 +1,8 @@
 # YAW — Design
 
-**Status:** Draft v0.4. The tech stack is approved; the UI is being reviewed with a clickable
-mockup (`design/mockup/index.html`). Implementation has not started.
+**Status:** Draft v0.5. The tech stack and the side-by-side layout are approved; the UI is
+being refined in the clickable mockup (`design/mockup/index.html`). Implementation has not
+started.
 
 ## 1. Goal
 
@@ -28,10 +29,11 @@ The architecture follows the desktop client of [Zerus](https://github.com/ufna/z
 |---|---|
 | F1 | Daily schedule with two start times (light start, dark start), minute precision. |
 | F2 | Switching changes **both** Windows modes (apps and system) together. Anything that follows the system theme follows YAW. |
-| F3 | Each theme has a background source: **Don't change**, **Picture**, or **Color**. Picture and Color are either **Single** or **Slideshow**. |
+| F3 | Each theme has a background source: **Don't change**, **Picture**, or **Color**. Picture and Color are either **Single** or **Slideshow**. In a "Don't change" period YAW restores the user's own background (§5.3). |
 | F4 | Slideshow options: change every N minutes (1–1440) and shuffle. Picture backgrounds also have a fit: Fill, Fit, Stretch, Tile, Center, Span. |
-| F5 | Color selection uses a preset palette, a custom color picker (with hex input) and a list of recent colors. |
-| F6 | Tray icon: click opens settings; the right-click menu has switch now, next background, pause, open settings, exit. |
+| F5 | Color selection uses a preset palette, a custom color picker in the platform's style (Windows 11 first; §9.3) and a list of recent colors. |
+| F6 | Tray icon: click opens settings; the right-click menu has switch now, next background, pause/resume, open settings, exit. |
+| F8 | Pause (for 1 hour, until the next switch, until resumed) from the tray or the settings window. While paused, nothing changes. |
 | F7 | Start with Windows, so switching continues after a restart or sign-out. |
 
 ### Non-functional
@@ -50,7 +52,7 @@ The architecture follows the desktop client of [Zerus](https://github.com/ufna/z
 | Core logic | Rust crate `yaw-core` | Config, schedule and slideshow logic with no OS code; unit-tested; reusable on other platforms. |
 | Windows integration | Rust, [`windows`](https://crates.io/crates/windows) crate | Registry and the `IDesktopWallpaper` COM interface. |
 | App shell | Tauri 2 | One small process with a tray icon; a settings window uses the system WebView2, which Windows 11 already includes. Tiny download. |
-| UI | SolidJS + TypeScript + Vite | Small and fast, proven inside Tauri (Zerus). Our own CSS with Windows 11 colors, spacing and Mica. |
+| UI | SolidJS + TypeScript + Vite | Small and fast, proven inside Tauri (Zerus). Our own components (not the browser's built-in controls) with a per-platform style layer: Windows 11 colors, spacing, Mica and controls now; other platforms later. |
 | Tauri plugins | `tray-icon` (built in), `autostart`, `single-instance`, `dialog` | Each is called from Rust only (see §4). |
 | Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read and diff. |
 | Tests | `cargo test` for `yaw-core`; Vitest for UI logic | |
@@ -133,11 +135,28 @@ Uses the `IDesktopWallpaper` COM interface.
 - **Picture:** `SetPosition(fit)`, then `SetWallpaper(null, path)`. Passing `null`
   applies it to all monitors.
 - **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`.
-- **Don't change:** YAW never touches the background for that theme. Whatever is on the
-  desktop stays, including a background the other theme set.
+- **Don't change:** YAW restores the user's own background (§5.3) and then leaves it alone
+  for the rest of the period.
 - **Windows' own slideshow:** YAW runs its own slideshow engine (§6.3). It makes sure
   Windows' built-in slideshow is off before applying a background.
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
+
+### 5.3 The user's own background
+
+YAW remembers the background the user had before YAW changed it and puts it back when a
+"Don't change" period starts.
+
+- **Snapshot:** just before YAW changes a background it didn't set itself, it saves the
+  current one: picture path, fit, background color, and whether Windows' own slideshow or
+  Windows Spotlight was on (with its folder and settings). YAW recognises its own
+  backgrounds by comparing with the last one it applied.
+- **Restore:** when a "Don't change" period starts, YAW applies the snapshot.
+- **The user's changes win:** if the user changes the background during a "Don't change"
+  period, YAW doesn't touch it. The next time YAW takes over, that background becomes the
+  new snapshot.
+- **Missing file:** if the snapshot's picture no longer exists, YAW restores the saved
+  color and shows a warning (§6.6).
+- The snapshot lives in `state.json` on this PC only (§7).
 
 ## 6. Behaviour rules
 
@@ -180,13 +199,15 @@ A laptop that sleeps through 17:00 is dark as soon as it wakes.
 
 ### 6.4 Manual control
 
-- **Tray icon:** click opens settings; right-click opens the menu (§9.3).
+- **Tray icon:** click opens settings; right-click opens the menu (§9.4).
 - **Switch to Light/Dark now** (tray menu and settings): stays in effect until the next
   scheduled switch, then the schedule takes over again. "Back to schedule" cancels it early.
 - **Next background:** moves the active slideshow forward one item and restarts its timer.
-- **Pause** (for 1 hour / until tomorrow / until resumed): stops theme switching and
-  slideshows. On resume, YAW re-checks immediately.
-- **Automatic switching off:** YAW changes nothing until it's turned back on.
+- **Pause** (tray menu and the settings window): *For 1 hour*, *Until the next switch* or
+  *Until I resume*. While paused, everything freezes: the theme and the current background
+  stay, and slideshows stop. A manual "Switch to … now" still works and applies that theme's
+  background once. On resume, YAW re-checks immediately. There's no separate on/off
+  toggle; "Until I resume" covers it.
 - **Closing the window** keeps YAW running in the tray. **Exit** stops it until the next sign-in.
 
 ### 6.5 Saving and applying
@@ -210,7 +231,6 @@ failed theme switch, are kept in memory only and shown:
 ```json
 {
   "version": 1,
-  "enabled": true,
   "startWithWindows": true,
   "schedule": { "lightStart": "08:00", "darkStart": "17:00" },
   "light": {
@@ -249,8 +269,11 @@ failed theme switch, are kept in memory only and shown:
 - The file is written atomically: write a temp file, then rename.
 - First-run defaults: Light at 07:00, Dark at 19:00, background **Don't change** for both themes.
 
-`%LocalAppData%\Yaw\state.json` holds runtime state only: each theme's slideshow
-position and shuffle bag, and the active override or pause with its expiry time.
+`%LocalAppData%\Yaw\state.json` holds runtime state only:
+
+- each theme's slideshow position and shuffle bag;
+- the active override or pause, with its expiry time;
+- the snapshot of the user's own background (§5.3) and the last background YAW applied.
 
 ## 8. Privacy and public-readiness
 
@@ -262,8 +285,9 @@ the repo can be made public without cleanup.
 - **No network access.** No telemetry, analytics or update checks. If auto-update is added
   for a public release, it will be a separate, explicit decision.
 - **No logs.** Diagnostics exist only in memory (§6.6).
-- **Stores only what the user configures:** settings and slideshow position, in
-  `%LocalAppData%\Yaw\`. No machine name, user name, hardware IDs or usage history.
+- **Stores only what YAW needs to work:** settings, slideshow position and the snapshot of
+  the user's own background, in `%LocalAppData%\Yaw\`. No machine name, user name,
+  hardware IDs or usage history.
 - **No disk caches:** folder thumbnails are generated in Rust and kept in memory.
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview:** no plugin permissions and a strict Content Security Policy (§4).
@@ -285,21 +309,24 @@ The clickable mockup at `design/mockup/index.html` is the visual reference. Open
 browser. It runs a fake Windows desktop with a simulated clock, so you can watch the theme,
 taskbar, window and background switch. It uses fake data and makes no network requests.
 
-### 9.1 Layout (being decided)
+The window follows the current Windows theme, so it switches along with the desktop.
 
-The mockup has two layouts; one will be chosen:
+### 9.1 Layout: side by side
 
-- **Side by side:** one window with the schedule on top (a 24-hour timeline with draggable
-  handles) and the Light and Dark settings next to each other. Everything is visible at once.
-- **Pages:** Windows 11 Settings style, with a left navigation for Schedule, Light, Dark
-  and Settings.
+One window, no navigation:
 
-### 9.2 Theme settings (both layouts)
+- **Schedule** (top): the status line, a **Pause ▾ / Resume** button, a 24-hour timeline with
+  draggable ☼ and ☾ handles and a red "now" marker, and the two start times as text fields.
+- **Light** and **Dark** (side by side below): each theme's settings, so the two setups can be
+  compared at a glance. The active theme is outlined and marked "On now".
+- **Footer:** Start with Windows, "Changes are saved automatically", About YAW.
+
+### 9.2 Theme settings
 
 - A live preview: a mini desktop with the chosen background and fit, a mini window and
   taskbar in that theme's colors. Slideshows cycle in the preview.
 - **Background:** Don't change | Picture | Color. **Type:** Single | Slideshow (hidden for
-  Don't change).
+  Don't change). Don't change explains that the user's own background comes back (§5.3).
 - **Picture + Single:** file, Fit. **Picture + Slideshow:** folder, picture count, include
   subfolders, thumbnails, change every N minutes, shuffle, Fit.
 - **Color + Single:** palette (24 presets), recent colors, custom color.
@@ -307,7 +334,20 @@ The mockup has two layouts; one will be chosen:
   remove colors, change every N minutes, shuffle.
 - **Switch to Light/Dark now**, or **Back to schedule** during a manual override.
 
-### 9.3 Tray
+### 9.3 Custom color picker
+
+"Custom color…" opens YAW's own picker in the platform's style, not the browser's built-in
+one. On Windows 11 it follows the system's "Pick a custom color" dialog:
+
+- a hue and saturation spectrum with a ring thumb, and a vertical swatch showing the new
+  color above the current one;
+- a brightness slider;
+- **More** reveals Hex, Red, Green and Blue fields;
+- **Done** (single color) or **Add** (slideshow), and **Cancel**. Esc cancels.
+
+Other platforms get a picker in their own style when they're added; the logic stays the same.
+
+### 9.4 Tray
 
 - The tooltip shows the status, such as "YAW: Dark until 08:00".
 - **Click** opens settings.
@@ -319,7 +359,8 @@ Dark until 08:00
 ──────────────────────────
 Switch to Light now
 Next background
-Pause                    ▸ For 1 hour / Until tomorrow / Until I resume
+Pause                    ▸ For 1 hour / Until the next switch / Until I resume
+                           (Resume while paused)
 ──────────────────────────
 Open settings…
 Exit
@@ -333,7 +374,8 @@ Exit
    active theme's slideshow. It starts again after every restart.
 3. **Editing:** open settings from the tray or Start menu and change something. It saves
    and applies immediately.
-4. **Temporary change:** use the tray menu (§9.3); the schedule resumes at the next switch.
+4. **Temporary change:** switch or pause from the tray menu (§9.4) or the settings window.
+   A manual switch lasts until the next scheduled switch; a pause lasts as long as chosen.
 5. **Stop:** tray → Exit stops YAW until the next sign-in.
 
 ## 11. Risks to test first
@@ -381,3 +423,7 @@ color, keyboard shortcuts, pausing on battery saver, localization, other platfor
 | 2026-11-12 | The webview gets no permissions; everything goes through typed Rust commands. Strict Content Security Policy. |
 | 2026-11-12 | No heavy machinery: autostart through `tauri-plugin-autostart` is the only persistence mechanism. |
 | 2026-11-12 | The UI is approved through a clickable mockup before implementation. |
+| 2026-11-12 | Layout: side by side (one window, schedule on top, Light and Dark next to each other). The pages layout is dropped. |
+| 2026-11-12 | "Don't change" restores the user's own background (snapshot before YAW's first change) instead of keeping whatever the other theme set. |
+| 2026-11-12 | Pause freezes everything (theme, background, slideshows). The "Automatic switching" toggle is merged into Pause. Pause options: for 1 hour, until the next switch, until I resume. |
+| 2026-11-12 | Custom color uses YAW's own picker in the platform's style (Windows 11 first), not the browser's built-in picker. |

@@ -4445,6 +4445,9 @@ dependencies = [
 [[package]]
 name = "yaw-windows"
 version = "0.1.0"
+dependencies = [
+ "windows",
+]
 
 [[package]]
 name = "yoke"

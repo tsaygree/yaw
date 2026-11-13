@@ -359,8 +359,8 @@ YAW writes both values under
 
 It then broadcasts `WM_SETTINGCHANGE` with `"ImmersiveColorSet"` so running apps,
 the taskbar and Explorer refresh. Both values are always switched together; there's
-no per-part toggle. If risk test 1 (§11) shows an incomplete refresh, the fallback is a
-generated `.theme` file.
+no per-part toggle. Risk test 1 (§11) confirmed that this refreshes everything, so the
+fallback it was meant to rule out (applying a generated `.theme` file) isn't needed.
 
 ### 5.2 Background
 
@@ -385,6 +385,9 @@ Uses the `IDesktopWallpaper` COM interface.
 - **Windows' own slideshow:** YAW runs its own slideshow engine (§6.3). It makes sure
   Windows' built-in slideshow is off before applying a background.
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
+- **Virtual desktops:** Windows keeps a background per virtual desktop, and `SetWallpaper`
+  changes only the current one (risk test 2, §11). Which desktops YAW covers is an open
+  decision (§11 item 2).
 
 ### 5.3 Several displays (M4)
 
@@ -783,9 +786,52 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
 1. **Theme refresh:** check that the registry change plus `WM_SETTINGCHANGE` fully refreshes
    the taskbar, Start and Explorer on current Windows 11 builds. Fallback: apply a
    generated `.theme` file.
+
+   **Result (2026-11-13, Windows 11 26H2, build 26300, two displays; command
+   `examples/theme.rs`):** in both directions the taskbar, Start, Explorer, Settings and the
+   open apps switched fully, with no flicker and nothing left in the old theme. The broadcast
+   returned in about 0.3 s. YAW keeps the registry values plus `WM_SETTINGCHANGE` (§5.1); the
+   `.theme` fallback is dropped.
 2. **Virtual desktops:** check whether `IDesktopWallpaper.SetWallpaper` affects every
    Windows 11 virtual desktop or only the current one. If only the current one, covering all
    needs an undocumented interface that changes between Windows builds: a decision to make.
+
+   **Result (2026-11-13, same PC, command `examples/wallpaper.rs`):** only the current one.
+   Windows keeps a background per virtual desktop (in the registry under
+   `Explorer\VirtualDesktops\Desktops\{id}`), and a new desktop starts with a copy of the
+   current desktop's background. Three cases, each picture set from desktop 1:
+
+   | Before | Other desktops |
+   |---|---|
+   | Windows' own slideshow on, desktops 2 and 3 new | followed |
+   | Slideshow off (the call above turned it off) | kept their background |
+   | Slideshow off, desktop 4 new | kept the copy it was created with |
+
+   Only the first case reached other desktops, and it depends on Windows' slideshow, which
+   YAW always turns off (§5.2). So in practice YAW changes the current desktop only.
+
+   **Decision for the maintainer: which desktops does YAW cover?**
+   - **A. The current desktop only.** Documented API; nothing new to build. Other desktops
+     keep the background they had; the UI and README say so. *Recommended for v1.*
+   - **B. Re-apply after a desktop switch.** Still the documented API, plus watching the
+     registry value that names the current desktop (a documented watch on an undocumented
+     value). Every desktop ends up with YAW's background, but each switch can show the old one
+     for a moment. Not tested.
+   - **C. The undocumented virtual-desktop interface** (`IVirtualDesktopManagerInternal`),
+     which sets every desktop at once. Its interface IDs change between Windows builds, so a
+     Windows update could break YAW. Not recommended.
+
+   Also seen:
+   - `SetWallpaper` turns Windows' slideshow off (part of item 3).
+   - The change is asynchronous: reading the background right after the call can still
+     return the previous picture for a moment. Comparisons with the last applied background
+     (§5.4) must allow for this.
+   - Every `SetWallpaper` adds the picture to the "Recent images" list in Settings (five
+     entries), pushing out the user's own. A YAW slideshow would fill that list.
+   - Windows' slideshow can be read (folder, shuffle, interval) and turned back on through
+     `IDesktopWallpaper` (`GetSlideshow`, `SetSlideshow`, `SetSlideshowOptions`). The test
+     restored the maintainer's own slideshow this way, which the snapshot restore (§5.4)
+     needs.
 3. **Solid color:** check that it persists across sign-out, and that Windows' built-in
    slideshow and Windows Spotlight are reliably turned off.
 4. **Several displays:** a picture per display; a solid color on one display next to a
@@ -855,3 +901,4 @@ v0.1 (M4).
 | 2026-11-13 | The webview gets exactly one command and two events; strict CSP; no navigation, no native file drop, DevTools only in debug builds. |
 | 2026-11-13 | Images are decoded only by Windows (WIC); no network is enforced by dependency bans and an acceptance check; supply-chain checks in CI. |
 | 2026-11-13 | Test tiers with opt-in desktop tests; the guardrail checks of §4.7 in CI; Biome for TypeScript; `yaw-core` coverage floor of 90% and mutation testing at milestones; visual checks via headless screenshots instead of pixel diffs. |
+| 2026-11-13 | Risk test 1: the theme switches through the two registry values plus `WM_SETTINGCHANGE`; the `.theme` file fallback is dropped. |

@@ -69,6 +69,13 @@ test('yaw-core may use only allowlisted crates', () => {
   assert.match(findings[1], /dev dependency "rand"/);
 });
 
+test('yaw-core may depend on itself for testing but no other new dev crate', () => {
+  assert.deepEqual(checkMetadata(metadata({ core: [dep('yaw-core', 'dev')] })), []);
+  const findings = checkMetadata(metadata({ core: [dep('yaw-core', 'dev'), dep('rand', 'dev')] }));
+  assert.equal(findings.length, 1);
+  assert.match(findings[0], /dev dependency "rand"/);
+});
+
 test('only the app shell may depend on Tauri, also through another crate', () => {
   assert.match(checkMetadata(metadata({ windowsDeps: [edge('tauri')] }))[0], /yaw-windows: depends on tauri/);
   const indirect = checkMetadata(metadata({ windowsDeps: [edge('helper')], extraPackages: ['helper'] }));

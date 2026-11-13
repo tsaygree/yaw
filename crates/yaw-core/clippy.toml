@@ -8,6 +8,17 @@ allow-indexing-slicing-in-tests = true
 # The core does no I/O, makes no OS calls, never reads the clock and starts no threads (DESIGN.md §4.1).
 # Time comes in as an argument; randomness comes in as a generator.
 disallowed-methods = [
+  { path = "std::path::Path::exists", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::try_exists", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::is_file", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::is_dir", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::is_symlink", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::metadata", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::symlink_metadata", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::read_dir", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::read_link", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::path::Path::canonicalize", reason = "the core does no I/O: use the PictureFolder interface" },
+  { path = "std::fs::exists", reason = "the core does no I/O: use the PictureFolder interface" },
   { path = "std::time::SystemTime::now", reason = "the core never reads the clock: the shell passes in now" },
   { path = "std::time::Instant::now", reason = "the core never reads the clock: the shell passes in now" },
   { path = "jiff::Timestamp::now", reason = "the core never reads the clock: the shell passes in now", allow-invalid = true },

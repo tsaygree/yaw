@@ -10,4 +10,7 @@
 
 pub mod appearance;
 pub mod config;
+#[cfg(feature = "testing")]
+pub mod fakes;
+pub mod interfaces;
 pub mod state;

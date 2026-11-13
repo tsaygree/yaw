@@ -15,7 +15,8 @@ import { capture, isMain, ROOT, readJson, repoFiles, report } from './lib.mjs';
 export const CORE_ALLOWED = {
   normal: ['serde', 'serde_json', 'jiff', 'thiserror', 'ts-rs'],
   build: [],
-  dev: ['proptest'],
+  // yaw-core itself lets its integration tests enable the testing feature.
+  dev: ['proptest', 'yaw-core'],
 };
 export const NPM_ALLOWED = [
   'solid-js',

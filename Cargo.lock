@@ -4440,6 +4440,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "yaw-core",
 ]
 
 [[package]]

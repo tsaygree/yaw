@@ -95,7 +95,7 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | Config and state types, defaults, validation, migration, JSON | `yaw-core` |
 | Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
 | **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
-| **Interfaces:** `Theme`, `Wallpaper`, `PictureFolder`, `Store` | `yaw-core` (traits) |
+| **Interfaces:** `SystemTheme`, `Wallpaper`, `PictureFolder`, `Store` | `yaw-core` (traits) |
 | Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
 | Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
 | Risk-test commands (ROADMAP phase 1) | `yaw-windows/examples/` |
@@ -104,13 +104,36 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 - **All behaviour lives in the core,** including the engine's ordering (background before
   theme, snapshot before the first change, apply-once while paused). It is tested first,
   against fakes, on any OS, without touching a real desktop.
+- **Interface contracts** live in `interfaces`. `SystemTheme` changes apps and system together and
+  notifies running apps. `Wallpaper::current` returns `state::OwnBackground`: connected displays'
+  pictures (None means color only), global fit/color and active Windows rotation. Small calls set or
+  clear a display's picture (both stop rotation), change global fit/color, or restart a supplied
+  Windows slideshow/Spotlight snapshot. Unknown displays are lasting/not-found failures. The engine
+  owns call order; there is no whole-desktop restore operation. Successful changes are confirmed by
+  read-after-write: current reflects them unless the user or Windows changed the desktop again.
+  The Windows layer waits a bounded time for that confirmation and otherwise returns a short-lived
+  failure; an OS error does not promise rollback.
+- **Folder and storage boundaries:** `PictureFolder` scans without extension filtering (the core
+  filters), includes descendants only on request, and queries picture existence. Real scans skip
+  links/junctions and bound depth. `StoreFile` names Config or State without exposing locations.
+  Missing reads/modification times return None; writes atomically replace all bytes, with crash
+  safety supplied by the platform/shell. Setting config aside replaces config.broken.json and removes
+  config.json; missing config is lasting/not-found. Store does not parse JSON or skip equal writes.
+- **Model fakes** live in `fakes` behind the non-default `testing` feature. Cloned handles share
+  synchronous in-memory models, a cross-interface call log with owned arguments and per-operation
+  FIFO one-shot failure scripts. Every call is logged before failure/model handling; a scripted
+  failure leaves the model unchanged. Helpers are unlogged. Store stamps advance deterministically
+  from epoch + 1 second using a checked counter. The core's self dev-dependency enables this feature
+  for integration tests only; normal workspace dependencies do not enable it.
 - **The Windows layer stays thin:** the code that can only be checked on a real desktop is
   a few small functions.
 - **Deterministic time:** the core never reads the clock. The shell passes "now" as a local
   date-time with its time zone. Shuffling uses a random generator passed in from outside.
 - **Enforced boundaries:**
   - `yaw-core` may use only an allowlist of crates (serde, serde_json, jiff, thiserror, ts-rs).
-  - `crates/yaw-core/clippy.toml` bans file, network, thread and clock calls.
+  - `crates/yaw-core/clippy.toml` bans file, network, thread and clock calls, including filesystem
+    queries on paths (existence, metadata, directory/link reads and canonicalization); lexical path
+    operations remain pure.
   - `yaw-windows` may not depend on Tauri; only `yaw` does.
   - A script reading `cargo metadata` checks this in CI (§4.7).
 
@@ -244,9 +267,12 @@ YAW writes no logs. A problem is state, not a log line.
 - **Notifications:** one Windows notification when a problem first appears, none while it
   lasts, none while the settings window is open. Clicking it opens settings. The tray icon
   gets a warning dot; the tooltip says e.g. "Dark until 08:00 · 1 problem".
-- **Short-lived vs lasting failures:** the Windows layer labels each failure. Retry-worthy
-  ones (Explorer not ready, a busy call) are reported only after 3 in a row; lasting ones
-  (access denied, file missing) at once.
+- **Short-lived vs lasting failures:** the platform labels each failure with `interfaces::Failure`:
+  `FailureKind::{ShortLived, Lasting}` and
+  `FailureCause::{NotFound, AccessDenied, Unsupported, NotReady, Other}`. Labels contain no text, paths
+  or OS error codes. Short-lived means retry may help; lasting means external conditions must change.
+  The core chooses retry/reporting. Retry-worthy ones (Explorer not ready, a busy call) are reported
+  only after 3 in a row; lasting ones (access denied, file missing) at once.
 - **Bugs:**
   - Workspace lints ban `unwrap`, `expect`, `panic!`, `todo!` and `unimplemented!` outside tests.
   - If a panic still happens on the engine thread, YAW drops that message, rebuilds the
@@ -907,3 +933,4 @@ v0.1 (M4).
 | 2026-11-13 | Test tiers with opt-in desktop tests; the guardrail checks of §4.7 in CI; Biome for TypeScript; `yaw-core` coverage floor of 90% and mutation testing at milestones; visual checks via headless screenshots instead of pixel diffs. |
 | 2026-11-13 | Risk test 1: the theme switches through the two registry values plus `WM_SETTINGCHANGE`; the `.theme` file fallback is dropped. |
 | 2026-11-13 | Risk test 2: YAW sets the background of the current virtual desktop only, through the documented `IDesktopWallpaper`; no undocumented virtual-desktop interface. YAW's pictures filling Settings' "Recent images" list is accepted for v1. |
+| 2026-11-13 | Pure interfaces use SystemTheme, small confirmed wallpaper calls with OwnBackground snapshots, unfiltered folder queries and named Store files. Typed failure kind/cause leaves policy in the core; testing-only shared model fakes record calls and script failures. Path filesystem queries are banned in the core. |

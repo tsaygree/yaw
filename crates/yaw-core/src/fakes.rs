@@ -1,0 +1,420 @@
+//! Shared, synchronous in-memory models for tests. Helpers neither log nor consume failures.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, VecDeque};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use jiff::Timestamp;
+
+use crate::appearance::{Color, Fit, Theme};
+use crate::interfaces::{Failure, FailureCause, PictureFolder, Store, StoreFile, SystemTheme, Wallpaper};
+use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
+
+/// An interface operation, used to select a failure queue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Op {
+    /// Apply a theme.
+    ApplyTheme,
+    /// List displays.
+    Displays,
+    /// Read the desktop.
+    Current,
+    /// Set a picture.
+    SetPicture,
+    /// Clear a picture.
+    ClearPicture,
+    /// Set the global fit.
+    SetFit,
+    /// Set the global color.
+    SetColor,
+    /// Start Windows rotation.
+    StartRotation,
+    /// Scan a folder.
+    Scan,
+    /// Query picture existence.
+    Exists,
+    /// Read stored bytes.
+    Read,
+    /// Write stored bytes.
+    Write,
+    /// Query a modification stamp.
+    Modified,
+    /// Move config into broken content.
+    SetAsideConfig,
+}
+
+/// An owned snapshot of one interface call's arguments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Call {
+    /// Requested theme.
+    ApplyTheme(Theme),
+    /// Connected-display query.
+    Displays,
+    /// Desktop query.
+    Current,
+    /// Per-display picture change.
+    SetPicture {
+        /// Connected display key.
+        display: DisplayKey,
+        /// Requested picture.
+        picture: PathBuf,
+    },
+    /// Per-display picture removal.
+    ClearPicture {
+        /// Connected display key.
+        display: DisplayKey,
+    },
+    /// Requested global fit.
+    SetFit(Fit),
+    /// Requested global color.
+    SetColor(Color),
+    /// Requested Windows rotation snapshot.
+    StartRotation(WindowsRotation),
+    /// Folder query.
+    Scan {
+        /// Requested folder.
+        folder: PathBuf,
+        /// Whether descendants are included.
+        subfolders: bool,
+    },
+    /// Picture existence query.
+    Exists(PathBuf),
+    /// Named-file read.
+    Read(StoreFile),
+    /// Named-file write; inspect final bytes through FakeStore::content.
+    Write(StoreFile),
+    /// Named-file modification query.
+    Modified(StoreFile),
+    /// Config set-aside request.
+    SetAsideConfig,
+}
+
+impl Call {
+    /// Return the operation selecting this call's script.
+    pub fn op(&self) -> Op {
+        match self {
+            Self::ApplyTheme(_) => Op::ApplyTheme,
+            Self::Displays => Op::Displays,
+            Self::Current => Op::Current,
+            Self::SetPicture { .. } => Op::SetPicture,
+            Self::ClearPicture { .. } => Op::ClearPicture,
+            Self::SetFit(_) => Op::SetFit,
+            Self::SetColor(_) => Op::SetColor,
+            Self::StartRotation(_) => Op::StartRotation,
+            Self::Scan { .. } => Op::Scan,
+            Self::Exists(_) => Op::Exists,
+            Self::Read(_) => Op::Read,
+            Self::Write(_) => Op::Write,
+            Self::Modified(_) => Op::Modified,
+            Self::SetAsideConfig => Op::SetAsideConfig,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+struct LogState {
+    calls: Vec<Call>,
+    failures: Vec<(Op, VecDeque<Failure>)>,
+}
+
+/// A cloneable shared call history and operation-specific FIFO failure scripts.
+#[derive(Debug, Clone, Default)]
+pub struct CallLog(Rc<RefCell<LogState>>);
+
+impl CallLog {
+    /// Create an empty history and scripts.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Snapshot all calls, oldest first.
+    pub fn calls(&self) -> Vec<Call> {
+        self.0.borrow().calls.clone()
+    }
+
+    /// Remove recorded calls while retaining all pending failures.
+    pub fn take(&self) -> Vec<Call> {
+        std::mem::take(&mut self.0.borrow_mut().calls)
+    }
+
+    /// Queue one failure for the next matching operation, after earlier matching failures.
+    pub fn fail_next(&self, op: Op, failure: Failure) {
+        let mut state = self.0.borrow_mut();
+        if let Some((_, queue)) = state.failures.iter_mut().find(|(key, _)| *key == op) {
+            queue.push_back(failure);
+        } else {
+            state.failures.push((op, VecDeque::from([failure])));
+        }
+    }
+
+    fn record(&self, call: Call) -> Result<(), Failure> {
+        let mut state = self.0.borrow_mut();
+        let op = call.op();
+        state.calls.push(call);
+        let failure = state
+            .failures
+            .iter_mut()
+            .find(|(key, _)| *key == op)
+            .and_then(|(_, queue)| queue.pop_front());
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Shared theme model, initially unset.
+#[derive(Debug, Clone)]
+pub struct FakeSystemTheme {
+    log: CallLog,
+    theme: Rc<RefCell<Option<Theme>>>,
+}
+
+impl FakeSystemTheme {
+    /// Create an unset theme sharing the supplied log.
+    pub fn new(log: &CallLog) -> Self {
+        Self {
+            log: log.clone(),
+            theme: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    /// Read the last successfully applied theme.
+    pub fn theme(&self) -> Option<Theme> {
+        *self.theme.borrow()
+    }
+}
+
+impl SystemTheme for FakeSystemTheme {
+    fn apply(&mut self, theme: Theme) -> Result<(), Failure> {
+        self.log.record(Call::ApplyTheme(theme))?;
+        *self.theme.borrow_mut() = Some(theme);
+        Ok(())
+    }
+}
+
+/// Shared desktop model; picture-map keys are the connected displays.
+#[derive(Debug, Clone)]
+pub struct FakeWallpaper {
+    log: CallLog,
+    desktop: Rc<RefCell<OwnBackground>>,
+}
+
+impl FakeWallpaper {
+    /// Create a desktop model sharing the supplied log.
+    pub fn new(log: &CallLog, desktop: OwnBackground) -> Self {
+        Self {
+            log: log.clone(),
+            desktop: Rc::new(RefCell::new(desktop)),
+        }
+    }
+
+    /// Snapshot the entire desktop without logging.
+    pub fn desktop(&self) -> OwnBackground {
+        self.desktop.borrow().clone()
+    }
+
+    /// Model an external desktop or connected-display change without logging.
+    pub fn set_desktop(&self, desktop: OwnBackground) {
+        *self.desktop.borrow_mut() = desktop;
+    }
+
+    fn change_picture(&self, display: &DisplayKey, picture: Option<PathBuf>) -> Result<(), Failure> {
+        let mut desktop = self.desktop.borrow_mut();
+        let current = desktop
+            .pictures
+            .get_mut(display)
+            .ok_or(Failure::lasting(FailureCause::NotFound))?;
+        *current = picture;
+        desktop.rotation = None;
+        Ok(())
+    }
+}
+
+impl Wallpaper for FakeWallpaper {
+    fn displays(&mut self) -> Result<Vec<DisplayKey>, Failure> {
+        self.log.record(Call::Displays)?;
+        Ok(self.desktop.borrow().pictures.keys().cloned().collect())
+    }
+
+    fn current(&mut self) -> Result<OwnBackground, Failure> {
+        self.log.record(Call::Current)?;
+        Ok(self.desktop())
+    }
+
+    fn set_picture(&mut self, display: &DisplayKey, picture: &Path) -> Result<(), Failure> {
+        self.log.record(Call::SetPicture {
+            display: display.clone(),
+            picture: picture.to_path_buf(),
+        })?;
+        self.change_picture(display, Some(picture.to_path_buf()))
+    }
+
+    fn clear_picture(&mut self, display: &DisplayKey) -> Result<(), Failure> {
+        self.log.record(Call::ClearPicture {
+            display: display.clone(),
+        })?;
+        self.change_picture(display, None)
+    }
+
+    fn set_fit(&mut self, fit: Fit) -> Result<(), Failure> {
+        self.log.record(Call::SetFit(fit))?;
+        self.desktop.borrow_mut().fit = fit;
+        Ok(())
+    }
+
+    fn set_color(&mut self, color: Color) -> Result<(), Failure> {
+        self.log.record(Call::SetColor(color))?;
+        self.desktop.borrow_mut().color = color;
+        Ok(())
+    }
+
+    fn start_rotation(&mut self, rotation: &WindowsRotation) -> Result<(), Failure> {
+        self.log.record(Call::StartRotation(rotation.clone()))?;
+        self.desktop.borrow_mut().rotation = Some(rotation.clone());
+        Ok(())
+    }
+}
+
+/// Synthetic folder lists, without traversal, validation or case folding.
+#[derive(Debug, Clone)]
+pub struct FakePictureFolder {
+    log: CallLog,
+    folders: Rc<RefCell<BTreeMap<PathBuf, Vec<PathBuf>>>>,
+}
+
+impl FakePictureFolder {
+    /// Create an empty folder model sharing the supplied log.
+    pub fn new(log: &CallLog) -> Self {
+        Self {
+            log: log.clone(),
+            folders: Rc::new(RefCell::new(BTreeMap::new())),
+        }
+    }
+
+    /// Add or replace a folder's synthetic file list, in its supplied order.
+    pub fn put(&self, folder: &Path, files: Vec<PathBuf>) {
+        self.folders.borrow_mut().insert(folder.to_path_buf(), files);
+    }
+
+    /// Remove only this folder list; files in another list remain known.
+    pub fn remove(&self, folder: &Path) {
+        self.folders.borrow_mut().remove(folder);
+    }
+}
+
+impl PictureFolder for FakePictureFolder {
+    fn scan(&mut self, folder: &Path, subfolders: bool) -> Result<Vec<PathBuf>, Failure> {
+        self.log.record(Call::Scan {
+            folder: folder.to_path_buf(),
+            subfolders,
+        })?;
+        let folders = self.folders.borrow();
+        let files = folders
+            .get(folder)
+            .ok_or(Failure::lasting(FailureCause::NotFound))?;
+        Ok(files
+            .iter()
+            .filter(|file| subfolders || file.parent() == Some(folder))
+            .cloned()
+            .collect())
+    }
+
+    fn exists(&mut self, file: &Path) -> Result<bool, Failure> {
+        self.log.record(Call::Exists(file.to_path_buf()))?;
+        Ok(self
+            .folders
+            .borrow()
+            .values()
+            .any(|files| files.iter().any(|known| known == file)))
+    }
+}
+
+#[derive(Debug, Default)]
+struct StoreState {
+    files: BTreeMap<StoreFile, (Vec<u8>, Timestamp)>,
+    broken: Option<Vec<u8>>,
+    counter: u32,
+}
+
+impl StoreState {
+    fn replace(&mut self, file: StoreFile, content: &[u8]) -> Result<(), Failure> {
+        let failure = Failure::lasting(FailureCause::Other);
+        let counter = self.counter.checked_add(1).ok_or(failure)?;
+        let stamp = Timestamp::from_second(i64::from(counter)).map_err(|_| failure)?;
+        self.files.insert(file, (content.to_vec(), stamp));
+        self.counter = counter;
+        Ok(())
+    }
+}
+
+/// Named byte files with deterministic stamps allocated from one shared counter.
+#[derive(Debug, Clone)]
+pub struct FakeStore {
+    log: CallLog,
+    state: Rc<RefCell<StoreState>>,
+}
+
+impl FakeStore {
+    /// Create empty files and broken content, with a zero stamp counter.
+    pub fn new(log: &CallLog) -> Self {
+        Self {
+            log: log.clone(),
+            state: Rc::new(RefCell::new(StoreState::default())),
+        }
+    }
+
+    /// Model a fixture or hand edit, allocating a stamp without logging or consuming scripts.
+    /// Exhaustion returns Lasting/Other without changing the model.
+    pub fn put(&self, file: StoreFile, content: &[u8]) -> Result<(), Failure> {
+        self.state.borrow_mut().replace(file, content)
+    }
+
+    /// Remove bytes and stamp without changing broken content or resetting the counter.
+    pub fn remove(&self, file: StoreFile) {
+        self.state.borrow_mut().files.remove(&file);
+    }
+
+    /// Snapshot a file's bytes without logging.
+    pub fn content(&self, file: StoreFile) -> Option<Vec<u8>> {
+        self.state
+            .borrow()
+            .files
+            .get(&file)
+            .map(|(bytes, _)| bytes.clone())
+    }
+
+    /// Snapshot the bytes most recently set aside, without logging.
+    pub fn broken(&self) -> Option<Vec<u8>> {
+        self.state.borrow().broken.clone()
+    }
+}
+
+impl Store for FakeStore {
+    fn read(&mut self, file: StoreFile) -> Result<Option<Vec<u8>>, Failure> {
+        self.log.record(Call::Read(file))?;
+        Ok(self.content(file))
+    }
+
+    fn write(&mut self, file: StoreFile, content: &[u8]) -> Result<(), Failure> {
+        self.log.record(Call::Write(file))?;
+        self.state.borrow_mut().replace(file, content)
+    }
+
+    fn modified(&mut self, file: StoreFile) -> Result<Option<Timestamp>, Failure> {
+        self.log.record(Call::Modified(file))?;
+        Ok(self.state.borrow().files.get(&file).map(|(_, stamp)| *stamp))
+    }
+
+    fn set_aside_config(&mut self) -> Result<(), Failure> {
+        self.log.record(Call::SetAsideConfig)?;
+        let mut state = self.state.borrow_mut();
+        let (bytes, _) = state
+            .files
+            .remove(&StoreFile::Config)
+            .ok_or(Failure::lasting(FailureCause::NotFound))?;
+        state.broken = Some(bytes);
+        Ok(())
+    }
+}

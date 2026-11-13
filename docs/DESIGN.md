@@ -115,7 +115,12 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   failure; an OS error does not promise rollback.
 - **Folder and storage boundaries:** `PictureFolder` scans without extension filtering (the core
   filters), includes descendants only on request, and queries picture existence. Real scans skip
-  links/junctions and bound depth. `StoreFile` names Config or State without exposing locations.
+  descendant links/junctions, hidden/system entries and unreadable subfolders, with a depth limit of
+  eight descendant levels; an explicitly chosen root may itself be a link or hidden/system.
+  `PictureFolder::check` reads the container header and frame-0 size without decoding pixels: success does not
+  guarantee complete decoding or wallpaper application. Container recognition is independent of the
+  filename suffix; JPEG XR/WMP is conservatively treated as HDR without measuring pixel dynamic range.
+  `StoreFile` names Config or State without exposing locations.
   Missing reads/modification times return None; writes atomically replace all bytes, with crash
   safety supplied by the platform/shell. Setting config aside replaces config.broken.json and removes
   config.json; missing config is lasting/not-found. Store does not parse JSON or skip equal writes.
@@ -304,8 +309,8 @@ YAW writes no logs. A problem is state, not a log line.
 | Untrusted input | Risk | Defence |
 |---|---|---|
 | Webview | A bug or injected script uses the bridge to Rust | Exactly one command and two events; strict CSP; no navigation |
-| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. |
-| Folders | Link loops, huge trees | The scan skips links and junctions and limits subfolder depth |
+| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs Windows' WebP decoder. |
+| Folders | Link loops, huge trees | The scan skips links and junctions, hidden and system files and folders (such as the Recycle Bin) and subfolders it can't read, and goes at most 8 subfolders deep. The folder the user chose is read even if it is a link, hidden or system. The number of files isn't capped. |
 | `config.json` | Bad values from hand edits | The same validation as commands, with property tests |
 | Dependencies | A compromised crate or npm package | Few dependencies, lockfiles, automated checks |
 
@@ -1164,3 +1169,4 @@ v0.1 (M4).
 | 2026-11-13 | Manual control: a manual switch and an "until the next switch" pause end at the schedule's first switch after the moment they were made, worked out again with the current schedule and time zone; a 1-hour pause ends at a fixed moment. Switching to the scheduled theme cancels a manual switch, which is what "Back to schedule" does. While paused, a switch is stored and applied once; pause and resume do not reset its end. |
 | 2026-11-13 | Each problem comes from one check: short-lived failures show at the third in a row, lasting failures and what YAW finds itself at once; a success clears only that check's problem; one notification per appearance. All problem texts live in the core (§6.6). |
 | 2026-11-13 | Slideshows: an item shows for N minutes from when it was shown, and a slideshow then moves exactly one step however long it was asleep, locked, off or inactive; a theme becoming active shows the last item if its time isn't up, otherwise the next. In order, pictures sort by path ignoring case with numbers in numeric order; colors keep the list's order. Shuffle rounds come from a random generator passed in by the shell and never start with the item on screen; a round ends only when it runs out or a step is taken in order; folder and list changes count from the next step, new items from the next round. |
+| 2026-11-13 | Folder scans skip links and junctions, hidden and system entries and subfolders they can't read, and go at most 8 subfolders deep; the chosen folder is always read, and no extension filtering is done there. `PictureFolder::check` reports a picture's format from its content through WIC, reading only the header, so a picture can still fail when applied; JPEG XR counts as HDR without measuring the pixels. Thumbnails are PNG, made by WIC in memory, fitted without enlarging and without EXIF orientation. WebP works only where Windows has its WebP decoder. |

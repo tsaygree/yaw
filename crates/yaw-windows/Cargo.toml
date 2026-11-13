@@ -6,16 +6,18 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
-# Will depend on yaw-core (whose interfaces it implements) and the windows crate. Never on Tauri: only
-# the app shell (src-tauri) does (scripts/check-architecture.mjs).
+# Implements yaw-core's interfaces. Never depends on Tauri: only the app shell (src-tauri) does
+# (scripts/check-architecture.mjs).
 [dependencies]
+yaw-core = { path = "../yaw-core" }
 
-# The risk-test commands in examples/ (ROADMAP phase 1) call Windows directly. The same version as Tauri
-# already uses, so nothing new is built. It moves to [dependencies] when the Windows layer is written.
-[target.'cfg(windows)'.dev-dependencies]
+# WIC adapters and the risk-test commands use the existing Windows bindings.
+[target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Imaging",
   "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
   "Win32_System_Registry",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",

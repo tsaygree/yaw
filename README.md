@@ -38,6 +38,7 @@ ones turn up.
 | A display can't show a solid color while another display shows a picture. | From v0.2, draws a solid-color picture for that display. |
 | HDR pictures (`.jxr`) can't be redrawn without losing HDR. | HDR pictures always use Windows' shared fit and color. |
 | Switching virtual desktops shows one picture on every display, replacing per-display pictures. | A known limitation from v0.2: YAW's per-display backgrounds come back the next time it changes the background. |
+| Windows reads WebP pictures only when its WebP decoder is installed, and not every Windows 11 installation has it. | Skips WebP pictures Windows can't read and counts them with the other skipped pictures. |
 
 ## Requirements
 

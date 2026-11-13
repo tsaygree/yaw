@@ -349,9 +349,53 @@ fn model(fakes: &mut Fakes) -> Model {
     model
 }
 
+/// The operations this file covers. The helpers below match this private list instead of `fakes::Op`,
+/// so operations added to `Op` later (tested in their own files) don't break this file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MainOp {
+    ApplyTheme,
+    Displays,
+    Current,
+    SetPicture,
+    ClearPicture,
+    SetFit,
+    SetColor,
+    StartRotation,
+    Scan,
+    Exists,
+    Read,
+    Write,
+    Modified,
+    SetAsideConfig,
+}
+
+impl MainOp {
+    /// The production operation that selects this operation's script.
+    fn op(self) -> yaw_core::fakes::Op {
+        use yaw_core::fakes::Op;
+
+        match self {
+            Self::ApplyTheme => Op::ApplyTheme,
+            Self::Displays => Op::Displays,
+            Self::Current => Op::Current,
+            Self::SetPicture => Op::SetPicture,
+            Self::ClearPicture => Op::ClearPicture,
+            Self::SetFit => Op::SetFit,
+            Self::SetColor => Op::SetColor,
+            Self::StartRotation => Op::StartRotation,
+            Self::Scan => Op::Scan,
+            Self::Exists => Op::Exists,
+            Self::Read => Op::Read,
+            Self::Write => Op::Write,
+            Self::Modified => Op::Modified,
+            Self::SetAsideConfig => Op::SetAsideConfig,
+        }
+    }
+}
+
 /// Calls the trait method of `op` once with valid arguments.
-fn invoke(fakes: &mut Fakes, op: yaw_core::fakes::Op) -> Result<(), yaw_core::interfaces::Failure> {
-    use yaw_core::fakes::Op;
+fn invoke(fakes: &mut Fakes, op: MainOp) -> Result<(), yaw_core::interfaces::Failure> {
+    use crate::MainOp as Op;
     use yaw_core::interfaces::{PictureFolder, Store, StoreFile, SystemTheme, Wallpaper};
 
     let theme: &mut dyn SystemTheme = &mut fakes.theme;
@@ -377,8 +421,9 @@ fn invoke(fakes: &mut Fakes, op: yaw_core::fakes::Op) -> Result<(), yaw_core::in
 }
 
 /// The call `invoke` records for `op`.
-fn expected_call(op: yaw_core::fakes::Op) -> yaw_core::fakes::Call {
-    use yaw_core::fakes::{Call, Op};
+fn expected_call(op: MainOp) -> yaw_core::fakes::Call {
+    use crate::MainOp as Op;
+    use yaw_core::fakes::Call;
     use yaw_core::interfaces::StoreFile;
 
     match op {
@@ -409,7 +454,7 @@ fn expected_call(op: yaw_core::fakes::Op) -> yaw_core::fakes::Call {
 
 #[test]
 fn every_operation_honors_its_script_before_mutating() {
-    use yaw_core::fakes::Op;
+    use crate::MainOp as Op;
     use yaw_core::interfaces::{Failure, FailureKind, Store, StoreFile};
 
     let ops = [
@@ -447,12 +492,12 @@ fn every_operation_honors_its_script_before_mutating() {
 
         let mut fakes = seeded();
         let before = model(&mut fakes);
-        fakes.log.fail_next(op, failure);
+        fakes.log.fail_next(op.op(), failure);
 
         assert_eq!(invoke(&mut fakes, op), Err(failure), "{op:?} fails as scripted");
         let calls = fakes.log.take();
         assert_eq!(calls, vec![expected_call(op)], "{op:?} logs one call");
-        assert_eq!(calls[0].op(), op);
+        assert_eq!(calls[0].op(), op.op());
         assert_eq!(model(&mut fakes), before, "{op:?} failure changes nothing");
 
         assert_eq!(

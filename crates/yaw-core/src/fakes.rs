@@ -8,7 +8,9 @@ use std::rc::Rc;
 use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
-use crate::interfaces::{Failure, FailureCause, PictureFolder, Store, StoreFile, SystemTheme, Wallpaper};
+use crate::interfaces::{
+    Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile, SystemTheme, Wallpaper,
+};
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
 /// An interface operation, used to select a failure queue.
@@ -34,6 +36,8 @@ pub enum Op {
     Scan,
     /// Query picture existence.
     Exists,
+    /// Probe a picture header.
+    Check,
     /// Read stored bytes.
     Read,
     /// Write stored bytes.
@@ -80,6 +84,8 @@ pub enum Call {
     },
     /// Picture existence query.
     Exists(PathBuf),
+    /// Picture header query.
+    Check(PathBuf),
     /// Named-file read.
     Read(StoreFile),
     /// Named-file write; inspect final bytes through FakeStore::content.
@@ -104,6 +110,7 @@ impl Call {
             Self::StartRotation(_) => Op::StartRotation,
             Self::Scan { .. } => Op::Scan,
             Self::Exists(_) => Op::Exists,
+            Self::Check(_) => Op::Check,
             Self::Read(_) => Op::Read,
             Self::Write(_) => Op::Write,
             Self::Modified(_) => Op::Modified,
@@ -282,6 +289,7 @@ impl Wallpaper for FakeWallpaper {
 pub struct FakePictureFolder {
     log: CallLog,
     folders: Rc<RefCell<BTreeMap<PathBuf, Vec<PathBuf>>>>,
+    checks: Rc<RefCell<BTreeMap<PathBuf, Result<PictureFormat, Failure>>>>,
 }
 
 impl FakePictureFolder {
@@ -290,7 +298,13 @@ impl FakePictureFolder {
         Self {
             log: log.clone(),
             folders: Rc::new(RefCell::new(BTreeMap::new())),
+            checks: Rc::new(RefCell::new(BTreeMap::new())),
         }
+    }
+
+    /// Set a header result without logging, scripting failures or adding a file to a folder.
+    pub fn set_check(&self, picture: &Path, result: Result<PictureFormat, Failure>) {
+        self.checks.borrow_mut().insert(picture.to_path_buf(), result);
     }
 
     /// Add or replace a folder's synthetic file list, in its supplied order.
@@ -305,6 +319,23 @@ impl FakePictureFolder {
 }
 
 impl PictureFolder for FakePictureFolder {
+    fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure> {
+        self.log.record(Call::Check(picture.to_path_buf()))?;
+        if let Some(result) = self.checks.borrow().get(picture) {
+            return *result;
+        }
+        if self
+            .folders
+            .borrow()
+            .values()
+            .any(|files| files.iter().any(|file| file == picture))
+        {
+            Ok(PictureFormat::Jpeg)
+        } else {
+            Err(Failure::lasting(FailureCause::NotFound))
+        }
+    }
+
     fn scan(&mut self, folder: &Path, subfolders: bool) -> Result<Vec<PathBuf>, Failure> {
         self.log.record(Call::Scan {
             folder: folder.to_path_buf(),

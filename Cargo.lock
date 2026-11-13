@@ -4448,6 +4448,7 @@ name = "yaw-windows"
 version = "0.1.0"
 dependencies = [
  "windows",
+ "yaw-core",
 ]
 
 [[package]]

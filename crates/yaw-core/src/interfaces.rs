@@ -99,11 +99,39 @@ pub trait Wallpaper {
 /// Queries pictures without choosing supported extensions.
 pub trait PictureFolder {
     /// Return files in unspecified order, including descendants only when requested.
-    /// Real traversal skips links/junctions and limits depth. No extension filtering is done here.
+    /// Real traversal skips descendant links/junctions and hidden/system entries, and bounds depth
+    /// to eight descendant levels. Unreadable subfolders are skipped. The selected root may itself
+    /// be a link or hidden/system. No extension filtering is done here.
     /// A missing folder is Lasting/NotFound.
     fn scan(&mut self, folder: &Path, subfolders: bool) -> Result<Vec<PathBuf>, Failure>;
     /// Ask whether a picture file exists: absence is false, access/query errors are failures.
     fn exists(&mut self, file: &Path) -> Result<bool, Failure>;
+    /// Probe the container header and frame-0 size without decoding pixels. Success does not
+    /// guarantee complete decoding or wallpaper application. Missing files are Lasting/NotFound;
+    /// invalid/empty headers and missing decoders are Lasting/Unsupported. Other IO/temporary
+    /// failures retain their labels.
+    fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure>;
+}
+
+/// Container recognized by content, independently of the filename suffix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PictureFormat {
+    /// JPEG container.
+    Jpeg,
+    /// PNG container.
+    Png,
+    /// Windows bitmap container.
+    Bmp,
+    /// GIF container.
+    Gif,
+    /// TIFF container.
+    Tiff,
+    /// WebP container, when a decoder is available.
+    Webp,
+    /// JPEG XR/WMP, conservatively treated as HDR without measuring pixel dynamic range.
+    JpegXr,
+    /// Another decoded container; this does not make it a supported picture format.
+    Other,
 }
 
 /// Raw named-file storage, without parsing JSON or skipping equal writes.

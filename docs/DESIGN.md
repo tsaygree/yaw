@@ -386,8 +386,9 @@ Uses the `IDesktopWallpaper` COM interface.
   Windows' built-in slideshow is off before applying a background.
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
 - **Virtual desktops:** Windows keeps a background per virtual desktop, and `SetWallpaper`
-  changes only the current one (risk test 2, §11). Which desktops YAW covers is an open
-  decision (§11 item 2).
+  changes only the current one (risk test 2, §11). YAW uses only this documented call, so
+  it sets the background of the desktop that is current when it applies one; other desktops
+  keep theirs. The README will say so (§13).
 
 ### 5.3 Several displays (M4)
 
@@ -810,16 +811,16 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
    Only the first case reached other desktops, and it depends on Windows' slideshow, which
    YAW always turns off (§5.2). So in practice YAW changes the current desktop only.
 
-   **Decision for the maintainer: which desktops does YAW cover?**
+   **Decided (2026-11-13): A, the current desktop only.** The options were:
    - **A. The current desktop only.** Documented API; nothing new to build. Other desktops
-     keep the background they had; the UI and README say so. *Recommended for v1.*
+     keep the background they had; the README says so.
    - **B. Re-apply after a desktop switch.** Still the documented API, plus watching the
      registry value that names the current desktop (a documented watch on an undocumented
      value). Every desktop ends up with YAW's background, but each switch can show the old one
      for a moment. Not tested.
    - **C. The undocumented virtual-desktop interface** (`IVirtualDesktopManagerInternal`),
      which sets every desktop at once. Its interface IDs change between Windows builds, so a
-     Windows update could break YAW. Not recommended.
+     Windows update could break YAW.
 
    Also seen:
    - `SetWallpaper` turns Windows' slideshow off (part of item 3).
@@ -827,7 +828,8 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
      return the previous picture for a moment. Comparisons with the last applied background
      (§5.4) must allow for this.
    - Every `SetWallpaper` adds the picture to the "Recent images" list in Settings (five
-     entries), pushing out the user's own. A YAW slideshow would fill that list.
+     entries), pushing out the user's own. A YAW slideshow would fill that list. Accepted for
+     v1; bead `yaw-4pa` looks at it later.
    - Windows' slideshow can be read (folder, shuffle, interval) and turned back on through
      `IDesktopWallpaper` (`GetSlideshow`, `SetSlideshow`, `SetSlideshowOptions`). The test
      restored the maintainer's own slideshow this way, which the snapshot restore (§5.4)
@@ -858,6 +860,8 @@ v0.1 (M4).
 - Choose distribution: GitHub Releases, winget, or Microsoft Store.
 - Review the repo history against §8.
 - Turn on branch protection for `main` (available once the repo is public).
+- List the known limitations in the README, including that YAW changes the background of the
+  current virtual desktop only (§5.2).
 
 ## Decision log
 
@@ -902,3 +906,4 @@ v0.1 (M4).
 | 2026-11-13 | Images are decoded only by Windows (WIC); no network is enforced by dependency bans and an acceptance check; supply-chain checks in CI. |
 | 2026-11-13 | Test tiers with opt-in desktop tests; the guardrail checks of §4.7 in CI; Biome for TypeScript; `yaw-core` coverage floor of 90% and mutation testing at milestones; visual checks via headless screenshots instead of pixel diffs. |
 | 2026-11-13 | Risk test 1: the theme switches through the two registry values plus `WM_SETTINGCHANGE`; the `.theme` file fallback is dropped. |
+| 2026-11-13 | Risk test 2: YAW sets the background of the current virtual desktop only, through the documented `IDesktopWallpaper`; no undocumented virtual-desktop interface. YAW's pictures filling Settings' "Recent images" list is accepted for v1. |

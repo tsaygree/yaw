@@ -42,6 +42,7 @@ Windows code takes the full pipeline.
 2. The branch is pushed and a pull request is opened against `main`.
 3. The **CI gate** must be green.
 4. The maintainer reviews and merges.
+5. The pull request's branch is deleted right after the merge, on GitHub and locally.
 
 Nothing is pushed without the maintainer's approval. Branch protection isn't available for
 this private repository on its current GitHub plan, so "CI must pass before merge" is a

@@ -110,6 +110,8 @@ The repository is private now and will be public later, so it is public-ready fr
   reason for any new dependency. No machine facts.
 - The maintainer reviews and decides the merge. When the maintainer says "merge", `main` is
   fast-forwarded to the exact commit CI tested.
+- Right after the merge, the pull request's branch is deleted, on GitHub and locally. The
+  maintainer's "merge" covers this; it needs no separate approval.
 - **Lanes** (ROADMAP.md): changes with no logic (docs, styles, text, CI configuration) may take the
   light lane. Anything touching the schedule, slideshows, configuration, the engine or Windows code
   takes the full test-first pipeline.

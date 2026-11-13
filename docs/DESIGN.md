@@ -595,10 +595,47 @@ shown.)
 
 `%LocalAppData%\Yaw\state.json` holds runtime state only:
 
-- the slideshow position and shuffle bag of each slideshow (shared and per display);
-- the active manual switch or pause, with its end rule;
-- the snapshot of the user's own background, per display (§5.4);
-- what YAW last applied: theme and background per display (§6.2).
+- the position of each picture/color slideshow, for each theme, shared and keyed per
+  display: positions identify item values, not indices, and bags preserve the remaining
+  round's order (§6.3);
+- the manual switch and pause, which can coexist (§6.4): time fields are absolute UTC
+  instants; a timed pause stores its end instant, while a manual switch and a next-switch
+  pause store a `since` anchor and the rules recalculate their next scheduled switch;
+- the snapshot of the user's own background (§5.4): an optional picture per display,
+  Windows' shared fit and color, and its optional slideshow or Spotlight rotation;
+- what YAW last applied: theme and background per display (§6.2), with `own` marking a
+  restored snapshot rather than duplicating it.
+
+Version 1 example (empty slideshow positions are retained for both themes and kinds):
+
+```json
+{
+  "version": 1,
+  "slideshows": {
+    "shared": {
+      "light": {
+        "picture": { "current": null, "bag": [] },
+        "color": { "current": null, "bag": [] }
+      },
+      "dark": {
+        "picture": { "current": null, "bag": [] },
+        "color": { "current": null, "bag": [] }
+      }
+    },
+    "displays": {}
+  },
+  "manualSwitch": { "theme": "dark", "since": "2026-11-13T17:00:00Z" },
+  "pause": { "kind": "nextSwitch", "since": "2026-11-13T17:01:00Z" },
+  "ownBackground": null,
+  "lastApplied": { "theme": null, "backgrounds": {} }
+}
+```
+
+Missing, unreadable or newer state resets the complete runtime state with a one-time
+notice, leaving settings untouched. Reset means empty positions, bags and maps, no
+manual switch, pause or snapshot, and no last-applied theme. The caller persists the
+reset state; loading it again produces no notice. This first state version implements
+no migration; future incompatible state may reset.
 
 ## 8. Privacy and public-readiness
 

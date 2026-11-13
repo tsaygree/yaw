@@ -207,6 +207,46 @@ svg{flex:none}
 .tm-sub:hover .tm-subm{display:block}
 .toast{position:absolute;right:12px;bottom:60px;width:364px;padding:14px 16px;border-radius:8px;background:var(--menu);backdrop-filter:blur(30px);border:1px solid var(--stroke2);box-shadow:0 8px 24px rgba(0,0,0,.3);display:flex;gap:12px;align-items:flex-start;opacity:0;transform:translateX(20px);transition:.25s;pointer-events:none;z-index:30}
 .toast.show{opacity:1;transform:none}
+
+/* ---------- displays ---------- */
+.dsec{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:12px;border-top:1px solid var(--stroke)}
+.dsec-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:2px}
+.ds-spread{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;margin:0 0 4px}
+.drow{border:1px solid var(--stroke);border-radius:6px;background:var(--card)}
+.drow.own{border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+.drow-head{display:flex;align-items:center;gap:12px;min-height:46px;padding:6px 8px 6px 10px;border-radius:6px}
+.drow.own .drow-head{cursor:pointer}
+.drow.own .drow-head:hover{background:var(--hover)}
+.dpv{flex:none;border-radius:3px;box-shadow:0 0 0 1px var(--stroke2)}
+.dname{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.3}
+.dname .small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow.own .dname .small{color:var(--accent)}
+.drow.follows .dname,.drow.off .dname{opacity:.55}
+.drow.off .dpv{opacity:.5}
+.drow .chev{display:grid;place-items:center;width:28px;color:var(--text2)}
+.dedit{padding:2px 12px 10px;border-top:1px solid var(--stroke)}
+.dedit .rows{border-top:0;padding-top:6px}
+.dedit-foot{display:flex;justify-content:flex-end;margin-top:6px}
+.scope{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:12.5px;margin:0 0 10px}
+.tag{font:600 11px/1.2 var(--font);padding:2px 7px;border-radius:10px;border:1px solid var(--stroke2);color:var(--text2);white-space:nowrap}
+.rows.dim{opacity:.5;transition:opacity .15s}
+.rows.dim:hover{opacity:.8}
+.info{display:flex;gap:8px;align-items:flex-start;margin:4px 0;padding:8px 10px;border-radius:6px;background:var(--info);border:1px solid var(--stroke);font-size:12.5px;line-height:1.45;color:var(--text2)}
+.info svg{margin-top:1px;color:var(--accent)}
+.thumb{position:relative}
+.thumb.hdr::after{content:"HDR";position:absolute;right:1px;bottom:1px;font:700 7.5px/1 var(--font);padding:1px 2px;border-radius:2px;background:rgba(0,0,0,.72);color:#fff}
+.infobar{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;margin:2px 0 10px;padding:8px 8px 8px 12px;border-radius:6px;background:var(--card-solid);border:1px solid var(--stroke2);box-shadow:0 2px 8px rgba(0,0,0,.12);animation:pop .12s ease-out}
+.infobar .grow{flex:1}
+.infobar svg{color:var(--accent)}
+/* mockup only: the other connected displays, drawn small */
+.mons{position:absolute;left:16px;top:16px;display:flex;flex-direction:column;gap:12px;z-index:4}
+.mon{display:flex;flex-direction:column;align-items:center;gap:4px}
+.mon-scr{position:relative;border:5px solid #111;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.45);overflow:hidden;background:#000}
+.mon-scr .bg{position:absolute;inset:0;transition:background-color .6s}
+.mon-cap{font-size:11.5px;color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:9px;white-space:nowrap}
+.ident{position:absolute;inset:0;display:grid;place-items:end start;padding:0 0 72px 48px;font:600 96px/1 var(--disp);color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.8);pointer-events:none;z-index:40}
+.mon .ident{font-size:44px;place-items:center;padding:0}
+.mockbar button.on{background:#005fb8;border-color:#005fb8;color:#fff}
 </style>
 </head>
 <body>
@@ -228,13 +268,16 @@ svg{flex:none}
 <div class="mockbar">
   <span class="tag">YAW mockup</span>
   <div class="grp"><span>Simulated time</span><input type="range" id="timeRange" min="0" max="1435" step="5"><b id="timeLbl"></b><button data-act="real">Real time</button></div>
+  <div class="grp"><span>Displays</span><span id="monSeg"></span></div>
   <button id="startBtn" data-act="start" hidden>Start YAW</button>
-  <span class="hint">Drag the time to watch YAW switch. Tray icon: click opens settings, right-click shows the menu. Slideshows run at demo speed (1 minute = 2 seconds).</span>
+  <span class="hint">Drag the time to watch YAW switch. Displays 2 and 3 are drawn small at the top left. Tray icon: click opens settings, right-click shows the menu. Slideshows run at demo speed (1 minute = 2 seconds).</span>
 </div>
 
 <div class="desktop">
   <div class="wall" id="wallA"></div>
   <div class="wall" id="wallB"></div>
+  <div class="mons" id="mons"></div>
+  <div class="ident" id="ident" hidden>1</div>
 
   <div class="window" id="win">
     <div class="titlebar">
@@ -306,6 +349,7 @@ const I = {
   close: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M.5.5l9 9M9.5.5l-9 9" stroke="currentColor"/></svg>',
   wifi: sv(16, '<path d="M2 6.2a8.5 8.5 0 0 1 12 0M4.2 8.5a5.3 5.3 0 0 1 7.6 0M6.4 10.8a2.2 2.2 0 0 1 3.2 0"/><circle cx="8" cy="13" r=".6" fill="currentColor"/>'),
   vol: sv(16, '<path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/>'),
+  info: sv(16, '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.9"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>'),
 };
 const appIcon = s => `<svg width="${s}" height="${s}"><use href="#yaw"/></svg>`;
 const check = c => `<svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="${contrast(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -330,7 +374,8 @@ function patternSrc() {
 }
 const cityRects = (() => { const rnd = rng(4), out = [], lit = []; let x = 0; while (x < 1) { const bw = 0.04 + rnd() * 0.06, bh = 0.18 + rnd() * 0.34; out.push([x, 1 - bh, bw + 0.003, bh, rnd() > 0.5 ? '#0b1324' : '#111b31']); for (let j = 0; j < 4; j++) if (rnd() > 0.35) lit.push([x + 0.008 + rnd() * (bw - 0.02), 1 - bh + 0.03 + rnd() * (bh - 0.08), 0.006, 0.014, '#f5d47a']); x += bw; } return out.concat(lit); })();
 
-const DAYDIR = 'C:\\Users\\you\\Pictures\\Day', NIGHTDIR = 'C:\\Users\\you\\Pictures\\Night';
+const DAYDIR = 'C:\\Users\\you\\Pictures\\Day', NIGHTDIR = 'C:\\Users\\you\\Pictures\\Night', HDRDIR = 'C:\\Users\\you\\Pictures\\HDR';
+const FOLDERS = [DAYDIR, NIGHTDIR, HDRDIR];
 const PICS = {
   [DAYDIR]: [
     { name: 'alpine-morning.jpg', w: 2400, h: 1600, src: scene({ w: 2400, h: 1600, sky: ['#7fb6f0', '#e3f1ff'], sun: [.74, .26, .07, '#fff6cf'], layers: [['#a9c1dc', [0, .62, .14, .4, .29, .57, .45, .33, .61, .58, .77, .38, 1, .56, 1, 1, 0, 1]], ['#6f8fb2', [0, .72, .18, .55, .35, .7, .52, .5, .7, .72, .86, .58, 1, .7, 1, 1, 0, 1]], ['#3f6b4f', [0, .84, .25, .74, .5, .86, .75, .76, 1, .85, 1, 1, 0, 1]]] }) },
@@ -346,15 +391,41 @@ const PICS = {
     { name: 'moon-lake.jpg', w: 1600, h: 1200, src: scene({ w: 1600, h: 1200, sky: ['#1c3770', '#2f5596'], stars: 50, seed: 5, sun: [.3, .25, .06, '#f2f0e1'], layers: [['#14284e', [0, .6, .25, .42, .5, .58, .75, .44, 1, .6, 1, 1, 0, 1]], ['#1d3d74', [0, .66, 1, .66, 1, 1, 0, 1]]] }) },
     { name: 'stars.jpg', w: 1080, h: 1920, src: scene({ w: 1080, h: 1920, sky: ['#000428', '#004e92'], stars: 120, seed: 9, layers: [['#020b1f', [0, .86, .5, .8, 1, .88, 1, 1, 0, 1]]] }) },
   ],
+  [HDRDIR]: [ // HDR screenshots (.jxr), as Xbox Game Bar saves them
+    { name: 'nebula.jxr', w: 3840, h: 2160, src: scene({ w: 3840, h: 2160, sky: ['#05010f', '#2a0748'], stars: 160, seed: 21, glow: [[.42, .45, .34, .22, '#ff3fb4', .45], [.6, .4, .22, .16, '#38e1ff', .4], [.5, .44, .08, .06, '#fff4fb', .8]] }) },
+    { name: 'neon-street.jxr', w: 3840, h: 2160, src: scene({ w: 3840, h: 2160, sky: ['#0b0420', '#5a0f6e'], glow: [[.5, .95, .7, .25, '#ff2e88', .55]], rects: cityRects.map(r => (r[4] === '#f5d47a' ? [r[0], r[1], r[2], r[3], '#5ef2ff'] : r)) }) },
+    { name: 'lava-glow.jxr', w: 3440, h: 1440, src: scene({ w: 3440, h: 1440, sky: ['#140300', '#3a0a00'], glow: [[.5, .9, .6, .3, '#ff6a00', .7], [.5, .95, .3, .12, '#ffd200', .8]], layers: [['#0d0200', [0, .7, .3, .55, .55, .68, .8, .5, 1, .66, 1, 1, 0, 1]]] }) },
+    { name: 'sunrise.png', w: 2560, h: 1440, src: scene({ w: 2560, h: 1440, sky: ['#ff9a5a', '#ffe0a8'], sun: [.5, .7, .09, '#fff5d6'], layers: [['#3b2a4f', [0, .8, .3, .7, .6, .78, 1, .7, 1, 1, 0, 1]]] }) },
+  ],
 };
 const ALLPICS = Object.entries(PICS).flatMap(([dir, list]) => list.map(p => Object.assign(p, { path: dir + '\\' + p.name })));
 const picByPath = p => ALLPICS.find(x => x.path === p);
+const isHdr = p => /\.jxr$/i.test(p.name);
 
 const PALETTE = ['#FFFFFF', '#F3F3F3', '#E3E8EF', '#FDE2E4', '#FFF1C1', '#DFF5E1', '#D6ECFF', '#E8DEFF',
   '#0063B1', '#2D7D9A', '#00B294', '#498205', '#FFB900', '#E74856', '#8764B8', '#7A7574',
   '#000000', '#1F1F1F', '#4C4A48', '#5C4033', '#1E3A8A', '#0B3D2E', '#4A154B', '#2B2B40'];
 const FITS = ['fill', 'fit', 'stretch', 'tile', 'center', 'span'];
 const PAUSES = [['hour', 'For 1 hour'], ['switch', 'Until the next switch'], ['resume', 'Until I resume']];
+const FILLS = ['#000000', '#1F1F1F', '#4C4A48', '#7A7574', '#F3F3F3', '#FFFFFF']; // quick choices for "Empty space"
+const LETTERBOX = ['fit', 'center']; // fits that can leave empty space around the picture
+/* The mockup's PC has up to three displays; the mockbar sets how many are connected. Display 1 is the big desktop. */
+const DISPLAYS = [
+  { id: 'd1', n: 1, name: 'IPS 27″', w: 2560, h: 1440 },
+  { id: 'd2', n: 2, name: 'OLED 27″', w: 2560, h: 1440 },
+  { id: 'd3', n: 3, name: 'Portrait 24″', w: 1080, h: 1920 },
+];
+const clone = o => JSON.parse(JSON.stringify(o));
+function defaultTheme(k) { // first-run defaults, also used by "Reset all"
+  const bw = k === 'light' ? '#FFFFFF' : '#000000';
+  return {
+    source: 'none', mode: 'single',
+    picture: { path: null, fit: 'fill', fill: bw },
+    pictureSlideshow: { folder: null, sub: false, interval: 5, shuffle: false, fit: 'fill', fill: bw, spread: 'different' },
+    color: { value: bw },
+    colorSlideshow: { colors: [], interval: 5, shuffle: false, spread: 'same' },
+  };
+}
 
 /* ================= state (the user's example setup) ================= */
 const S = {
@@ -363,26 +434,51 @@ const S = {
   now: realNow(), follow: true,
   override: null, paused: null, frozen: 'dark',
   running: true, windowOpen: true, trayOpen: false, pauseMenu: false, toldTray: false,
+  /* "All displays": the common settings every display follows until it gets its own */
   themes: {
     light: {
       source: 'picture', mode: 'slideshow',
-      picture: { path: DAYDIR + '\\meadow.jpg', fit: 'fill' },
-      pictureSlideshow: { folder: DAYDIR, sub: false, interval: 1, shuffle: false, fit: 'fill' },
+      picture: { path: DAYDIR + '\\meadow.jpg', fit: 'fill', fill: '#FFFFFF' },
+      pictureSlideshow: { folder: DAYDIR, sub: false, interval: 30, shuffle: false, fit: 'fill', fill: '#FFFFFF', spread: 'different' },
       color: { value: '#D6ECFF' },
-      colorSlideshow: { colors: ['#FFFFFF', '#D6ECFF', '#FFF1C1'], interval: 5, shuffle: false },
+      colorSlideshow: { colors: ['#FFFFFF', '#D6ECFF', '#FFF1C1'], interval: 5, shuffle: false, spread: 'same' },
     },
     dark: {
       source: 'color', mode: 'slideshow',
-      picture: { path: NIGHTDIR + '\\aurora.jpg', fit: 'fill' },
-      pictureSlideshow: { folder: NIGHTDIR, sub: false, interval: 5, shuffle: false, fit: 'fill' },
+      picture: { path: NIGHTDIR + '\\aurora.jpg', fit: 'fill', fill: '#000000' },
+      pictureSlideshow: { folder: NIGHTDIR, sub: false, interval: 5, shuffle: false, fit: 'fill', fill: '#000000', spread: 'different' },
       color: { value: '#1E3A8A' },
-      colorSlideshow: { colors: ['#1E3A8A', '#4C4A48', '#000000', '#5C4033'], interval: 2, shuffle: false },
+      colorSlideshow: { colors: ['#1E3A8A', '#4C4A48', '#000000', '#5C4033'], interval: 2, shuffle: false, spread: 'same' },
     },
   },
+  /* per display and per theme: null = follows "All displays", otherwise its own settings */
+  custom: { d1: { light: null, dark: null }, d2: { light: null, dark: null }, d3: { light: null, dark: null } },
+  connected: 2, open: {}, ident: false, monStyle: {}, // open: which display rows show their own settings
   recent: ['#2B2B40', '#0B3D2E', '#FFB900'],
-  idx: { light: 0, dark: 0 }, bag: { light: null, dark: null }, tick: 0,
+  idx: {}, bag: {}, tick: 0, // slideshow position and shuffle bag per stream ("light", "d2:light", ...)
   cp: null, cpMore: false, // color picker dialog
+  confirm: null, bar: null, // "Reset all" dialog, in-window notification with Undo
 };
+/* the OLED's own Light settings: HDR screenshots every minute, against burn-in */
+S.custom.d2.light = clone(S.themes.light);
+Object.assign(S.custom.d2.light.pictureSlideshow, { folder: HDRDIR, interval: 1, shuffle: true });
+
+/* ================= displays: common and per-display settings ================= */
+const DISP = id => DISPLAYS.find(d => d.id === id);
+const isConn = d => DISPLAYS.indexOf(d) < S.connected;
+const conn = () => DISPLAYS.slice(0, S.connected);
+const ownThemes = d => ['light', 'dark'].filter(k => S.custom[d.id][k]);
+const known = () => DISPLAYS.filter(d => isConn(d) || ownThemes(d).length); // connected, or disconnected with settings kept
+const multi = () => known().length > 1; // one display: no "Displays" list, the UI is the single-display one
+const cfgFor = (k, d) => (d && S.custom[d.id][k]) || S.themes[k];
+const keyFor = (k, d) => (d && S.custom[d.id][k] ? `${d.id}:${k}` : k);
+const followers = k => conn().filter(d => !S.custom[d.id][k]);
+/* an editor target: "light" = the column's shared settings, "light@d2" = display 2's own Light settings */
+const tk = t => t.split('@')[0];
+const td = t => (t.includes('@') ? DISP(t.split('@')[1]) : null);
+const E = t => cfgFor(tk(t), td(t)); // the settings an editor shows and changes
+const streamT = t => keyFor(tk(t), td(t));
+const itemT = t => currentItem(tk(t), td(t));
 
 /* ================= schedule logic ================= */
 const startOf = k => (k === 'light' ? S.lightStart : S.darkStart);
@@ -431,43 +527,55 @@ function pause(kind) {
 }
 
 /* ================= slideshow logic ================= */
-const isSlideshow = k => S.themes[k].source !== 'none' && S.themes[k].mode === 'slideshow';
-const slideCfg = k => (S.themes[k].source === 'picture' ? S.themes[k].pictureSlideshow : S.themes[k].colorSlideshow);
-const items = k => (S.themes[k].source === 'picture' ? (PICS[S.themes[k].pictureSlideshow.folder] || []) : S.themes[k].colorSlideshow.colors);
+const isSlide = c => c.source !== 'none' && c.mode === 'slideshow';
+const slideOf = c => (c.source === 'picture' ? c.pictureSlideshow : c.colorSlideshow);
+const itemsOf = c => (c.source === 'picture' ? (PICS[c.pictureSlideshow.folder] || []) : c.colorSlideshow.colors);
 const perm = n => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function orderFor(k, n) {
-  if (!slideCfg(k).shuffle) return [...Array(n).keys()];
-  if (!S.bag[k] || S.bag[k].length !== n) S.bag[k] = perm(n);
-  return S.bag[k];
+function orderFor(key, c, n) {
+  if (!slideOf(c).shuffle) return [...Array(n).keys()];
+  if (!S.bag[key] || S.bag[key].length !== n) S.bag[key] = perm(n);
+  return S.bag[key];
 }
-function advance(k) {
-  if (!isSlideshow(k)) return;
-  const n = items(k).length; if (n < 2) return;
-  S.idx[k] = (S.idx[k] % n) + 1;
-  if (S.idx[k] >= n) {
-    S.idx[k] = 0;
-    if (slideCfg(k).shuffle) { const last = orderFor(k, n)[n - 1]; let p; do { p = perm(n); } while (p[0] === last); S.bag[k] = p; }
+function advance(key, c, by = 1) { // "by" > 1 deals a fresh item to each display that shows different items
+  if (!isSlide(c)) return;
+  const n = itemsOf(c).length; if (n < 2) return;
+  let i = (S.idx[key] || 0) + by;
+  if (i >= n) {
+    i %= n;
+    if (slideOf(c).shuffle) { const last = orderFor(key, c, n)[n - 1]; let p; do { p = perm(n); } while (p[0] === last); S.bag[key] = p; }
   }
+  S.idx[key] = i;
 }
-function currentItem(k) {
-  const t = S.themes[k];
+/* every slideshow running for theme k: [stream key, settings, step size] */
+function streams(k) {
+  const out = [], f = followers(k), c = S.themes[k];
+  if (isSlide(c)) out.push([k, c, slideOf(c).spread === 'different' ? Math.max(1, f.length) : 1]);
+  for (const d of DISPLAYS) { const own = S.custom[d.id][k]; if (own && isSlide(own)) out.push([`${d.id}:${k}`, own, 1]); }
+  return out;
+}
+const anySlide = k => conn().some(d => isSlide(cfgFor(k, d)));
+function currentItem(k, d) { // what display d shows in theme k (d = null: the column's shared settings)
+  const t = cfgFor(k, d), key = keyFor(k, d);
+  /* HDR pictures are never redrawn: on a display with its own settings they use the fit and color Windows shares */
+  const pic = (p, o) => ({ kind: 'pic', pic: p, ...(d && S.custom[d.id][k] && isHdr(p) ? sharedFit(k) : { fit: o.fit, fill: o.fill }) });
   if (t.source === 'none') return { kind: 'none' };
   if (t.mode === 'single') {
-    if (t.source === 'picture') { const p = picByPath(t.picture.path); return p ? { kind: 'pic', pic: p, fit: t.picture.fit } : { kind: 'empty', why: 'No picture chosen' }; }
+    if (t.source === 'picture') { const p = picByPath(t.picture.path); return p ? pic(p, t.picture) : { kind: 'empty', why: 'No picture chosen' }; }
     return { kind: 'color', color: t.color.value };
   }
-  const list = items(k), n = list.length;
-  if (!n) return { kind: 'empty', why: t.source === 'picture' ? 'The folder has no pictures' : 'No colors yet' };
-  const order = orderFor(k, n), step = S.idx[k] % n, i = order[step];
+  const list = itemsOf(t), n = list.length, s = slideOf(t);
+  if (!n) return { kind: 'empty', why: t.source === 'picture' ? (s.folder ? 'The folder has no pictures' : 'No folder chosen') : 'No colors yet' };
+  const off = d && !S.custom[d.id][k] && s.spread === 'different' ? Math.max(0, followers(k).indexOf(d)) : 0;
+  const order = orderFor(key, t, n), step = ((S.idx[key] || 0) + off) % n, i = order[step];
   const pos = { i, n, step: step + 1 };
-  return t.source === 'picture' ? { kind: 'pic', pic: list[i], fit: t.pictureSlideshow.fit, pos } : { kind: 'color', color: list[i], pos };
+  return t.source === 'picture' ? { ...pic(list[i], s), pos } : { kind: 'color', color: list[i], pos };
 }
 const BASE = { backgroundImage: 'none', backgroundSize: 'auto', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', backgroundColor: '#000' };
 /* "Your own background": what the desktop had before YAW changed it. YAW restores it in "Don't change" periods. */
 const OWN_BG = 'radial-gradient(ellipse 60% 70% at 58% 55%, #8fd3ff 0%, #2f86d8 22%, #123f8f 48%, #071a42 75%, #030b1f 100%)';
 function itemStyle(it) {
   if (it.kind === 'pic') {
-    const st = { ...BASE, backgroundImage: `url("${it.pic.src}")` }, natural = (it.pic.w / 19.2).toFixed(3) + '% auto'; // the desktop is treated as a 1920 px wide screen
+    const st = { ...BASE, backgroundImage: `url("${it.pic.src}")`, backgroundColor: it.fill || '#000' }, natural = (it.pic.w / 19.2).toFixed(3) + '% auto'; // the desktop is treated as a 1920 px wide screen
     if (it.fit === 'fill' || it.fit === 'span') st.backgroundSize = 'cover';
     else if (it.fit === 'fit') st.backgroundSize = 'contain';
     else if (it.fit === 'stretch') st.backgroundSize = '100% 100%';
@@ -484,7 +592,7 @@ function caption(it) {
   switch (it.kind) {
     case 'none': return '<span>Your own background</span>';
     case 'empty': return `<span class="warn">${esc(it.why)}</span>`;
-    case 'pic': return `<span class="ell">${esc(it.pic.name)}</span>${pos}`;
+    case 'pic': return `<span class="ell">${esc(it.pic.name)}</span>${isHdr(it.pic) ? '<span class="tag">HDR</span>' : ''}${pos}`;
     default: return `<span class="sw" style="background:${it.color}"></span><span>${it.color}</span>${pos}`;
   }
 }
@@ -492,30 +600,50 @@ function caption(it) {
 /* ================= components ================= */
 const seg = (id, opts, val) => `<div class="seg">${opts.map(([v, l]) => `<button class="${v === val ? 'on' : ''}" data-seg="${id}" data-v="${v}">${l}</button>`).join('')}</div>`;
 const toggle = (id, on, text = true) => `<button class="tog ${on ? 'on' : ''}" data-tog="${id}" role="switch" aria-checked="${on}">${text ? `<span>${on ? 'On' : 'Off'}</span>` : ''}<i></i></button>`;
-const fitSel = (k, part, v) => `<span class="sel"><select class="field" data-fit="${k}:${part}">${FITS.map(f => `<option value="${f}"${f === v ? ' selected' : ''}>${ucfirst(f)}</option>`).join('')}</select>${I.chev}</span>`;
-const pathField = (p, act, k) => `<div class="path"><span class="path-text" title="${esc(p)}">${esc(p)}</span><button class="btn" data-act="${act}" data-k="${k}">Browse…</button></div>`;
+function fitSel(t, part, v) { // Span stretches one picture over all displays, so it needs every display to share the settings
+  const noSpan = !!td(t) || conn().some(d => S.custom[d.id][tk(t)]);
+  return `<span class="sel"><select class="field" data-fit="${t}:${part}">${FITS.map(f => `<option value="${f}"${f === v ? ' selected' : ''}${f === 'span' && noSpan && v !== 'span' ? ' disabled' : ''}>${ucfirst(f)}${f === 'span' && noSpan ? ' (needs all displays to share settings)' : ''}</option>`).join('')}</select>${I.chev}</span>`;
+}
+const pathField = (p, act, t) => `<div class="path"><span class="path-text" title="${esc(p || '')}">${p ? esc(p) : '<span class="muted">Not chosen</span>'}</span><button class="btn" data-act="${act}" data-k="${t}">Browse…</button></div>`;
+function fillRow(t, part, v) {
+  const list = FILLS.includes(v) ? FILLS : [...FILLS, v];
+  return { label: 'Empty space', html: `<div class="inline wrap" title="The color around the picture when it doesn't cover the screen">${list.map(c => `<button class="sw${c === v ? ' sel' : ''}" style="background:${c}" data-fillc="${c}" data-k="${t}" data-part="${part}" title="${c}"></button>`).join('')}<button class="btn sm" data-act="customFill" data-k="${t}" data-part="${part}">Custom…</button></div>` };
+}
+function sharedFit(k) { // Windows has one fit and one background color for all displays; YAW gives it the column's shared ones
+  const c = S.themes[k], p = c.source === 'picture' ? (c.mode === 'single' ? c.picture : c.pictureSlideshow) : null;
+  return p ? { fit: p.fit, fill: p.fill } : { fit: 'fill', fill: '#000000' };
+}
+function hdrNote(t, c, part) { // HDR pictures are never redrawn, so a display's own fit or empty-space color can't apply to them
+  if (!td(t)) return null;
+  const pics = part === 'picture' ? [picByPath(c.picture.path)].filter(Boolean) : (PICS[c.pictureSlideshow.folder] || []);
+  if (!pics.some(isHdr)) return null;
+  const sh = sharedFit(tk(t)), own = c[part];
+  if (own.fit === sh.fit && (!LETTERBOX.includes(own.fit) || own.fill === sh.fill)) return null;
+  const shared = ucfirst(sh.fit) + (LETTERBOX.includes(sh.fit) ? ` with ${sh.fill} around them` : '');
+  return { full: true, html: `<div class="info">${I.info}<span>HDR pictures (.jxr) stay HDR, so YAW can't draw this display's own fit or empty-space color into them. They're shown with the settings Windows shares across displays: ${shared}. Other pictures use this display's settings.</span></div>` };
+}
 const timeInput = k => `<input class="field time" data-time="${k}" value="${fmt(startOf(k))}" maxlength="5" spellcheck="false">`;
-const intervalShuffle = (k, c) => `<div class="inline wrap"><input class="field num" type="number" min="1" max="1440" value="${c.interval}" data-num="${k}"><span class="muted">minutes</span><span class="gap"></span><span class="muted">Shuffle</span>${toggle(`shuf:${k}`, c.shuffle, false)}</div>`;
+const intervalShuffle = (t, c) => `<div class="inline wrap"><input class="field num" type="number" min="1" max="1440" value="${c.interval}" data-num="${t}"><span class="muted">minutes</span><span class="gap"></span><span class="muted">Shuffle</span>${toggle(`shuf:${t}`, c.shuffle, false)}</div>`;
 
-function thumbs(k) {
-  const list = PICS[S.themes[k].pictureSlideshow.folder] || [], cur = currentItem(k), max = 6;
-  return `<div class="thumbs" data-thumbs="${k}">${list.slice(0, max).map((p, i) => `<span class="thumb${cur.pos && cur.pos.i === i ? ' cur' : ''}" data-i="${i}" title="${esc(p.name)}" style="background-image:url(&quot;${p.src}&quot;)"></span>`).join('')}${list.length > max ? `<span class="muted small">+${list.length - max}</span>` : ''}</div>`;
+function thumbs(t) {
+  const list = PICS[E(t).pictureSlideshow.folder] || [], cur = itemT(t), max = 6;
+  return `<div class="thumbs" data-thumbs="${t}">${list.slice(0, max).map((p, i) => `<span class="thumb${cur.pos && cur.pos.i === i ? ' cur' : ''}${isHdr(p) ? ' hdr' : ''}" data-i="${i}" title="${esc(p.name)}" style="background-image:url(&quot;${p.src}&quot;)"></span>`).join('')}${list.length > max ? `<span class="muted small">+${list.length - max}</span>` : ''}</div>`;
 }
-function chips(k) {
-  const L = S.themes[k].colorSlideshow.colors, cur = currentItem(k);
-  return `<div class="chips" data-chips="${k}">${L.map((c, i) => `<div class="chip${cur.pos && cur.pos.i === i ? ' cur' : ''}" draggable="true" data-i="${i}" data-k="${k}" title="${c}"><span class="sw" style="background:${c}"></span><button class="x" data-act="rmColor" data-k="${k}" data-i="${i}" title="Remove ${c}">${I.x}</button></div>`).join('')}${L.length < 2 ? '<span class="warn">Add at least 2 colors</span>' : ''}</div>`;
+function chips(t) {
+  const L = E(t).colorSlideshow.colors, cur = itemT(t);
+  return `<div class="chips" data-chips="${t}">${L.map((c, i) => `<div class="chip${cur.pos && cur.pos.i === i ? ' cur' : ''}" draggable="true" data-i="${i}" data-k="${t}" title="${c}"><span class="sw" style="background:${c}"></span><button class="x" data-act="rmColor" data-k="${t}" data-i="${i}" title="Remove ${c}">${I.x}</button></div>`).join('')}${L.length < 2 ? '<span class="warn">Add at least 2 colors</span>' : ''}</div>`;
 }
-function palette(k) {
-  const t = S.themes[k], multi = t.mode === 'slideshow', L = t.colorSlideshow.colors;
-  const sw = c => { const on = multi ? L.includes(c) : t.color.value === c; return `<button class="sw${on && !multi ? ' sel' : ''}" style="background:${c}" data-color="${c}" data-k="${k}" title="${c}${multi ? (on ? ', click to remove' : ', click to add') : ''}">${multi && on ? check(c) : ''}</button>`; };
-  return `<div class="pal"><div class="pal-grid">${PALETTE.map(sw).join('')}</div><div class="pal-foot"><span class="muted small">Recent</span>${S.recent.map(sw).join('')}<button class="btn sm" data-act="custom" data-k="${k}">Custom color…</button></div></div>`;
+function palette(t) {
+  const c = E(t), many = c.mode === 'slideshow', L = c.colorSlideshow.colors;
+  const sw = x => { const on = many ? L.includes(x) : c.color.value === x; return `<button class="sw${on && !many ? ' sel' : ''}" style="background:${x}" data-color="${x}" data-k="${t}" title="${x}${many ? (on ? ', click to remove' : ', click to add') : ''}">${many && on ? check(x) : ''}</button>`; };
+  return `<div class="pal"><div class="pal-grid">${PALETTE.map(sw).join('')}</div><div class="pal-foot"><span class="muted small">Recent</span>${S.recent.map(sw).join('')}<button class="btn sm" data-act="custom" data-k="${t}">Custom color…</button></div></div>`;
 }
 function preview(k) {
-  const it = currentItem(k);
+  const it = currentItem(k, null);
   return `<div class="pv" data-pv="${k}"><div class="bg" style="${esc(styleStr(itemStyle(it)))}"></div>
     <div class="mini-win t-${k}"><span class="mt"></span><span class="ml"></span><span class="ml" style="width:70%"></span><span class="ml"></span></div>
     <div class="mini-tb t-${k}"><i></i><i></i><i></i><i></i><i></i></div>
-    ${isSlideshow(k) ? '<span class="pv-badge">Slideshow preview</span>' : ''}</div>`;
+    ${isSlide(S.themes[k]) ? '<span class="pv-badge">Slideshow preview</span>' : ''}</div>`;
 }
 function switchBtn(k) {
   if (!S.running) return '';
@@ -525,32 +653,36 @@ function switchBtn(k) {
   return `<button class="btn sm" data-act="switch" data-k="${k}">Switch to ${NAME[k]} now</button>`;
 }
 
-/* the rows of one theme's settings */
-function editor(k) {
-  const t = S.themes[k], R = [];
-  R.push({ label: 'Background', html: seg(`src:${k}`, [['none', "Don't change"], ['picture', 'Picture'], ['color', 'Color']], t.source) });
-  if (t.source === 'none') {
-    R.push({ full: true, html: `<p class="note">YAW leaves the background to you in this period. When it starts, YAW puts back the background you had before YAW changed it. If you change the background yourself during this period, YAW keeps your change.</p>` });
+/* the rows of one settings target: a column's shared settings ("light") or a display's own ("light@d2") */
+function editor(t) {
+  const c = E(t), d = td(t), R = [];
+  R.push({ label: 'Background', html: seg(`src:${t}`, [['none', "Don't change"], ['picture', 'Picture'], ['color', 'Color']], c.source) });
+  if (c.source === 'none') {
+    const where = d ? ' on this display' : multi() ? ' on each display' : '';
+    R.push({ full: true, html: `<p class="note">YAW leaves the background to you in this period. When it starts, YAW puts back the background you had${where} before YAW changed it. If you change the background yourself during this period, YAW keeps your change.</p>` });
     return R;
   }
-  R.push({ label: 'Type', html: seg(`mode:${k}`, [['single', 'Single'], ['slideshow', 'Slideshow']], t.mode) });
-  if (t.source === 'picture' && t.mode === 'single') {
-    R.push({ label: 'Picture', html: pathField(t.picture.path, 'browsePic', k) });
-    R.push({ label: 'Fit', html: fitSel(k, 'picture', t.picture.fit) });
-  } else if (t.source === 'picture') {
-    const c = t.pictureSlideshow, n = (PICS[c.folder] || []).length;
-    R.push({ label: 'Folder', html: pathField(c.folder, 'browseFolder', k) });
-    R.push({ label: '', html: `<div class="folder-meta"><span class="muted">${n} pictures</span><label class="chk"><input type="checkbox" data-chk="${k}"${c.sub ? ' checked' : ''}> Include subfolders</label></div>${thumbs(k)}` });
-    R.push({ label: 'Change every', html: intervalShuffle(k, c) });
-    R.push({ label: 'Fit', html: fitSel(k, 'pictureSlideshow', c.fit) });
-  } else if (t.mode === 'single') {
-    R.push({ full: true, html: palette(k) });
+  R.push({ label: 'Type', html: seg(`mode:${t}`, [['single', 'Single'], ['slideshow', 'Slideshow']], c.mode) });
+  if (c.source === 'picture') {
+    const part = c.mode === 'single' ? 'picture' : 'pictureSlideshow', p = c[part];
+    if (part === 'picture') R.push({ label: 'Picture', html: pathField(p.path, 'browsePic', t) });
+    else {
+      const list = PICS[p.folder] || [], h = list.filter(isHdr).length;
+      R.push({ label: 'Folder', html: pathField(p.folder, 'browseFolder', t) });
+      R.push({ label: '', html: `<div class="folder-meta"><span class="muted">${list.length} pictures${h ? `, ${h} HDR` : ''}</span><label class="chk"><input type="checkbox" data-chk="${t}"${p.sub ? ' checked' : ''}> Include subfolders</label></div>${thumbs(t)}` });
+      R.push({ label: 'Change every', html: intervalShuffle(t, p) });
+    }
+    R.push({ label: 'Fit', html: fitSel(t, part, p.fit) });
+    if (LETTERBOX.includes(p.fit)) R.push(fillRow(t, part, p.fill));
+    R.push(hdrNote(t, c, part));
+  } else if (c.mode === 'single') {
+    R.push({ full: true, html: palette(t) });
   } else {
-    R.push({ label: 'Colors', html: chips(k) });
-    R.push({ full: true, html: palette(k) });
-    R.push({ label: 'Change every', html: intervalShuffle(k, t.colorSlideshow) });
+    R.push({ label: 'Colors', html: chips(t) });
+    R.push({ full: true, html: palette(t) });
+    R.push({ label: 'Change every', html: intervalShuffle(t, c.colorSlideshow) });
   }
-  return R;
+  return R.filter(Boolean);
 }
 const row = r => (r.full ? `<div class="row full">${r.html}</div>` : `<div class="row"><div class="lbl">${r.label}</div><div class="ctl">${r.html}</div></div>`);
 
@@ -574,9 +706,52 @@ function pauseCtl() {
     ${S.pauseMenu ? `<div class="flyout menu" role="menu">${PAUSES.map(([v, l]) => `<button data-act="pause" data-v="${v}">${l}</button>`).join('')}</div>` : ''}</div>`;
 }
 
+/* ================= displays: listed at the bottom of each column ================= */
+function summary(c) { // one line describing a display's own settings
+  if (c.source === 'none') return "Own: don't change";
+  if (c.source === 'picture') {
+    if (c.mode === 'single') { const p = picByPath(c.picture.path); return `Own: ${p ? p.name : 'no picture'}, ${ucfirst(c.picture.fit)}`; }
+    const s = c.pictureSlideshow, f = s.folder ? s.folder.split('\\').pop() : 'no';
+    return `Own: ${f} folder, every ${s.interval} min, ${ucfirst(s.fit)}`;
+  }
+  return c.mode === 'single' ? `Own: color ${c.color.value}` : `Own: ${c.colorSlideshow.colors.length} colors, every ${c.colorSlideshow.interval} min`;
+}
+function dispRow(k, d) {
+  const own = S.custom[d.id][k], t = `${k}@${d.id}`, open = !!(own && S.open[t]);
+  const h = 27, w = Math.round(h * d.w / d.h);
+  const status = (own ? summary(own) : 'Uses the settings above') + (isConn(d) ? '' : ' · not connected');
+  return `<div class="drow${own ? ' own' : ' follows'}${isConn(d) ? '' : ' off'}">
+    <div class="drow-head"${own ? ` data-act="toggleOpen" data-t="${t}" title="${open ? 'Hide' : 'Show'} display ${d.n}'s own ${NAME[k]} settings"` : ''}>
+      <span class="dpv" data-dpv="${t}" style="width:${w}px;height:${h}px;${esc(styleStr(itemStyle(currentItem(k, d))))}"></span>
+      <span class="dname"><span class="b">${d.n} · ${esc(d.name)}</span><span class="muted small">${esc(status)}</span></span>
+      ${own ? `<span class="chev">${open ? I.chevU : I.chev}</span>` : `<button class="btn sm" data-act="customize" data-t="${t}" title="Give display ${d.n} its own ${NAME[k]} settings, starting from the settings above">Customize</button>`}
+    </div>
+    ${open ? `<div class="dedit"><div class="rows">${editor(t).map(row).join('')}</div><div class="dedit-foot"><button class="link" data-act="useCommon" data-t="${t}">Use the settings above again</button></div></div>` : ''}
+  </div>`;
+}
+function displaysList(k) {
+  if (!multi()) return '';
+  const c = S.themes[k], n = followers(k).length, pic = c.source === 'picture';
+  const spread = isSlide(c) && n >= 2
+    ? `<div class="ds-spread"><span class="muted">The ${n} displays that use the settings above show</span>${seg(`spread:${k}`, [['same', pic ? 'The same picture' : 'The same color'], ['different', pic ? 'Different pictures' : 'Different colors']], slideOf(c).spread)}</div>` : '';
+  return `<div class="dsec">
+    <div class="dsec-head"><span class="b">Displays</span><span class="muted small">Each display uses the settings above unless you customize it.</span></div>
+    ${spread}${known().map(d => dispRow(k, d)).join('')}
+  </div>`;
+}
+function infoBar() {
+  if (!S.bar) return '';
+  return `<div class="infobar">${I.info}<span class="grow">${esc(S.bar.msg)}</span>${S.bar.undo ? '<button class="btn sm" data-act="undo">Undo</button>' : ''}<button class="cap" style="width:32px;height:28px;border-radius:4px" data-act="barClose" title="Close">${I.x}</button></div>`;
+}
+function notify(msg, undo) { // in-window notification; Undo is offered for a few seconds
+  S.bar = { msg, undo: undo || null };
+  clearTimeout(notify.t); notify.t = setTimeout(() => { S.bar = null; render(); }, 9000);
+}
+
 /* ================= the window ================= */
 function renderWindow() {
   return `<div class="content">
+    ${infoBar()}
     <section class="card sched">
       <div class="sched-head">
         <div class="grow"><div class="h2">Schedule</div><div class="status${S.paused ? ' paused' : ''}">${S.paused ? I.pause : ''}<span class="status-text">${esc(statusText())}</span></div></div>
@@ -593,31 +768,51 @@ function renderWindow() {
     <div class="footer card">
       <span class="inline">${toggle('startWithWindows', S.startWithWindows, false)}<span>Start with Windows</span></span>
       <span class="grow muted small">Changes are saved automatically.</span>
+      ${multi() ? `<button class="link" data-act="identify" title="Show each display's number on its screen">Identify displays</button>` : ''}
+      <button class="link" data-act="resetAll">Reset all…</button>
       <button class="link" data-act="about">About YAW</button>
     </div>
   </div>`;
 }
 function themeCard(k) {
-  const active = S.running && eff() === k;
+  const active = S.running && eff() === k, unused = multi() && !followers(k).length;
   return `<section class="card theme${active ? ' active' : ''}">
     <div class="th-top">${preview(k)}
       <div class="th-info">
         <div class="th-name">${k === 'light' ? I.sun(20) : I.moon(20)}${NAME[k]}${active ? `<span class="pill${S.paused ? ' grey' : ''}">${S.paused ? 'On now, paused' : 'On now'}</span>` : ''}</div>
         <div class="muted">${rangeOf(k)}</div>
-        <div class="pv-cap" data-cap="${k}">${caption(currentItem(k))}</div>
+        <div class="pv-cap" data-cap="${k}">${caption(currentItem(k, null))}</div>
         ${switchBtn(k)}
       </div>
     </div>
-    <div class="rows">${editor(k).map(row).join('')}</div>
+    ${unused ? `<div class="scope"><span class="tag">Not used now</span><span class="muted">Every display has its own ${NAME[k]} settings below. These apply to displays you connect later.</span></div>` : ''}
+    <div class="rows${unused ? ' dim' : ''}">${editor(k).map(row).join('')}</div>
+    ${displaysList(k)}
   </section>`;
 }
 
 /* ================= color picker dialog (Windows 11 style) ================= */
-function openPicker(k) {
-  const t = S.themes[k], it = currentItem(k);
-  const start = t.mode === 'single' ? t.color.value : (it.kind === 'color' ? it.color : '#3A6EA5');
+function openPicker(k, part) { // k: an editor target; part set: the "Empty space" color of a picture setting
+  const c = E(k), it = itemT(k);
+  const start = part ? c[part].fill : c.mode === 'single' ? c.color.value : (it.kind === 'color' ? it.color : '#3A6EA5');
   const [h, s, v] = rgb2hsv(...hex2rgb(start));
-  S.cp = { k, h, s, v, old: start, add: t.mode === 'slideshow' };
+  S.cp = { k, part, h, s, v, old: start, add: !part && c.mode === 'slideshow' };
+}
+function confirmHtml() {
+  return `<div class="smoke"><div class="dialog t-${eff()}" role="dialog" aria-modal="true" aria-label="Reset all settings">
+    <div class="dlg-body">
+      <div class="dlg-title">Reset all settings?</div>
+      <p class="note" style="margin:0 0 8px">The schedule and the backgrounds go back to their defaults, for all displays: Light at 07:00, Dark at 19:00, and “Don't change” for both themes, so your own background comes back.${multi() ? ' Displays lose their own settings.' : ''}</p>
+      <p class="note" style="margin:0">Start with Windows and your recent colors stay as they are.</p>
+    </div>
+    <div class="dlg-foot"><button class="btn accent" data-act="confirmReset">Reset</button><button class="btn" data-act="confirmCancel">Cancel</button></div>
+  </div></div>`;
+}
+function resetAll() {
+  S.themes = { light: defaultTheme('light'), dark: defaultTheme('dark') };
+  S.lightStart = 7 * 60; S.darkStart = 19 * 60;
+  for (const d of DISPLAYS) S.custom[d.id] = { light: null, dark: null };
+  S.override = null; S.idx = {}; S.bag = {}; S.open = {};
 }
 function dialogHtml() {
   const c = S.cp;
@@ -654,7 +849,7 @@ function paintPicker() {
   $$('[data-rgb]').forEach(i => { if (document.activeElement !== i) i.value = rgb[+i.dataset.rgb]; });
 }
 function setPickerRgb(rgb) { const [h, s, v] = rgb2hsv(...rgb); if (s > 0) S.cp.h = h; S.cp.s = s; S.cp.v = v; paintPicker(); }
-function renderDialog() { $('#dlg').innerHTML = S.cp ? dialogHtml() : ''; paintPicker(); }
+function renderDialog() { $('#dlg').innerHTML = S.cp ? dialogHtml() : S.confirm ? confirmHtml() : ''; paintPicker(); }
 
 /* ================= taskbar, tray, toast ================= */
 function renderTaskbar() {
@@ -674,7 +869,7 @@ function renderTray() {
   m.innerHTML = `<div class="tm-head">${appIcon(22)}<div><div class="b">YAW</div><div class="muted small">${esc(trayStatus())}</div></div></div>
     <div class="tm-sep"></div>
     <button data-act="switch" data-k="${o}">${o === 'light' ? I.sun() : I.moon()}<span>Switch to ${NAME[o]} now</span></button>
-    <button data-act="next"${isSlideshow(e) && !S.paused ? '' : ' disabled'}>${I.next}<span>Next background</span></button>
+    <button data-act="next"${anySlide(e) && !S.paused ? '' : ' disabled'}>${I.next}<span>Next background</span></button>
     ${S.paused ? `<button data-act="resume">${I.play}<span>Resume</span></button>`
       : `<div class="tm-sub"><button>${I.pause}<span>Pause</span><span class="chev">${I.chevR}</span></button><div class="tm-subm menu">${PAUSES.map(([v, l]) => `<button data-act="pause" data-v="${v}">${l}</button>`).join('')}</div></div>`}
     <div class="tm-sep"></div>
@@ -690,10 +885,22 @@ function toast(msg) {
 
 /* ================= desktop wallpaper (crossfade, like Windows) ================= */
 let wallKey = '', front = 0;
+function renderMons() { // mockup only: displays 2 and 3, drawn small
+  $('#mons').innerHTML = conn().slice(1).map(d => {
+    const w = d.w > d.h ? 220 : 78, h = Math.round(w * d.h / d.w);
+    return `<div class="mon" data-mon="${d.id}"><div class="mon-scr" style="width:${w + 10}px;height:${h + 10}px"><div class="bg" style="${esc(styleStr(S.monStyle[d.id] || BASE))}"></div>${S.ident ? `<div class="ident">${d.n}</div>` : ''}</div><span class="mon-cap">${d.n} · ${esc(d.name)}</span></div>`;
+  }).join('');
+  $('#ident').hidden = !(S.ident && multi());
+}
 function updateDesktop() {
   if (wallKey && (!S.running || (S.paused && !S.applyOnce))) return; // stopped or paused: nothing changes
   S.applyOnce = false;
-  const st = itemStyle(currentItem(eff())), key = JSON.stringify(st); // "Don't change" restores your own background
+  const e = eff();
+  for (const d of conn().slice(1)) { // each display shows its own item ("Don't change" restores its own background)
+    const st = itemStyle(currentItem(e, d)); S.monStyle[d.id] = st;
+    const el = $(`[data-mon="${d.id}"] .bg`); if (el) Object.assign(el.style, st);
+  }
+  const st = itemStyle(currentItem(e, DISPLAYS[0])), key = JSON.stringify(st);
   if (key === wallKey) return;
   wallKey = key;
   const L = [$('#wallA'), $('#wallB')], nx = L[1 - front], cur = L[front];
@@ -709,13 +916,14 @@ function updateDesktop() {
 let lastEff = null;
 function render() {
   normalize();
-  const e = eff();
+  const e = eff(), sc = $('#winbody .content'), top = sc ? sc.scrollTop : 0;
   $('#win').className = `window t-${e}` + (S.windowOpen && S.running ? '' : ' hidden');
-  const caps = $$('#win .cap'); caps[0].innerHTML = I.min; caps[1].innerHTML = I.max; caps[2].innerHTML = I.close;
+  const caps = $$('#win .titlebar .cap'); caps[0].innerHTML = I.min; caps[1].innerHTML = I.max; caps[2].innerHTML = I.close;
   $('#winbody').innerHTML = renderWindow();
+  $('#winbody .content').scrollTop = top;
   $('#taskbar').className = `taskbar t-${e}`;
   $('#trayBtn').hidden = !S.running;
-  renderTaskbar(); renderTray(); renderDialog(); live(); updateDesktop(); syncMock();
+  renderTaskbar(); renderTray(); renderDialog(); renderMons(); live(); updateDesktop(); syncMock();
   lastEff = e;
 }
 function live() {
@@ -728,18 +936,24 @@ function syncMock() {
   $('#timeRange').value = S.now;
   $('#timeLbl').textContent = fmt(S.now) + (S.follow ? ' (real)' : '');
   $('#startBtn').hidden = S.running;
+  $('#monSeg').innerHTML = [1, 2, 3].map(n => `<button class="${S.connected === n ? 'on' : ''}" data-act="mons" data-v="${n}">${n}</button>`).join(' ');
 }
-function paintPreview(k) {
-  const it = currentItem(k), st = itemStyle(it);
-  $$(`[data-pv="${k}"] .bg`).forEach(el => Object.assign(el.style, st));
-  $$(`[data-cap="${k}"]`).forEach(el => { el.innerHTML = caption(it); });
-  $$(`[data-thumbs="${k}"] .thumb`).forEach(el => el.classList.toggle('cur', !!it.pos && +el.dataset.i === it.pos.i));
-  $$(`[data-chips="${k}"] .chip`).forEach(el => el.classList.toggle('cur', !!it.pos && +el.dataset.i === it.pos.i));
+function paintLive() { // slideshow steps: update previews and current markers without re-rendering the window
+  for (const k of ['light', 'dark']) {
+    const it = currentItem(k, null), st = itemStyle(it);
+    $$(`[data-pv="${k}"] .bg`).forEach(el => Object.assign(el.style, st));
+    $$(`[data-cap="${k}"]`).forEach(el => { el.innerHTML = caption(it); });
+  }
+  $$('[data-dpv]').forEach(el => Object.assign(el.style, itemStyle(itemT(el.dataset.dpv))));
+  for (const [box, kid] of [['[data-thumbs]', '.thumb'], ['[data-chips]', '.chip']]) $$(box).forEach(b => {
+    const it = itemT(b.dataset.thumbs || b.dataset.chips);
+    b.querySelectorAll(kid).forEach(el => el.classList.toggle('cur', !!it.pos && +el.dataset.i === it.pos.i));
+  });
 }
 
 /* ================= events ================= */
 function pickColor(k, c) { // palette click: select (single) or add/remove (slideshow)
-  const t = S.themes[k];
+  const t = E(k);
   if (t.mode === 'single') t.color.value = c;
   else { const L = t.colorSlideshow.colors, i = L.indexOf(c); if (i >= 0) L.splice(i, 1); else L.push(c); }
   render();
@@ -747,21 +961,42 @@ function pickColor(k, c) { // palette click: select (single) or add/remove (slid
 function act(a, d) {
   const k = d.k;
   switch (a) {
-    case 'browsePic': { const t = S.themes[k], i = ALLPICS.findIndex(p => p.path === t.picture.path); t.picture.path = ALLPICS[(i + 1) % ALLPICS.length].path; break; }
-    case 'browseFolder': { const c = S.themes[k].pictureSlideshow; c.folder = c.folder === DAYDIR ? NIGHTDIR : DAYDIR; S.idx[k] = 0; S.bag[k] = null; break; }
-    case 'rmColor': S.themes[k].colorSlideshow.colors.splice(+d.i, 1); break;
+    case 'browsePic': { const t = E(k), i = ALLPICS.findIndex(p => p.path === t.picture.path); t.picture.path = ALLPICS[(i + 1) % ALLPICS.length].path; break; }
+    case 'browseFolder': { const c = E(k).pictureSlideshow; c.folder = FOLDERS[(FOLDERS.indexOf(c.folder) + 1) % FOLDERS.length]; S.idx[streamT(k)] = 0; S.bag[streamT(k)] = null; break; }
+    case 'rmColor': E(k).colorSlideshow.colors.splice(+d.i, 1); break;
     case 'custom': openPicker(k); break;
+    case 'customFill': openPicker(k, d.part); break;
     case 'cpMore': S.cpMore = !S.cpMore; return renderDialog();
     case 'cpCancel': S.cp = null; return renderDialog();
     case 'cpDone': {
-      const c = rgb2hex(hsv2rgb(S.cp.h, S.cp.s, S.cp.v)), t = S.themes[S.cp.k];
+      const c = rgb2hex(hsv2rgb(S.cp.h, S.cp.s, S.cp.v)), t = E(S.cp.k);
       S.recent = [c, ...S.recent.filter(x => x !== c)].slice(0, 8);
-      if (t.mode === 'single') t.color.value = c; else if (!t.colorSlideshow.colors.includes(c)) t.colorSlideshow.colors.push(c);
+      if (S.cp.part) t[S.cp.part].fill = c;
+      else if (t.mode === 'single') t.color.value = c; else if (!t.colorSlideshow.colors.includes(c)) t.colorSlideshow.colors.push(c);
       S.cp = null; break;
     }
     case 'switch': switchTo(k); S.trayOpen = false; break;
     case 'schedule': S.override = null; break;
-    case 'next': advance(eff()); S.trayOpen = false; break;
+    case 'next': for (const [key, c, by] of streams(eff())) advance(key, c, by); S.trayOpen = false; break;
+    case 'mons': S.connected = +d.v; break;
+    case 'identify': S.ident = true; clearTimeout(act.it); act.it = setTimeout(() => { S.ident = false; render(); }, 2500); break;
+    case 'customize': { // the display gets its own settings for this theme, starting as a copy of the column's
+      const kk = tk(d.t), dd = td(d.t), nk = `${dd.id}:${kk}`;
+      S.custom[dd.id][kk] = clone(S.themes[kk]); S.idx[nk] = S.idx[kk] || 0; S.bag[nk] = S.bag[kk] ? [...S.bag[kk]] : null;
+      S.open[d.t] = true; break;
+    }
+    case 'toggleOpen': S.open[d.t] = !S.open[d.t]; break;
+    case 'useCommon': {
+      const kk = tk(d.t), dd = td(d.t), prev = S.custom[dd.id][kk];
+      S.custom[dd.id][kk] = null; S.open[d.t] = false;
+      notify(`Display ${dd.n} uses the shared ${NAME[kk]} settings again.`, () => { S.custom[dd.id][kk] = prev; S.open[d.t] = true; });
+      break;
+    }
+    case 'undo': if (S.bar && S.bar.undo) S.bar.undo(); S.bar = null; break;
+    case 'barClose': S.bar = null; break;
+    case 'resetAll': S.confirm = 'resetAll'; return renderDialog();
+    case 'confirmCancel': S.confirm = null; return renderDialog();
+    case 'confirmReset': S.confirm = null; resetAll(); notify('All settings are back to their defaults.'); break;
     case 'pauseMenu': S.pauseMenu = !S.pauseMenu; break;
     case 'pause': pause(d.v); S.pauseMenu = false; S.trayOpen = false; break;
     case 'resume': S.paused = null; S.trayOpen = false; break;
@@ -780,26 +1015,29 @@ function act(a, d) {
 document.addEventListener('click', e => {
   const t = e.target;
   if (S.trayOpen && !t.closest('#traymenu') && !t.closest('#trayBtn')) { S.trayOpen = false; renderTray(); }
-  if (S.pauseMenu && !t.closest('.pause-wrap')) { S.pauseMenu = false; if (!t.closest('[data-act],[data-seg],[data-tog],[data-color]')) render(); }
+  if (S.pauseMenu && !t.closest('.pause-wrap')) { S.pauseMenu = false; if (!t.closest('[data-act],[data-seg],[data-tog],[data-color],[data-fillc]')) render(); }
   let el;
   if ((el = t.closest('[data-seg]'))) {
-    const [what, k] = el.dataset.seg.split(':'), th = S.themes[k];
-    if (what === 'src') th.source = el.dataset.v; else th.mode = el.dataset.v;
-    S.idx[k] = 0; return render();
+    const [what, k] = el.dataset.seg.split(':'), v = el.dataset.v, cur = E(k);
+    if (what === 'spread') { if (slideOf(cur).spread !== v) slideOf(E(k)).spread = v; return render(); }
+    if ((what === 'src' ? cur.source : cur.mode) === v) return;
+    if (what === 'src') cur.source = v; else cur.mode = v;
+    S.idx[streamT(k)] = 0; return render();
   }
   if ((el = t.closest('[data-tog]'))) {
     const id = el.dataset.tog;
     if (id === 'startWithWindows') S.startWithWindows = !S.startWithWindows;
-    else if (id.startsWith('shuf:')) { const k = id.slice(5), c = slideCfg(k); c.shuffle = !c.shuffle; S.bag[k] = null; S.idx[k] = 0; }
+    else if (id.startsWith('shuf:')) { const k = id.slice(5), c = slideOf(E(k)); c.shuffle = !c.shuffle; S.bag[streamT(k)] = null; S.idx[streamT(k)] = 0; }
     return render();
   }
+  if ((el = t.closest('[data-fillc]'))) { const { k, part, fillc } = el.dataset; E(k)[part].fill = fillc; return render(); }
   if ((el = t.closest('[data-color]'))) return pickColor(el.dataset.k, el.dataset.color);
   if ((el = t.closest('[data-act]'))) act(el.dataset.act, el.dataset);
 });
 $('#trayBtn').addEventListener('contextmenu', e => { e.preventDefault(); S.trayOpen = !S.trayOpen; renderTray(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (S.cp) { S.cp = null; renderDialog(); } else if (S.trayOpen) { S.trayOpen = false; renderTray(); } else if (S.pauseMenu) { S.pauseMenu = false; render(); }
+  if (S.cp || S.confirm) { S.cp = null; S.confirm = null; renderDialog(); } else if (S.trayOpen) { S.trayOpen = false; renderTray(); } else if (S.pauseMenu) { S.pauseMenu = false; render(); }
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -814,9 +1052,9 @@ document.addEventListener('change', e => {
     if (k === 'light') S.lightStart = m; else S.darkStart = m;
     return render();
   }
-  if (t.dataset.num) { slideCfg(t.dataset.num).interval = Math.max(1, Math.min(1440, Math.round(+t.value || 1))); return render(); }
-  if (t.dataset.fit) { const [k, part] = t.dataset.fit.split(':'); S.themes[k][part].fit = t.value; return render(); }
-  if (t.dataset.chk) { S.themes[t.dataset.chk].pictureSlideshow.sub = t.checked; return render(); }
+  if (t.dataset.num) { slideOf(E(t.dataset.num)).interval = Math.max(1, Math.min(1440, Math.round(+t.value || 1))); return render(); }
+  if (t.dataset.fit) { const [k, part] = t.dataset.fit.split(':'); E(k)[part].fit = t.value; return render(); }
+  if (t.dataset.chk) { E(t.dataset.chk).pictureSlideshow.sub = t.checked; return render(); }
   if (t.id === 'cpHex' && S.cp) { const rgb = hex2rgb(t.value); if (rgb) setPickerRgb(rgb); else t.value = rgb2hex(hsv2rgb(S.cp.h, S.cp.s, S.cp.v)); }
 });
 
@@ -864,7 +1102,7 @@ document.addEventListener('dragover', e => { if (drag && e.target.closest && e.t
 document.addEventListener('drop', e => {
   const c = e.target.closest && e.target.closest('.chip'); if (!drag || !c || c.dataset.k !== drag.k) return;
   e.preventDefault();
-  const L = S.themes[drag.k].colorSlideshow.colors, [x] = L.splice(drag.i, 1); L.splice(+c.dataset.i, 0, x);
+  const L = E(drag.k).colorSlideshow.colors, [x] = L.splice(drag.i, 1); L.splice(+c.dataset.i, 0, x);
   drag = null; render();
 });
 document.addEventListener('dragend', () => { drag = null; $$('.chip.dragging').forEach(c => c.classList.remove('dragging')); });
@@ -884,9 +1122,13 @@ setInterval(() => {
   normalize();
   if (eff() !== lastEff || wasPaused !== !!S.paused) render(); else live();
   for (const k of ['light', 'dark']) {
-    if (!isSlideshow(k) || items(k).length < 2) continue;
-    const every = Math.min(12, Math.max(2, slideCfg(k).interval * 2));
-    if (S.tick % every === 0) { advance(k); paintPreview(k); }
+    let moved = false;
+    for (const [key, c, by] of streams(k)) {
+      if (itemsOf(c).length < 2) continue;
+      const every = Math.min(12, Math.max(2, slideOf(c).interval * 2));
+      if (S.tick % every === 0) { advance(key, c, by); moved = true; }
+    }
+    if (moved) paintLive();
   }
   updateDesktop();
 }, 1000);
@@ -900,12 +1142,20 @@ setInterval(() => {
     if (H.get(key + 'mode')) S.themes[th].mode = H.get(key + 'mode');
     if (H.get(key + 'fit')) { S.themes[th].picture.fit = H.get(key + 'fit'); S.themes[th].pictureSlideshow.fit = H.get(key + 'fit'); }
   }
+  if (H.get('displays')) S.connected = Math.max(1, Math.min(3, +H.get('displays') || 1));
+  if (H.get('open')) S.open[`light@${H.get('open')}`] = true; // expand a display's own Light settings
+  if (H.get('ofit')) S.custom.d2.light.pictureSlideshow.fit = H.get('ofit'); // the OLED's own Light fit
+  if (H.get('spread')) for (const k of ['light', 'dark']) { S.themes[k].pictureSlideshow.spread = H.get('spread'); S.themes[k].colorSlideshow.spread = H.get('spread'); }
+  if (H.get('plain') === '1') S.custom.d2.light = null; // no display has its own settings
+  if (H.get('reset') === '1') S.confirm = 'resetAll';
+  if (H.get('ident') === '1') S.ident = true;
   if (H.get('tray') === '1') S.trayOpen = true;
   if (H.get('window') === '0') S.windowOpen = false;
   if (H.get('pause')) pause(H.get('pause'));
   if (H.get('picker')) { openPicker(H.get('picker')); S.cpMore = H.get('more') === '1'; }
 })();
 render();
+if (new URLSearchParams(location.hash.slice(1)).get('scroll')) $('#winbody .content').scrollTop = +new URLSearchParams(location.hash.slice(1)).get('scroll');
 </script>
 </body>
 </html>

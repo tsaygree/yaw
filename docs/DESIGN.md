@@ -1,8 +1,8 @@
 # YAW — Design
 
-**Status:** Draft v0.5. The tech stack and the side-by-side layout are approved; the UI is
-being refined in the clickable mockup (`design/mockup/index.html`). Implementation has not
-started.
+**Status:** Draft v0.6. The tech stack, the UI (clickable mockup at `design/mockup/index.html`)
+and the architecture (§4) are approved. Implementation has not started; the plan and the
+development workflow are in [ROADMAP.md](ROADMAP.md).
 
 ## 1. Goal
 
@@ -21,42 +21,53 @@ The architecture follows the desktop client of [Zerus](https://github.com/ufna/z
 | Time | 08:00 – 16:59 | 17:00 – 07:59 |
 | Background | Picture slideshow from a folder, every 1 min, Fill | Color slideshow `[blue, gray, black, brown]`, every 2 min |
 
+With several displays (planned, §6.7), one display can differ: for example an OLED display
+shows HDR screenshots from its own folder every minute against burn-in, while the other
+displays change pictures every 30 minutes.
+
 ## 2. Requirements
 
 ### Functional
 
-| ID | Requirement |
-|---|---|
-| F1 | Daily schedule with two start times (light start, dark start), minute precision. |
-| F2 | Switching changes **both** Windows modes (apps and system) together. Anything that follows the system theme follows YAW. |
-| F3 | Each theme has a background source: **Don't change**, **Picture**, or **Color**. Picture and Color are either **Single** or **Slideshow**. In a "Don't change" period YAW restores the user's own background (§5.3). |
-| F4 | Slideshow options: change every N minutes (1–1440) and shuffle. Picture backgrounds also have a fit: Fill, Fit, Stretch, Tile, Center, Span. |
-| F5 | Color selection uses a preset palette, a custom color picker in the platform's style (Windows 11 first; §9.3) and a list of recent colors. |
-| F6 | Tray icon: click opens settings; the right-click menu has switch now, next background, pause/resume, open settings, exit. |
-| F8 | Pause (for 1 hour, until the next switch, until resumed) from the tray or the settings window. While paused, nothing changes. |
-| F7 | Start with Windows, so switching continues after a restart or sign-out. |
+| ID | Requirement | When |
+|---|---|---|
+| F1 | Daily schedule with two start times (light start, dark start), minute precision. | v1 |
+| F2 | Switching changes **both** Windows modes (apps and system) together. Anything that follows the system theme follows YAW. | v1 |
+| F3 | Each theme has a background source: **Don't change**, **Picture**, or **Color**. Picture and Color are either **Single** or **Slideshow**. In a "Don't change" period YAW restores the user's own background (§5.4). | v1 |
+| F4 | Slideshow options: change every N minutes (1–1440) and shuffle. Picture backgrounds also have a fit: Fill, Fit, Stretch, Tile, Center, Span. | v1 |
+| F5 | Color selection uses a preset palette, a custom color picker in the platform's style (Windows 11 first; §9.3) and a list of recent colors. | v1 |
+| F6 | Tray icon: click opens settings; the right-click menu has switch now, next background, pause/resume, open settings, exit. | v1 |
+| F7 | Start with Windows, so switching continues after a restart or sign-out. | v1 |
+| F8 | Pause (for 1 hour, until the next switch, until resumed) from the tray or the settings window. While paused, nothing changes. | v1 |
+| F9 | **Empty space color:** with Fit or Center, the color around the picture. One per theme. | v1 |
+| F10 | **Reset all:** the schedule and the backgrounds of all displays go back to the first-run defaults, after a confirmation. Start with Windows and recent colors stay. | v1 |
+| F11 | **Copy details:** About copies the version, Windows build, current problems and the settings (paths replaced by placeholders) to the clipboard, for bug reports. | v1 |
+| F12 | **Per-display backgrounds:** each display can have its own background settings for each theme. The theme and the schedule stay shared. | After v0.1 (M4) |
 
 ### Non-functional
 
-- Windows 11 only (21H2 / build 22000 or later), x64 and ARM64.
+- Windows 11 only (21H2 / build 22000 or later), x64 and ARM64. HDR pictures (`.jxr`) need 24H2.
 - Private first, ready to go public later (see §8): no logs, no telemetry, no secrets, no machine info.
 - Small footprint while it waits in the tray: no webview runs while the settings window is closed.
 - The core logic doesn't depend on Windows, so other platforms can be added later.
 - No heavy machinery. YAW only needs to keep working across restarts; there's no service
-  handoff, watchdog, update system, skins or migration layer.
+  handoff, watchdog, update system, skins or migration layer beyond config versions.
 
 ## 3. Tech stack
 
 | Area | Choice | Reason |
 |---|---|---|
-| Core logic | Rust crate `yaw-core` | Config, schedule and slideshow logic with no OS code; unit-tested; reusable on other platforms. |
-| Windows integration | Rust, [`windows`](https://crates.io/crates/windows) crate | Registry and the `IDesktopWallpaper` COM interface. |
-| App shell | Tauri 2 | One small process with a tray icon; a settings window uses the system WebView2, which Windows 11 already includes. Tiny download. |
+| Core logic | Rust crate `yaw-core` | Model, rules and engine with no OS code; unit- and property-tested; reusable on other platforms. |
+| Date and time | [jiff](https://crates.io/crates/jiff) | Handles daylight-saving gaps and overlaps and time-zone changes directly. |
+| Windows integration | Rust crate `yaw-windows`, [`windows`](https://crates.io/crates/windows) crate | Registry, `IDesktopWallpaper`, WIC image decoding, system events. |
+| App shell | Tauri 2 (crate `yaw`) | One small process with a tray icon; a settings window uses the system WebView2, which Windows 11 already includes. Tiny download. |
 | UI | SolidJS + TypeScript + Vite | Small and fast, proven inside Tauri (Zerus). Our own components (not the browser's built-in controls) with a per-platform style layer: Windows 11 colors, spacing, Mica and controls now; other platforms later. |
-| Tauri plugins | `tray-icon` (built in), `autostart`, `single-instance`, `dialog` | Each is called from Rust only (see §4). |
-| Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read and diff. |
-| Tests | `cargo test` for `yaw-core`; Vitest for UI logic | |
-| Installer | Tauri's NSIS per-user installer | Decided during implementation. |
+| UI↔Rust types | [ts-rs](https://crates.io/crates/ts-rs) | TypeScript generated from the Rust contract types (§4.3). |
+| Tauri plugins | `autostart`, `single-instance`, `dialog`, `notification` (tray icon is built in) | Each is called from Rust only (§4.6). |
+| Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read, diff and edit by hand. |
+| Lint and format | rustfmt, clippy (`-D warnings`); [Biome](https://biomejs.dev) for TypeScript | One tool per language. |
+| Tests | `cargo test` with property tests for `yaw-core`; Vitest for UI logic; cargo-llvm-cov (coverage floor) and cargo-mutants (milestones) | §4.7 |
+| Installer | Tauri's NSIS per-user installer | No admin rights. |
 
 Rejected: WinUI 3 (Windows only), Avalonia (C#, heavier, not web), Electron (Chromium
 would stay in memory all day in the tray), a localhost web UI (opens a port and breaks the
@@ -64,43 +75,272 @@ no-network rule).
 
 ## 4. Architecture
 
+### 4.1 Layers and crates
+
 ```
-yaw.exe  (one process, starts at sign-in)
-├─ yaw-core            config, schedule, slideshow (no OS code, unit-tested)
-├─ platform/           traits: Theme, Wallpaper, Autostart, SystemEvents
-│   └─ windows/        registry + IDesktopWallpaper   (macos/, linux/ possible later)
-├─ scheduler           one timer: next theme switch or next slideshow step
-├─ tray                icon, tooltip, menu
-└─ settings window     WebView2, created when opened, destroyed when closed
-     └─ SolidJS UI  ⇄  typed Tauri commands and events
+ui/                      SolidJS: display only; talks to Rust through the generated contract
+  │  commands ▲ events
+src-tauri/   crate yaw   app shell: engine thread, timer, tray, window, Tauri commands,
+  │                      config file read/write, autostart
+  ▼
+crates/yaw-windows       Windows code: registry theme, IDesktopWallpaper, folder scan,
+  │                      system events (sleep/wake, unlock, time change, displays), thumbnails
+  ▼  implements the interfaces defined in
+crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
+                         no I/O, no OS calls, no clock, no randomness of its own
 ```
 
-- **One process.** The tray, scheduler and core always run. The settings window is created on
-  demand and destroyed on close, so the webview's memory is released.
-- **The UI is a view.** It reads state and sends commands such as `get_state`,
-  `update_theme`, `set_schedule`, `switch_now`, `next_background`, `pick_folder` and
-  `pick_picture`. The Rust side validates every command, saves the config and applies changes.
-  Events tell an open window about changes (current item, theme switch, errors).
-- **The webview has no permissions of its own.** No Tauri plugin capability is granted to it:
-  file dialogs, autostart and everything else are called from Rust. A strict Content Security
-  Policy allows only the bundled UI files and blocks all remote content.
-- **Each platform backend reports its capabilities**, such as which fit modes it supports. The
-  UI hides what a platform can't do, so a new platform doesn't need UI changes.
-- **Single instance:** a second launch focuses the existing window and exits.
+| Piece | Crate |
+|---|---|
+| Config and state types, defaults, validation, migration, JSON | `yaw-core` |
+| Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
+| **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
+| **Interfaces:** `Theme`, `Wallpaper`, `PictureFolder`, `Store` | `yaw-core` (traits) |
+| Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
+| Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
+| Risk-test commands (ROADMAP phase 1) | `yaw-windows/examples/` |
+| Engine thread, Tauri, tray, file-based `Store`, autostart | `yaw` (`src-tauri`) |
 
-### Proposed repository layout
+- **All behaviour lives in the core,** including the engine's ordering (background before
+  theme, snapshot before the first change, apply-once while paused). It is tested first,
+  against fakes, on any OS, without touching a real desktop.
+- **The Windows layer stays thin:** the code that can only be checked on a real desktop is
+  a few small functions.
+- **Deterministic time:** the core never reads the clock. The shell passes "now" as a local
+  date-time with its time zone. Shuffling uses a random generator passed in from outside.
+- **Enforced boundaries:**
+  - `yaw-core` may use only an allowlist of crates (serde, serde_json, jiff, thiserror, ts-rs).
+  - `crates/yaw-core/clippy.toml` bans file, network, thread and clock calls.
+  - `yaw-windows` may not depend on Tauri; only `yaw` does.
+  - A script reading `cargo metadata` checks this in CI (§4.7).
+
+### 4.2 Engine and threads
+
+```
+ main thread (Tauri)             engine thread                     system-events thread
+┌────────────────────┐  msg    ┌───────────────────────────┐  msg  ┌──────────────────────┐
+│ tray icon, menu    │───────► │ one inbox                 │ ◄──── │ hidden window:       │
+│ settings window    │         │ Engine (yaw-core)         │       │ wake from sleep,     │
+│ Tauri commands     │ ◄────── │ Windows calls (COM)       │       │ unlock, clock and    │
+└────────────────────┘ status  │ waits until next wake-up  │       │ time-zone change,    │
+                       + reply └───────────────────────────┘       │ displays changed     │
+ thumbnail workers: folder previews for the open window only;      └──────────────────────┘
+ they never touch engine state
+```
+
+- **One engine thread owns everything:** config, state, problems and the Windows calls. COM
+  is initialized there once. Everything else only sends it messages, so there are no locks.
+
+  ```
+  loop {
+      msg = inbox.wait(until next wake-up, at most 60 s)   // timeout = Tick
+      outcome = engine.handle(msg, now)                    // calls Theme/Wallpaper/Store
+      send outcome.status to the tray and the open window
+  }
+  ```
+
+- **A Tauri command never changes anything itself.** It sends a message to the engine and
+  waits for the reply.
+- **Crash-safe:** config and state are written the moment they change; nothing is saved on
+  exit. Killing the process, a power cut or signing out loses nothing.
+- **Safety check:** the engine wakes at least once a minute, even with no messages. Because
+  of the rule in §6.2, a check that finds nothing new does nothing.
+
+### 4.3 UI↔Rust contract
+
+```
+ UI (SolidJS)                      Rust
+ send(Command)  ──── invoke ────►  one Tauri command ──► engine inbox
+                ◄─── Snapshot ───  (reply)
+ onSnapshot()   ◄─── event ──────  after anything changes
+ onThumbnails() ◄─── event ──────  folder previews, when the workers finish
+ tray menu      ──── same Command enum, sent straight to the engine
+```
+
+| Command | Notes |
+|---|---|
+| `GetSnapshot` | When the window opens |
+| `SetSchedule { lightStart, darkStart }` | |
+| `SetBackground { target, theme, settings }` | Source, type, fit, empty-space color, interval, shuffle, subfolders, colors. **No paths.** |
+| `ChoosePicture { target, theme }`, `ChooseFolder { target, theme }` | Rust opens the Windows file dialog and saves the path itself. |
+| `SwitchNow { theme }`, `BackToSchedule`, `NextBackground` | |
+| `Pause { kind }`, `Resume` | |
+| `SetStartWithWindows { on }`, `ResetAll`, `CopyDetails` | |
+| `Customize { display, theme }`, `UseShared { display, theme }`, `SetSpread { theme, spread }`, `IdentifyDisplays` | M4 |
+
+`target` is `Shared` in v1; M4 adds `Display(key)`. Recent colors are updated by Rust.
+
+- **The snapshot is everything the window and tray show:** config (with paths, for display),
+  status with its ready-made text ("Dark until 08:00", also the tray tooltip), the current
+  background item per display, picture counts, problems tied to their settings,
+  capabilities (such as supported fit modes), displays (M4) and the app version. Every reply
+  and update carries the full snapshot; it is a few kilobytes.
+- **The UI only displays state.** It never calculates status, expiry or "until when".
+- **No file paths come from the UI.** A path can only come from a dialog opened by Rust.
+- **The tray is just another client** of the same commands.
+- **No versioning:** the UI and Rust always ship in the same `yaw.exe`.
+- **Generated types:** ts-rs writes TypeScript into `ui/src/contract/generated/`. The files
+  are committed (contract changes show in PRs; the UI builds without Rust), and CI fails if
+  they are out of date.
+- **Fixtures:** core tests write sample snapshots (paused, manual switch, missing folder, …).
+  The UI's browser mode uses them with a fake backend, so screenshots of every state can be
+  taken headlessly.
+- **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
+  and sends the command on release, or 300 ms after typing stops.
+
+### 4.4 Storage
+
+```
+%LocalAppData%\Yaw\
+├─ config.json          settings (§7)
+├─ state.json           runtime state (§7)
+├─ config.broken.json   only if a config file couldn't be read
+├─ Rendered\            M4 only: one drawn picture per display, overwritten (§5.3)
+└─ WebView2\            the settings window's browser engine folder
+```
+
+- **One folder.** Outside it there is only the autostart entry in `HKCU\…\Run`. The
+  uninstaller removes both.
+- **WebView2:** Tauri's `data_directory` points it to `%LocalAppData%\Yaw\WebView2` (instead
+  of a second folder named after the app id), and the webview runs in InPrivate mode
+  (`incognito`), so browsing data stays in memory. WebView2 still creates a few files of its
+  own there.
+- **Writing:** only the engine thread writes. Writes are atomic: write `*.tmp`, flush, rename
+  over the old file. A file is written only when its content changed.
+- **Times** are stored as absolute moments (UTC). "Until the next switch" is stored as a rule
+  and recalculated, so schedule edits and time-zone changes move it correctly.
+
+| Situation | What YAW does |
+|---|---|
+| `config.json` missing | First run: defaults (§7), written to disk |
+| `config.json` can't be parsed, or comes from a newer YAW | Renames it to `config.broken.json`, starts with defaults, shows an error saying where the old file is |
+| One value out of range | Uses the default for that value only; the error is shown next to that setting |
+| `state.json` missing or unreadable | Resets runtime state and shows a one-time notice; settings are untouched |
+
+- **Versions:** both files have `"version"`. Migrations are pure functions in `yaw-core`. The
+  repo keeps a sample file for every released version; CI checks each one still loads and
+  migrates.
+- **Hand edits:** YAW checks `config.json`'s modification time on every wake-up (at most once
+  a minute). If it changed, YAW reloads, validates and applies it. No restart needed.
+
+### 4.5 Errors
+
+YAW writes no logs. A problem is state, not a log line.
+
+| Problem | Shown at | YAW's behaviour |
+|---|---|---|
+| Folder missing, empty or unreadable | That Folder field; a collapsed display row shows ⚠ | Keeps the current background, checks again at the next step |
+| Picture can't be applied | Slideshow: "2 pictures skipped" on the folder line. Single: at the field | Skips it, or keeps the current background |
+| `.jxr` on Windows before 24H2 | "3 HDR pictures need Windows 11 24H2" | Skips them |
+| Theme switch failed | Schedule status line | Retries at the next check |
+| Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
+| Start with Windows couldn't be registered | Next to the toggle | — |
+| Broken config, reset state | Notice at the top of the window | §4.4 |
+
+- **Problems are state:** the engine keeps the current set, each tied to a setting (schedule,
+  theme, display and theme, Start with Windows). A check that succeeds clears its problem.
+  The set travels in the snapshot.
+- **Text** is written once, in the core (English), and shown by both the tray and the window.
+- **Notifications:** one Windows notification when a problem first appears, none while it
+  lasts, none while the settings window is open. Clicking it opens settings. The tray icon
+  gets a warning dot; the tooltip says e.g. "Dark until 08:00 · 1 problem".
+- **Short-lived vs lasting failures:** the Windows layer labels each failure. Retry-worthy
+  ones (Explorer not ready, a busy call) are reported only after 3 in a row; lasting ones
+  (access denied, file missing) at once.
+- **Bugs:**
+  - Workspace lints ban `unwrap`, `expect`, `panic!`, `todo!` and `unimplemented!` outside tests.
+  - If a panic still happens on the engine thread, YAW drops that message, rebuilds the
+    engine from `config.json` and `state.json`, and shows "YAW hit an internal error and
+    recovered".
+  - After 3 panics within 10 minutes the engine stops changing anything; the tray says "YAW
+    stopped because of an internal error" and offers **Restart YAW**.
+  - This needs unwinding panics: CI checks that the release profile never sets
+    `panic = "abort"`.
+- **Copy details (F11):** About copies the version, Windows build, current problems and the
+  settings with paths replaced by placeholders, to the clipboard, only when clicked. Nothing
+  is written or sent.
+
+### 4.6 Security
+
+| Untrusted input | Risk | Defence |
+|---|---|---|
+| Webview | A bug or injected script uses the bridge to Rust | Exactly one command and two events; strict CSP; no navigation |
+| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. |
+| Folders | Link loops, huge trees | The scan skips links and junctions and limits subfolder depth |
+| `config.json` | Bad values from hand edits | The same validation as commands, with property tests |
+| Dependencies | A compromised crate or npm package | Few dependencies, lockfiles, automated checks |
+
+- **Webview lockdown:**
+  - An app manifest allows only the `send` command. One capability grants that plus
+    listening for `snapshot` and `thumbnails`. Tauri's `core:default` set, plugins and the
+    global Tauri object are not available to the webview.
+  - **CSP:** only YAW's own files and the Tauri bridge; images only from the app or from
+    Rust-made thumbnails (`data:`); nothing remote. The exact string is fixed in the skeleton.
+  - A navigation handler refuses any URL except YAW's own pages; new windows are blocked.
+  - Native file drop is off (`dragDropEnabled: false`, also needed for HTML drag and drop on
+    Windows); files dropped into the window are ignored.
+  - DevTools exist only in debug builds.
+- **No network, enforced:** cargo-deny bans HTTP and network client crates; there is no
+  updater or HTTP plugin; the CSP blocks connections. A milestone acceptance check confirms
+  that YAW and its WebView2 processes open no connections. (The WebView2 runtime itself is
+  updated by Microsoft's Edge updater, outside YAW.)
+- **Process and install:** per-user install, no admin rights, no service, no scheduled task.
+  The app manifest is `asInvoker`. Single instance is per user session. Code signing comes
+  with the public release (§13).
+- **Supply chain:** committed lockfiles used as is (`--locked`, `npm ci`); cargo-deny
+  (advisories, licenses, bans, crates.io only); npm audit; a short npm list (solid-js,
+  @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome), and a new dependency
+  needs a stated reason in its PR; GitHub Actions pinned to exact commits with read-only
+  permissions and no secrets in PR jobs; gitleaks and a privacy script; Dependabot monthly,
+  grouped.
+
+### 4.7 Tests and guardrails
+
+| Tier | What it covers | When | Time |
+|---|---|---|---|
+| Core unit + property | Rules, the engine with fake Windows, migrations, validation | Every development cycle, CI (Linux) | seconds |
+| UI unit (Vitest) | Color math, timeline math, input drafts, state from snapshots | UI tasks, CI | seconds |
+| Windows layer | Registry code against a scratch key (`HKCU\Software\YawTest\…`), never the real theme key; folder scan on temp folders; WIC decoding of generated images | Release gate, CI (Windows) | ~1 min |
+| Desktop tests (opt-in) | Real theme switch and real wallpaper per display; they save and restore the desktop | Only on request, with the maintainer at the PC: milestones and Windows-layer tasks | minutes |
+| Visual check | Headless Edge screenshots of the UI's browser mode for each fixture state, compared with the mockup by the Tester agent (no pixel diff) | UI tasks | minutes |
+| Manual acceptance | Taskbar and Explorer refresh, flicker, notifications, HDR, zero network connections | Each milestone | ~15 min |
+
+| Rule | Check | Where |
+|---|---|---|
+| Core does no I/O and no OS calls | Dependency allowlist + `clippy.toml` ban list | Every cycle, CI |
+| Only `yaw` uses Tauri | Architecture script (`cargo metadata`) | CI |
+| No `unwrap`/`expect`/`panic!` | Workspace lints, clippy `-D warnings` | Every cycle, CI |
+| Release never uses `panic = "abort"` | Architecture script | CI |
+| Webview has exactly one command and two events, and the exact CSP | Test reading `tauri.conf.json` and the capability files | CI |
+| Contract types up to date | Regenerate the TypeScript, fail on diff | CI |
+| Every released config version still loads | Sample files in core tests | Every cycle, CI |
+| Core logic is tested | Line coverage of `yaw-core` ≥ 90%; cargo-mutants at milestones | CI; milestones |
+| No network, licenses, known vulnerabilities | cargo-deny, npm audit | CI |
+| Nothing private in the repo | Privacy script (home paths, emails, keys, pipeline files) + gitleaks | CI |
+| Actions pinned to exact commits | Script over every `uses:` | CI |
+| Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
+
+**CI layout:** a Linux job on every push (core, UI, guardrails, privacy); a Windows job on
+PRs and `main` (full build, Windows-layer tests, Tauri build); one combined **CI gate**
+check. Details of the workflow around it are in [ROADMAP.md](ROADMAP.md).
+
+### 4.8 Repository layout
 
 ```
 yaw/
 ├─ crates/
-│  └─ yaw-core/            # pure Rust: config, schedule, slideshow
-├─ src-tauri/              # Tauri app: tray, window, commands
-│  └─ src/platform/windows/
+│  ├─ yaw-core/            # pure Rust: model, rules, engine, interfaces, fakes
+│  └─ yaw-windows/         # Windows implementations; examples/ = risk tests
+├─ src-tauri/              # crate yaw: Tauri app, engine thread, tray, window
 ├─ ui/                     # SolidJS + TypeScript + Vite
+│  └─ src/contract/generated/   # TypeScript generated from Rust (committed)
+├─ scripts/                # guardrail and privacy checks
+├─ .github/                # CI workflows, Dependabot
 ├─ design/
 │  └─ mockup/index.html    # clickable UI mockup (visual reference)
 └─ docs/
-   └─ DESIGN.md
+   ├─ DESIGN.md
+   └─ ROADMAP.md
 ```
 
 ## 5. How switching works
@@ -117,7 +357,8 @@ YAW writes both values under
 
 It then broadcasts `WM_SETTINGCHANGE` with `"ImmersiveColorSet"` so running apps,
 the taskbar and Explorer refresh. Both values are always switched together; there's
-no per-part toggle.
+no per-part toggle. If risk test 1 (§11) shows an incomplete refresh, the fallback is a
+generated `.theme` file.
 
 ### 5.2 Background
 
@@ -134,28 +375,51 @@ Uses the `IDesktopWallpaper` COM interface.
 
 - **Picture:** `SetPosition(fit)`, then `SetWallpaper(null, path)`. Passing `null`
   applies it to all monitors.
+- **Empty space color (F9):** with Fit or Center, `SetBackgroundColor(color)` fills the
+  space around the picture. Defaults: white for Light, black for Dark.
 - **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`.
-- **Don't change:** YAW restores the user's own background (§5.3) and then leaves it alone
+- **Don't change:** YAW restores the user's own background (§5.4) and then leaves it alone
   for the rest of the period.
 - **Windows' own slideshow:** YAW runs its own slideshow engine (§6.3). It makes sure
   Windows' built-in slideshow is off before applying a background.
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
 
-### 5.3 The user's own background
+### 5.3 Several displays (M4)
+
+Windows sets the picture **per display** (`SetWallpaper(monitorId, path)`), but the fit
+(`SetPosition`) and the background color (`SetBackgroundColor`) are **one setting for all
+displays**.
+
+- **Native when possible:** if the displays' fit and empty-space color can share Windows'
+  single fit and color, YAW just sets a picture per display. Windows' shared fit and color
+  come from the column's shared settings (§6.7).
+- **Drawn only when needed:** otherwise YAW draws that display's picture at the display's
+  exact size with its fit and empty-space color baked in (WIC, in `yaw-windows`), saves it
+  as `%LocalAppData%\Yaw\Rendered\<display>.png`, overwritten each time, and sets that file.
+  The fit geometry is pure code in the core.
+- **HDR pictures (`.jxr`) are never redrawn**, which would turn them into SDR. They are set
+  natively and use Windows' shared fit and color. The UI explains this where it applies.
+- **Span** stretches one picture across all displays, so it's only available while no
+  display has its own settings.
+- A "displays changed" system event (connect, disconnect, resolution change) makes YAW
+  re-apply.
+
+### 5.4 The user's own background
 
 YAW remembers the background the user had before YAW changed it and puts it back when a
 "Don't change" period starts.
 
 - **Snapshot:** just before YAW changes a background it didn't set itself, it saves the
-  current one: picture path, fit, background color, and whether Windows' own slideshow or
-  Windows Spotlight was on (with its folder and settings). YAW recognises its own
-  backgrounds by comparing with the last one it applied.
+  current one **per display** (already in v1, since a user may have set per-display
+  wallpapers in Windows): picture path per display, fit, background color, and whether
+  Windows' own slideshow or Windows Spotlight was on (with its folder and settings). YAW
+  recognises its own backgrounds by comparing with the last one it applied.
 - **Restore:** when a "Don't change" period starts, YAW applies the snapshot.
 - **The user's changes win:** if the user changes the background during a "Don't change"
   period, YAW doesn't touch it. The next time YAW takes over, that background becomes the
   new snapshot.
 - **Missing file:** if the snapshot's picture no longer exists, YAW restores the saved
-  color and shows a warning (§6.6).
+  color and shows a problem (§4.5).
 - The snapshot lives in `state.json` on this PC only (§7).
 
 ## 6. Behaviour rules
@@ -169,16 +433,26 @@ YAW remembers the background the user had before YAW changed it and puts it back
 
 ### 6.2 Evaluation
 
-YAW works out which theme is correct for the current time and applies it if the
-current theme differs. It doesn't rely on one-shot alarms. It re-checks:
+YAW works out the **desired** state (theme and background per display) and compares it with
+**what YAW last applied**, not with what's on screen.
 
-- on a timer, scheduled for the next switch time or slideshow change, whichever comes first;
-- after waking from sleep or hibernation;
-- after unlocking the session and at sign-in;
-- after a system clock or time-zone change;
-- when the config changes.
+- YAW acts only when the desired state changes: a scheduled switch, a slideshow step, a
+  config change, a command from the tray or the window, or a switch missed during sleep.
+- **Between those, the user's own changes stand.** A theme switched by hand in Windows
+  Settings stays until the next scheduled change. This matches "Don't change" (§5.4) and
+  manual switches (§6.4).
+- It re-checks:
+  - on a timer, scheduled for the next switch time or slideshow change, whichever comes first;
+  - at least once a minute (safety check, §4.2);
+  - after waking from sleep or hibernation, after unlocking the session and at sign-in;
+  - after a system clock or time-zone change, and when displays change;
+  - when the config changes, including hand edits (§4.4).
 
-A laptop that sleeps through 17:00 is dark as soon as it wakes.
+| Situation | What YAW does |
+|---|---|
+| Laptop sleeps through 17:00 and wakes at 18:30 | Desired = Dark, last applied = Light → switches to Dark |
+| The user sets Light by hand at 20:00 in Windows Settings | Nothing; Light stays until 08:00, then the schedule continues |
+| Reboot at 21:00 after that manual change | Desired = Dark = last applied → nothing |
 
 ### 6.3 Slideshow
 
@@ -186,28 +460,33 @@ A laptop that sleeps through 17:00 is dark as soon as it wakes.
   every N minutes.
 - Shuffle uses a *shuffle bag*: every item is shown once in random order before
   reshuffling, and the same item never shows twice in a row across a reshuffle.
-- Each theme keeps its slideshow position in `state.json`, so it continues where it was
-  after a restart or theme switch.
+- Each slideshow keeps its position in `state.json`, so it continues where it was after a
+  restart or theme switch.
 - The picture folder is rescanned before each change, so added or removed files are
-  picked up. Subfolders are included only when enabled.
-- Supported image types: `.jpg .jpeg .jfif .png .bmp .gif .tif .tiff .webp`. Files Windows
-  can't apply are skipped.
-- If the folder is empty or missing, the current background stays and an error appears
-  (see §6.6).
+  picked up. Subfolders are included only when enabled; links and junctions are skipped.
+- Supported image types: `.jpg .jpeg .jfif .png .bmp .gif .tif .tiff .webp`, and `.jxr`
+  (HDR) on Windows 11 24H2 or later. Files Windows can't apply are skipped and counted.
+- If the folder is empty or missing, the current background stays and a problem appears
+  (§4.5).
 - After waking from sleep, YAW moves forward one step at most; it doesn't replay the
   changes it missed.
+- **While the session is locked, slideshows pause.** On unlock they move forward one step at
+  most. Theme switches still happen while locked, so the screen is right on unlock.
 
 ### 6.4 Manual control
 
 - **Tray icon:** click opens settings; right-click opens the menu (§9.4).
 - **Switch to Light/Dark now** (tray menu and settings): stays in effect until the next
   scheduled switch, then the schedule takes over again. "Back to schedule" cancels it early.
-- **Next background:** moves the active slideshow forward one item and restarts its timer.
+- **Next background:** moves the active slideshows forward one item and restarts their timers.
 - **Pause** (tray menu and the settings window): *For 1 hour*, *Until the next switch* or
   *Until I resume*. While paused, everything freezes: the theme and the current background
   stay, and slideshows stop. A manual "Switch to … now" still works and applies that theme's
   background once. On resume, YAW re-checks immediately. There's no separate on/off
   toggle; "Until I resume" covers it.
+- **Reset all… (F10):** after a confirmation, the schedule goes back to Light 07:00 /
+  Dark 19:00 and every background (shared and per display) to "Don't change", so the user's
+  own background comes back. Start with Windows and recent colors stay.
 - **Closing the window** keeps YAW running in the tray. **Exit** stops it until the next sign-in.
 
 ### 6.5 Saving and applying
@@ -216,17 +495,31 @@ A laptop that sleeps through 17:00 is dark as soon as it wakes.
 - A change to the theme that's currently active applies to the desktop right away.
 - A change to the inactive theme is only saved.
 
-### 6.6 Errors (no logs)
+### 6.6 Errors
 
-YAW writes no log files. Errors, such as a missing folder, an unreadable image or a
-failed theme switch, are kept in memory only and shown:
+See §4.5. No log files; problems are shown next to the setting concerned and in the tray.
 
-- in the tray icon tooltip, with one notification per new error;
-- in the settings window, next to the setting concerned.
+### 6.7 Several displays (M4)
+
+- **Shared settings first:** each theme column has its settings, and every display uses
+  them until it is customized.
+- **Customizing is per display and per theme:** display 2 can have its own Light settings
+  while its Dark settings stay shared. **Customize** copies the column's settings as a
+  starting point; **Use the settings above again** drops them (with Undo).
+- **Shared slideshows on several displays:** an option, *the same picture/color on all* or
+  *different on each* (one shuffle bag dealt out to the displays). Defaults: different
+  pictures, the same color. Shown only when two or more displays use the shared settings.
+- **When every display has its own settings** for a theme, that theme's shared settings
+  gray out; they still apply to displays connected later.
+- **A disconnected display keeps its settings,** listed as "not connected", so undocking a
+  laptop loses nothing.
+- **Identity:** a display is recognised by a one-way hash of Windows' monitor path, plus its
+  model name for the UI (§8). Plugging a monitor into a different port can make it look
+  new; it then uses the shared settings, and its old settings stay listed.
 
 ## 7. Configuration model
 
-`%LocalAppData%\Yaw\config.json`:
+`%LocalAppData%\Yaw\config.json`, version 1:
 
 ```json
 {
@@ -237,9 +530,9 @@ failed theme switch, are kept in memory only and shown:
     "background": {
       "source": "picture",
       "mode": "slideshow",
-      "picture":          { "path": null, "fit": "fill" },
+      "picture":          { "path": null, "fit": "fill", "fill": "#FFFFFF" },
       "pictureSlideshow": { "folder": "C:\\Users\\<you>\\Pictures\\Day", "includeSubfolders": false,
-                            "intervalMinutes": 1, "shuffle": false, "fit": "fill" },
+                            "intervalMinutes": 1, "shuffle": false, "fit": "fill", "fill": "#FFFFFF" },
       "color":            { "value": "#FFFFFF" },
       "colorSlideshow":   { "colors": [], "intervalMinutes": 5, "shuffle": false }
     }
@@ -248,9 +541,9 @@ failed theme switch, are kept in memory only and shown:
     "background": {
       "source": "color",
       "mode": "slideshow",
-      "picture":          { "path": null, "fit": "fill" },
+      "picture":          { "path": null, "fit": "fill", "fill": "#000000" },
       "pictureSlideshow": { "folder": null, "includeSubfolders": false,
-                            "intervalMinutes": 5, "shuffle": false, "fit": "fill" },
+                            "intervalMinutes": 5, "shuffle": false, "fit": "fill", "fill": "#000000" },
       "color":            { "value": "#000000" },
       "colorSlideshow":   { "colors": ["#1E3A8A", "#4C4A48", "#000000", "#5C4033"],
                             "intervalMinutes": 2, "shuffle": false }
@@ -264,16 +557,35 @@ failed theme switch, are kept in memory only and shown:
   when `source` is `none`.
 - Both themes keep all four sub-configs. Switching Source or Mode back and forth in the UI
   doesn't lose earlier choices.
-- Fit applies only to pictures, so colors have no `fit`.
-- `version` allows the format to change later with automatic migration.
-- The file is written atomically: write a temp file, then rename.
-- First-run defaults: Light at 07:00, Dark at 19:00, background **Don't change** for both themes.
+- Fit and `fill` (the empty-space color) apply only to pictures.
+- The file is written atomically, validated on load, and migrated by version (§4.4).
+- First-run defaults: Light at 07:00, Dark at 19:00, background **Don't change** for both
+  themes.
+
+**Version 2 (M4)** adds per-display settings and the shared-slideshow option:
+
+```json
+{
+  "version": 2,
+  "light": { "background": { "pictureSlideshow": { "spread": "different" },
+                             "colorSlideshow":   { "spread": "same" } } },
+  "displays": [
+    { "key": "<one-way hash of the Windows monitor path>", "name": "OLED 27″",
+      "light": { "background": { "…": "the display's own settings" } },
+      "dark": null }
+  ]
+}
+```
+
+`null` means the display uses the shared settings for that theme. (Only the new fields are
+shown.)
 
 `%LocalAppData%\Yaw\state.json` holds runtime state only:
 
-- each theme's slideshow position and shuffle bag;
-- the active override or pause, with its expiry time;
-- the snapshot of the user's own background (§5.3) and the last background YAW applied.
+- the slideshow position and shuffle bag of each slideshow (shared and per display);
+- the active manual switch or pause, with its end rule;
+- the snapshot of the user's own background, per display (§5.4);
+- what YAW last applied: theme and background per display (§6.2).
 
 ## 8. Privacy and public-readiness
 
@@ -282,15 +594,21 @@ the repo can be made public without cleanup.
 
 ### App
 
-- **No network access.** No telemetry, analytics or update checks. If auto-update is added
-  for a public release, it will be a separate, explicit decision.
-- **No logs.** Diagnostics exist only in memory (§6.6).
-- **Stores only what YAW needs to work:** settings, slideshow position and the snapshot of
-  the user's own background, in `%LocalAppData%\Yaw\`. No machine name, user name,
-  hardware IDs or usage history.
-- **No disk caches:** folder thumbnails are generated in Rust and kept in memory.
+- **No network access.** No telemetry, analytics or update checks, enforced by checks
+  (§4.6). If auto-update is added for a public release, it will be a separate, explicit
+  decision.
+- **No logs.** Problems exist only in memory (§4.5). Copy details (F11) puts them on the
+  clipboard only when the user asks.
+- **Stores only what YAW needs to work,** in `%LocalAppData%\Yaw\` (§4.4): settings, slideshow
+  positions, the snapshot of the user's own background and what YAW last applied. No machine
+  name, user name or usage history. Hardware IDs are never stored as they are: per-display
+  settings identify a display by a one-way hash of its Windows monitor path, plus the
+  monitor's model name for display in the UI. Both stay in `config.json` on this PC.
+- **No disk caches:** folder thumbnails are generated in Rust and kept in memory. The only
+  generated images on disk are the drawn per-display pictures (M4, §5.3): one file per
+  display, overwritten, because Windows needs a file to show.
 - **No secrets.** No accounts, tokens or keys.
-- **Locked-down webview:** no plugin permissions and a strict Content Security Policy (§4).
+- **Locked-down webview** (§4.6).
 - **Clean uninstall:** removes `%LocalAppData%\Yaw\` and the autostart entry.
 
 ### Repository
@@ -302,33 +620,41 @@ the repo can be made public without cleanup.
   sample pictures are drawn in code.
 - No signing certificates or keys in the repo. Code signing for a public release comes
   from CI secrets.
+- No files from the development pipeline (state, reports, screenshots); they live outside
+  the repo (ROADMAP.md).
+- Checked in CI by a privacy script and gitleaks (§4.7).
 
 ## 9. UI
 
 The clickable mockup at `design/mockup/index.html` is the visual reference. Open it in a
-browser. It runs a fake Windows desktop with a simulated clock, so you can watch the theme,
-taskbar, window and background switch. It uses fake data and makes no network requests.
+browser. It runs a fake Windows desktop with a simulated clock and up to three simulated
+displays, so you can watch the theme, taskbar, window and backgrounds switch. It uses fake
+data and makes no network requests.
 
 The window follows the current Windows theme, so it switches along with the desktop.
 
 ### 9.1 Layout: side by side
 
-One window, no navigation:
+One window, no navigation, no tabs:
 
 - **Schedule** (top): the status line, a **Pause ▾ / Resume** button, a 24-hour timeline with
   draggable ☼ and ☾ handles and a red "now" marker, and the two start times as text fields.
 - **Light** and **Dark** (side by side below): each theme's settings, so the two setups can be
   compared at a glance. The active theme is outlined and marked "On now".
-- **Footer:** Start with Windows, "Changes are saved automatically", About YAW.
+- **Footer:** Start with Windows, "Changes are saved automatically", Identify displays (M4,
+  with two or more displays), Reset all…, About YAW (with Copy details).
+- **Notifications in the window** appear as a bar at the top, with **Undo** where it applies.
 
 ### 9.2 Theme settings
 
 - A live preview: a mini desktop with the chosen background and fit, a mini window and
   taskbar in that theme's colors. Slideshows cycle in the preview.
 - **Background:** Don't change | Picture | Color. **Type:** Single | Slideshow (hidden for
-  Don't change). Don't change explains that the user's own background comes back (§5.3).
-- **Picture + Single:** file, Fit. **Picture + Slideshow:** folder, picture count, include
-  subfolders, thumbnails, change every N minutes, shuffle, Fit.
+  Don't change). Don't change explains that the user's own background comes back (§5.4).
+- **Picture + Single:** file, Fit. **Picture + Slideshow:** folder, picture count (and HDR
+  count), include subfolders, thumbnails (HDR ones badged), change every N minutes, shuffle,
+  Fit.
+- **Empty space** (with Fit or Center): quick color choices and Custom…
 - **Color + Single:** palette (24 presets), recent colors, custom color.
   **Color + Slideshow:** the list of colors (drag to reorder, remove), palette to add or
   remove colors, change every N minutes, shuffle.
@@ -349,7 +675,8 @@ Other platforms get a picker in their own style when they're added; the logic st
 
 ### 9.4 Tray
 
-- The tooltip shows the status, such as "YAW: Dark until 08:00".
+- The tooltip shows the status, such as "YAW: Dark until 08:00", plus "· 1 problem" when
+  there are problems; the icon then gets a warning dot.
 - **Click** opens settings.
 - **Right-click** opens the menu:
 
@@ -366,6 +693,25 @@ Open settings…
 Exit
 ```
 
+After 3 internal errors in 10 minutes the menu offers **Restart YAW** (§4.5).
+
+### 9.5 Displays list (M4)
+
+With two or more displays, each theme column ends with a **Displays** list:
+
+- one row per display: a small live preview of what it shows, its number and name, and a
+  status line;
+- a display that uses the column's settings is a grayed row ("Uses the settings above") with
+  a **Customize** button;
+- a customized display is a normal row with a summary ("Own: HDR folder, every 1 min,
+  Fill"); it starts collapsed and expands to its own settings, which end with **Use the
+  settings above again**;
+- the shared-slideshow option (*the same / different on each*) sits at the top of the list;
+- where a display's own fit or empty-space color can't apply to HDR pictures, its settings
+  show a note (§5.3).
+
+With one display there is no list, and the window is the single-display one.
+
 ## 10. User flows
 
 1. **First run:** install, and settings opens with the defaults (§7). The user sets times
@@ -377,26 +723,33 @@ Exit
 4. **Temporary change:** switch or pause from the tray menu (§9.4) or the settings window.
    A manual switch lasts until the next scheduled switch; a pause lasts as long as chosen.
 5. **Stop:** tray → Exit stops YAW until the next sign-in.
+6. **One display differs (M4):** in the Light column's Displays list, Customize the OLED,
+   choose its own folder and interval. Its Dark settings stay shared.
 
 ## 11. Risks to test first
 
-These get a small Rust prototype before any UI work:
+These get a small Rust prototype (`yaw-windows/examples/`) before the Windows layer is built:
 
 1. **Theme refresh:** check that the registry change plus `WM_SETTINGCHANGE` fully refreshes
    the taskbar, Start and Explorer on current Windows 11 builds. Fallback: apply a
    generated `.theme` file.
 2. **Virtual desktops:** check whether `IDesktopWallpaper.SetWallpaper` affects every
-   Windows 11 virtual desktop or only the current one.
+   Windows 11 virtual desktop or only the current one. If only the current one, covering all
+   needs an undocumented interface that changes between Windows builds: a decision to make.
 3. **Solid color:** check that it persists across sign-out, and that Windows' built-in
    slideshow and Windows Spotlight are reliably turned off.
+4. **Several displays:** a picture per display; a solid color on one display next to a
+   picture on another; whether display IDs survive sleep, docking and reconnecting; HDR
+   `.jxr` per display; how all of this interacts with virtual desktops.
 
 WebView2 is the lowest-risk webview of the three desktop platforms, and Windows 11 already
 includes it.
 
 ## 12. Out of scope for v1
 
-Sunrise/sunset schedule, a different background per monitor, lock screen images, accent
-color, keyboard shortcuts, pausing on battery saver, localization, other platforms.
+Sunrise/sunset schedule, lock screen images, accent color, keyboard shortcuts, pausing on
+battery saver, localization, other platforms. Per-display backgrounds are planned after
+v0.1 (M4).
 
 ## 13. Before a public release
 
@@ -406,6 +759,7 @@ color, keyboard shortcuts, pausing on battery saver, localization, other platfor
 - Code-sign releases so SmartScreen doesn't block them.
 - Choose distribution: GitHub Releases, winget, or Microsoft Store.
 - Review the repo history against §8.
+- Turn on branch protection for `main` (available once the repo is public).
 
 ## Decision log
 
@@ -420,10 +774,32 @@ color, keyboard shortcuts, pausing on battery saver, localization, other platfor
 | 2026-11-12 | YAW runs its own slideshow engine instead of Windows' built-in slideshow. |
 | 2026-11-12 | Stack: Rust core + Tauri 2 + SolidJS/TypeScript, following Zerus's desktop client. Replaces the earlier C#/WinUI 3 plan. |
 | 2026-11-12 | One process (tray + core); the settings window is created on demand and destroyed on close. |
-| 2026-11-12 | The webview gets no permissions; everything goes through typed Rust commands. Strict Content Security Policy. |
+| 2026-11-12 | The webview gets no general permissions; everything goes through typed Rust commands. Strict Content Security Policy. |
 | 2026-11-12 | No heavy machinery: autostart through `tauri-plugin-autostart` is the only persistence mechanism. |
 | 2026-11-12 | The UI is approved through a clickable mockup before implementation. |
 | 2026-11-12 | Layout: side by side (one window, schedule on top, Light and Dark next to each other). The pages layout is dropped. |
 | 2026-11-12 | "Don't change" restores the user's own background (snapshot before YAW's first change) instead of keeping whatever the other theme set. |
 | 2026-11-12 | Pause freezes everything (theme, background, slideshows). The "Automatic switching" toggle is merged into Pause. Pause options: for 1 hour, until the next switch, until I resume. |
 | 2026-11-12 | Custom color uses YAW's own picker in the platform's style (Windows 11 first), not the browser's built-in picker. |
+| 2026-11-13 | Three crates: `yaw-core` (model, rules, engine, interfaces), `yaw-windows` (Windows code), `yaw` in `src-tauri` (shell). Replaces the `src-tauri/src/platform/windows` module. |
+| 2026-11-13 | The engine lives in the core and works through interfaces; the core has no I/O, clock, threads or randomness of its own, enforced by a dependency allowlist and a clippy ban list. |
+| 2026-11-13 | Date and time with jiff; the shell passes "now" into the core. |
+| 2026-11-13 | One engine thread owns all state; everything else sends it messages. State is saved on every change, nothing on exit. |
+| 2026-11-13 | The user's manual changes win until the next scheduled change: the engine compares the desired state with what it last applied, not with the screen. |
+| 2026-11-13 | A safety re-check runs at least once a minute. Slideshows pause while the session is locked. |
+| 2026-11-13 | One Tauri command plus a full snapshot for every reply and update; the tray uses the same commands; the UI only displays state and never sends file paths. |
+| 2026-11-13 | Contract types generated with ts-rs and committed; CI checks they are current. Rust writes snapshot fixtures for the UI's browser mode. |
+| 2026-11-13 | Everything on disk lives in `%LocalAppData%\Yaw\`, including WebView2's folder, with the webview in InPrivate mode. |
+| 2026-11-13 | Broken config is set aside as `config.broken.json`; invalid single values fall back to their defaults; versioned files with migrations and a sample per released version. |
+| 2026-11-13 | Hand edits of `config.json` are picked up within a minute. |
+| 2026-11-13 | Empty space color (per theme) and Reset all are part of v1. |
+| 2026-11-13 | Per-display backgrounds come after v0.1 (M4); the architecture is display-aware from day one, and the snapshot of the user's own background is per display already in v1. |
+| 2026-11-13 | Customizing a display is per theme. Shared slideshows offer "the same / different on each display". |
+| 2026-11-13 | Where Windows can't apply a display's own fit or color natively, YAW draws one file per display; HDR pictures are never redrawn, and the UI says so. `.jxr` is supported on 24H2+. |
+| 2026-11-13 | Displays are identified by a one-way hash of the monitor path plus the model name; the privacy rule is reworded accordingly. |
+| 2026-11-13 | No display tabs: each theme column ends with a Displays list (grayed rows with Customize; customized rows collapsed by default). Resetting a display is per theme. |
+| 2026-11-13 | Problems are state, shown at their setting and in the tray, with one notification when they first appear. Short-lived failures are retried quietly. |
+| 2026-11-13 | Panics are banned by lints, recovered per message by rebuilding the engine from disk, and stop YAW safely after 3 in 10 minutes. Copy details in About replaces logs. |
+| 2026-11-13 | The webview gets exactly one command and two events; strict CSP; no navigation, no native file drop, DevTools only in debug builds. |
+| 2026-11-13 | Images are decoded only by Windows (WIC); no network is enforced by dependency bans and an acceptance check; supply-chain checks in CI. |
+| 2026-11-13 | Test tiers with opt-in desktop tests; the guardrail checks of §4.7 in CI; Biome for TypeScript; `yaw-core` coverage floor of 90% and mutation testing at milestones; visual checks via headless screenshots instead of pixel diffs. |

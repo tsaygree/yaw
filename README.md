@@ -5,9 +5,9 @@ Scheduled light/dark theme and wallpapers for Windows 11.
 Automatically switch Windows 11 between light and dark mode on a schedule, with a separate
 desktop background for each mode: a picture, a solid color, or a slideshow of either.
 
-> **Status:** design phase. Nothing is implemented yet. See [docs/DESIGN.md](docs/DESIGN.md)
-> and the clickable UI mockup in [design/mockup/index.html](design/mockup/index.html)
-> (open it in a browser).
+> **Status:** design phase. Nothing is implemented yet. See [docs/DESIGN.md](docs/DESIGN.md),
+> the plan in [docs/ROADMAP.md](docs/ROADMAP.md) and the clickable UI mockup in
+> [design/mockup/index.html](design/mockup/index.html) (open it in a browser).
 
 ## Planned features
 
@@ -16,13 +16,16 @@ desktop background for each mode: a picture, a solid color, or a slideshow of ei
 - Per-mode background: leave unchanged, a single picture, a single color, a picture slideshow
   from a folder, or a color slideshow.
 - Slideshow options: change every N minutes, shuffle, and fit (Fit, Fill, Stretch, Tile,
-  Center, Span).
+  Center, Span), with a color of your choice around pictures that don't fill the screen.
 - Color palette with a custom color picker.
 - Tray icon: switch now, next background, pause.
+- Reset all settings in one step.
+- Later (after v0.1): different backgrounds per display, for example HDR screenshots on an
+  OLED display that change every minute.
 
 ## Requirements
 
-Windows 11.
+Windows 11. HDR pictures (`.jxr`) need Windows 11 24H2 or later.
 
 ## Privacy
 

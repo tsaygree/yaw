@@ -576,12 +576,29 @@ YAW works out the **desired** state (theme and background per display) and compa
 - **Tray icon:** click opens settings; right-click opens the menu (§9.4).
 - **Switch to Light/Dark now** (tray menu and settings): stays in effect until the next
   scheduled switch, then the schedule takes over again. "Back to schedule" cancels it early.
+  - YAW stores the theme and the moment of the switch (§7). The switch ends at the schedule's
+    first switch after that moment, worked out again at every check with the current schedule
+    and time zone: a schedule edit or a time-zone change moves the end, and an edit that puts a
+    switch between that moment and now ends it at once.
+  - Switching to the theme the schedule gives at that moment stores nothing and cancels an
+    earlier switch, so "Back to schedule" is a switch to the scheduled theme.
 - **Next background:** moves the active slideshows forward one item and restarts their timers.
 - **Pause** (tray menu and the settings window): *For 1 hour*, *Until the next switch* or
   *Until I resume*. While paused, everything freezes: the theme and the current background
-  stay, and slideshows stop. A manual "Switch to … now" still works and applies that theme's
-  background once. On resume, YAW re-checks immediately. There's no separate on/off
-  toggle; "Until I resume" covers it.
+  stay, and slideshows stop. A manual "Switch to … now" still works: it follows the same
+  stored rule as above and applies that theme and its background once. "Back to schedule"
+  clears the manual switch and applies the scheduled theme and its background once. Both
+  commands leave the pause in place. On resume, YAW re-checks immediately. There's no
+  separate on/off toggle; "Until I resume" covers it.
+  - *For 1 hour* ends one hour of elapsed time later, a fixed moment that schedule edits,
+    time-zone changes and daylight saving don't move.
+  - *Until the next switch* ends at the schedule's first switch after the moment of pausing,
+    worked out again at every check like a manual switch.
+  - *Until I resume* never ends by itself.
+  - Pausing again replaces the pause. Pausing and resuming do not reset a manual switch's
+    end: it may expire during the pause, or remain in effect after resume until its own end.
+    A rule ends at its end instant, including one missed during sleep. When a pause ends,
+    YAW re-checks as a resume does.
 - **Reset all… (F10):** after a confirmation, the schedule goes back to Light 07:00 /
   Dark 19:00 and every background (shared and per display) to "Don't change", so the user's
   own background comes back. Start with Windows and recent colors stay.
@@ -1069,3 +1086,4 @@ v0.1 (M4).
 | 2026-11-13 | The user's own background: a display shows YAW's background if it shows one YAW last applied (the picture, or no picture and the color); every other display's background is the user's. The snapshot is taken before YAW first shows a background of its own and then updated display by display from the user's backgrounds on screen, so a newly connected display's own picture is saved before YAW first changes it. "Don't change" with no snapshot leaves the desktop alone; a display the snapshot doesn't know gets the picture all saved displays share, or the saved color. |
 | 2026-11-13 | Risk test 3: a solid color persists across sign-out and restart, and setting a picture or a color turns Windows' slideshow and Spotlight off. YAW detects Spotlight by reading its undocumented setting, never writing it; a restore that would need Spotlight shows the saved color and a problem with a button to Settings. |
 | 2026-11-13 | Risk test 4: a color next to pictures on other displays is drawn as a solid picture, because Windows can't show it; `.jxr` pictures are set per display as they are and show as HDR; per-display backgrounds last only until a virtual desktop switch, a known limitation. |
+| 2026-11-13 | Manual control: a manual switch and an "until the next switch" pause end at the schedule's first switch after the moment they were made, worked out again with the current schedule and time zone; a 1-hour pause ends at a fixed moment. Switching to the scheduled theme cancels a manual switch, which is what "Back to schedule" does. While paused, a switch is stored and applied once; pause and resume do not reset its end. |

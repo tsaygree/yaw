@@ -92,7 +92,8 @@ pub trait Wallpaper {
     fn set_fit(&mut self, fit: Fit) -> Result<(), Failure>;
     /// Change the global background color.
     fn set_color(&mut self, color: Color) -> Result<(), Failure>;
-    /// Restore a Windows slideshow or Spotlight snapshot, without applying an entire desktop.
+    /// Restart Windows' own slideshow from a snapshot, without applying an entire desktop.
+    /// The core never passes Spotlight, which no documented call turns on (DESIGN.md §5.4).
     fn start_rotation(&mut self, rotation: &WindowsRotation) -> Result<(), Failure>;
 }
 

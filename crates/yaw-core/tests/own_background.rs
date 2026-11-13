@@ -657,18 +657,35 @@ fn restore_applies_saved_pictures_fit_color_and_rotation() {
     for rotation in rotations() {
         let s = saved(&[("d1", Some("o1")), ("d2", Some("o2"))], rotation);
 
-        let (takeover, _) = take_over_counting(&changes, &on_screen, &last, Some(&s));
+        let (takeover, calls) = take_over_counting(&changes, &on_screen, &last, Some(&s));
 
-        assert_eq!(
-            takeover,
-            Takeover {
-                snapshot: Some(s.clone()),
-                restore: Some(Restore {
-                    background: s,
-                    missing: BTreeMap::new(),
-                }),
-            }
-        );
+        if s.rotation == Some(WindowsRotation::Spotlight) {
+            // Spotlight can't be restarted: the saved color shows on every restored display, with
+            // no picture and no rotation. The snapshot still records Spotlight.
+            assert_eq!(
+                takeover,
+                Takeover {
+                    snapshot: Some(s.clone()),
+                    restore: Some(Restore {
+                        background: background(&[("d1", None), ("d2", None)], Fit::Center, SAVED_COLOR, None),
+                        missing: BTreeMap::new(),
+                    }),
+                }
+            );
+            assert_eq!(calls, 0);
+        } else {
+            assert_eq!(
+                takeover,
+                Takeover {
+                    snapshot: Some(s.clone()),
+                    restore: Some(Restore {
+                        background: s,
+                        missing: BTreeMap::new(),
+                    }),
+                }
+            );
+            assert_eq!(calls, 2);
+        }
     }
 }
 
@@ -732,18 +749,34 @@ fn missing_rotation_picture_is_dropped_without_problem() {
     for rotation in [Some(WindowsRotation::Spotlight), Some(slideshow())] {
         let s = saved(&[("d1", Some("o1")), ("d2", Some("o2"))], rotation);
 
-        let (takeover, _) = take_over_recording(&changes, &on_screen, &last, Some(&s), &paths(&["o1"]));
+        let (takeover, queried) = take_over_recording(&changes, &on_screen, &last, Some(&s), &paths(&["o1"]));
 
-        assert_eq!(
-            takeover,
-            Takeover {
-                snapshot: Some(s.clone()),
-                restore: Some(Restore {
-                    background: with_shared(&[("d1", None), ("d2", Some("o2"))], &s),
-                    missing: BTreeMap::new(),
-                }),
-            }
-        );
+        if s.rotation == Some(WindowsRotation::Spotlight) {
+            // Under Spotlight no picture is restored, so no file is looked up and none is missing.
+            assert_eq!(
+                takeover,
+                Takeover {
+                    snapshot: Some(s.clone()),
+                    restore: Some(Restore {
+                        background: background(&[("d1", None), ("d2", None)], Fit::Center, SAVED_COLOR, None),
+                        missing: BTreeMap::new(),
+                    }),
+                }
+            );
+            assert_eq!(queried, Vec::<PathBuf>::new());
+        } else {
+            assert_eq!(
+                takeover,
+                Takeover {
+                    snapshot: Some(s.clone()),
+                    restore: Some(Restore {
+                        background: with_shared(&[("d1", None), ("d2", Some("o2"))], &s),
+                        missing: BTreeMap::new(),
+                    }),
+                }
+            );
+            assert_eq!(queried.into_iter().collect::<BTreeSet<_>>(), paths(&["o1", "o2"]));
+        }
     }
 }
 
@@ -782,6 +815,34 @@ fn unknown_display_uses_common_saved_picture_or_color() {
         let expected_queries: Vec<PathBuf> = restored.into_iter().map(pic).collect();
         assert_eq!(queried, expected_queries, "saved pictures {saved_pictures:?}");
     }
+}
+
+#[test]
+fn spotlight_restore_gives_unknown_display_no_picture() {
+    use yaw_core::own_background::{Restore, Takeover};
+
+    // d3 shows YAW's A, so the snapshot does not take it; the saved pictures share o1.
+    let last = applied(&[("d1", yaw_picture("A"))]);
+    let on_screen = screen(&[("d3", Some("A"))]);
+    let changes = applied(&[("d3", AppliedBackground::Own)]);
+    let s = saved(
+        &[("d1", Some("o1")), ("d2", Some("o1"))],
+        Some(WindowsRotation::Spotlight),
+    );
+
+    let (takeover, queried) = take_over_recording(&changes, &on_screen, &last, Some(&s), &BTreeSet::new());
+
+    assert_eq!(
+        takeover,
+        Takeover {
+            snapshot: Some(s.clone()),
+            restore: Some(Restore {
+                background: background(&[("d3", None)], Fit::Center, SAVED_COLOR, None),
+                missing: BTreeMap::new(),
+            }),
+        }
+    );
+    assert_eq!(queried, Vec::<PathBuf>::new());
 }
 
 #[test]

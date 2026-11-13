@@ -390,3 +390,126 @@ fn snapshot_never_introduces_a_last_applied_yaw_picture() {
         Ok(())
     });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Restore
+// ---------------------------------------------------------------------------------------------
+
+/// Restore rotation rule: a slideshow or no rotation is restored as saved; Spotlight can't be
+/// restarted, so its restore has no rotation, no picture and nothing missing.
+fn check_restore_rotation(
+    takeover: &yaw_core::own_background::Takeover,
+) -> Result<(), proptest::test_runner::TestCaseError> {
+    use proptest::prelude::*;
+
+    let (Some(restore), Some(snapshot)) = (&takeover.restore, &takeover.snapshot) else {
+        return Ok(());
+    };
+    if snapshot.rotation == Some(WindowsRotation::Spotlight) {
+        prop_assert_eq!(&restore.background.rotation, &None, "{:?}", takeover);
+        for (display, picture) in &restore.background.pictures {
+            prop_assert_eq!(picture, &None, "{:?} in {:?}", display, takeover);
+        }
+        prop_assert!(restore.missing.is_empty(), "missing in {:?}", takeover);
+    } else {
+        prop_assert_eq!(&restore.background.rotation, &snapshot.rotation, "{:?}", takeover);
+    }
+    Ok(())
+}
+
+#[test]
+fn restore_never_starts_spotlight() {
+    let key = |name: &str| DisplayKey(name.to_owned());
+    let pic = |name: &str| PathBuf::from(format!(r"C:\Users\you\Pictures\{name}.jpg"));
+    let slideshow = WindowsRotation::Slideshow {
+        folder: PathBuf::from(r"C:\Users\you\Pictures\Rotation"),
+        interval_ms: 600_000,
+        shuffle: true,
+    };
+    // Fixed cases first: an empty screen keeps the saved shared values, so the restore follows the
+    // saved rotation. The Spotlight case is the deterministic witness.
+    let fixed: Vec<Case> = [None, Some(slideshow), Some(WindowsRotation::Spotlight)]
+        .into_iter()
+        .map(|rotation| Case {
+            changes: BTreeMap::from([(key("d1"), AppliedBackground::Own)]),
+            screen: OwnBackground {
+                pictures: BTreeMap::new(),
+                fit: Fit::Fill,
+                color: Color::BLACK,
+                rotation: None,
+            },
+            last: BTreeMap::from([(
+                key("d1"),
+                AppliedBackground::Picture {
+                    path: pic("A"),
+                    fit: Fit::Fill,
+                    fill: Color::BLACK,
+                },
+            )]),
+            saved: Some(OwnBackground {
+                pictures: BTreeMap::from([(key("d1"), Some(pic("U")))]),
+                fit: Fit::Center,
+                color: Color::WHITE,
+                rotation,
+            }),
+        })
+        .collect();
+    for case in &fixed {
+        let takeover = case.take_over();
+        assert!(takeover.restore.is_some(), "no restore for {case:?}");
+        if let Err(error) = check_restore_rotation(&takeover) {
+            panic!("{error}");
+        }
+    }
+
+    run(&case_strategy(), |case| check_restore_rotation(&case.take_over()));
+}
+
+#[test]
+fn spotlight_snapshot_restore_is_saved_color() {
+    use proptest::prelude::*;
+    use yaw_core::own_background::take_over;
+
+    let strategy = (
+        backgrounds_strategy(),
+        key_strategy(),
+        backgrounds_strategy(),
+        own_background_strategy(),
+        own_background_strategy(),
+    );
+    run(
+        &strategy,
+        |(mut changes, display, last, mut saved, mut screen)| {
+            changes.insert(display, AppliedBackground::Own);
+            saved.rotation = Some(WindowsRotation::Spotlight);
+            // An empty screen shows no user change, so the saved snapshot is kept as it is.
+            screen.pictures.clear();
+
+            let mut calls = 0_usize;
+            let takeover = take_over(&changes, &screen, &last, Some(&saved), |_: &Path| {
+                calls += 1;
+                true
+            });
+
+            let Some(restore) = &takeover.restore else {
+                return Err(TestCaseError::fail(format!("no restore for {changes:?}")));
+            };
+            prop_assert_eq!(&restore.background.rotation, &None);
+            let own: Vec<&DisplayKey> = changes
+                .iter()
+                .filter(|(_, value)| **value == AppliedBackground::Own)
+                .map(|(display, _)| display)
+                .collect();
+            prop_assert_eq!(restore.background.pictures.keys().collect::<Vec<_>>(), own);
+            for (display, picture) in &restore.background.pictures {
+                prop_assert_eq!(picture, &None, "{:?}", display);
+            }
+            prop_assert_eq!(restore.background.fit, saved.fit);
+            prop_assert_eq!(restore.background.color, saved.color);
+            prop_assert!(restore.missing.is_empty(), "missing {:?}", restore.missing);
+            prop_assert_eq!(calls, 0);
+            prop_assert_eq!(&takeover.snapshot, &Some(saved));
+            Ok(())
+        },
+    );
+}

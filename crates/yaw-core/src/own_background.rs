@@ -1,16 +1,20 @@
 //! Pure preservation and restoration of the user's background (DESIGN.md §5.4).
 //!
-//! The engine derives [`changes`] first and does nothing when they are empty. Otherwise it
-//! reads the current screen; a failed read means no change. It calls [`take_over`] and
-//! persists the returned snapshot before applying anything. It maps the restore to the
-//! Wallpaper interface's small calls, then applies the Picture/Color entries and records
-//! successful entries, including Own. Missing pictures become problems in the engine.
-//! The engine supplies the existence predicate and handles interface errors.
+//! On every evaluation the engine first calls [`clear_ended_periods`] with the desired
+//! backgrounds, then derives [`changes`]; when they are empty it reads and applies nothing.
+//! Otherwise it reads the current screen; a failed read means no change. It calls
+//! [`take_over`] and persists the returned snapshot before applying anything. It maps the
+//! restore to the Wallpaper interface's small calls, starting Windows' slideshow only when the
+//! restore has a rotation, then applies the Picture/Color entries, records successful entries,
+//! including Own, and calls [`record_problems`] for the restore's fallbacks. The engine supplies
+//! the existence predicate and each display's background setting, and handles interface errors.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::state::{AppliedBackground, DisplayKey, OwnBackground};
+use crate::interfaces::FailureKind;
+use crate::problems::{BackgroundSetting, Check, Problem, Problems};
+use crate::state::{AppliedBackground, DisplayKey, OwnBackground, WindowsRotation};
 
 /// Snapshot to persist and any restoration needed before applying changed backgrounds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +25,14 @@ pub struct Takeover {
     pub restore: Option<Restore>,
 }
 
-/// The saved background restricted to displays entering Own, with missing-file fallbacks.
+/// The saved background restricted to displays entering Own, with fallbacks for missing pictures and
+/// for Spotlight, which can't be restored (§5.4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Restore {
-    /// Exactly the Own displays; None pictures show the saved color, with saved rotation.
+    /// Exactly the Own displays; None pictures show the saved color. The rotation is the saved Windows
+    /// slideshow, if any: a Spotlight snapshot restores no picture and no rotation.
     pub background: OwnBackground,
-    /// Restored display to its missing saved path; suppressed when rotation is active.
+    /// Restored display to its missing saved path; empty while Windows' slideshow or Spotlight was on.
     pub missing: BTreeMap<DisplayKey, PathBuf>,
 }
 
@@ -44,8 +50,8 @@ pub fn changes(
 }
 
 /// Preserve user backgrounds before takeover and plan restoration for Own changes.
-/// The returned snapshot must be persisted before any apply. Existence is checked only
-/// for restored pictures; missing pictures use the saved color without changing the snapshot.
+/// The returned snapshot must be persisted before any apply. Existence is checked only for restored
+/// pictures, never under Spotlight; missing pictures use the saved color without changing the snapshot.
 pub fn take_over(
     changes: &BTreeMap<DisplayKey, AppliedBackground>,
     screen: &OwnBackground,
@@ -88,6 +94,55 @@ pub fn take_over(
     }
 }
 
+/// Record the problems of a takeover's restore on each restored display's background setting
+/// (§4.5, §5.4): SpotlightWasOn when the snapshot had Windows Spotlight on, otherwise
+/// OwnPictureMissing for each display whose saved picture is missing. They are rule conditions,
+/// recorded as Lasting, so they show at once; displays sharing a setting give one problem.
+pub fn record_problems(
+    takeover: &Takeover,
+    problems: &mut Problems,
+    mut setting: impl FnMut(&DisplayKey) -> BackgroundSetting,
+) {
+    let Some(restore) = &takeover.restore else {
+        return;
+    };
+    if takeover
+        .snapshot
+        .as_ref()
+        .is_some_and(|snapshot| snapshot.rotation == Some(WindowsRotation::Spotlight))
+    {
+        for display in restore.background.pictures.keys() {
+            problems.record(Problem::SpotlightWasOn(setting(display)), FailureKind::Lasting);
+        }
+    } else {
+        for display in restore.missing.keys() {
+            problems.record(Problem::OwnPictureMissing(setting(display)), FailureKind::Lasting);
+        }
+    }
+}
+
+/// Clear the own-background problems of every setting whose "Don't change" period has ended: a
+/// setting is in its period while a display desiring Own uses it (§4.5, §6.6). Other problems stay.
+pub fn clear_ended_periods(
+    desired: &BTreeMap<DisplayKey, AppliedBackground>,
+    problems: &mut Problems,
+    mut setting: impl FnMut(&DisplayKey) -> BackgroundSetting,
+) {
+    let active: Vec<_> = desired
+        .iter()
+        .filter(|(_, background)| **background == AppliedBackground::Own)
+        .map(|(display, _)| setting(display))
+        .collect();
+    let ended: Vec<_> = problems
+        .current()
+        .map(Problem::check)
+        .filter(|check| matches!(check, Check::OwnBackground(at) if !active.contains(at)))
+        .collect();
+    for check in ended {
+        problems.clear(&check);
+    }
+}
+
 fn shows_yaw(
     picture: &Option<PathBuf>,
     screen: &OwnBackground,
@@ -108,6 +163,7 @@ fn restore(
     snapshot: &OwnBackground,
     mut exists: impl FnMut(&Path) -> bool,
 ) -> Restore {
+    let spotlight = snapshot.rotation == Some(WindowsRotation::Spotlight);
     let common = snapshot
         .pictures
         .values()
@@ -119,11 +175,18 @@ fn restore(
         pictures: BTreeMap::new(),
         fit: snapshot.fit,
         color: snapshot.color,
-        rotation: snapshot.rotation.clone(),
+        rotation: snapshot
+            .rotation
+            .clone()
+            .filter(|rotation| *rotation != WindowsRotation::Spotlight),
     };
     let mut missing = BTreeMap::new();
     for (display, value) in changes {
         if *value != AppliedBackground::Own {
+            continue;
+        }
+        if spotlight {
+            background.pictures.insert(display.clone(), None);
             continue;
         }
         let picture = snapshot.pictures.get(display).unwrap_or(&common).clone();

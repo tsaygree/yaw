@@ -108,7 +108,8 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   notifies running apps. `Wallpaper::current` returns `state::OwnBackground`: connected displays'
   pictures (None means color only), global fit/color and active Windows rotation. Small calls set or
   clear a display's picture (both stop rotation), change global fit/color, or restart a supplied
-  Windows slideshow/Spotlight snapshot. Unknown displays are lasting/not-found failures. The engine
+  Windows slideshow snapshot; Spotlight is detected and saved but can't be restarted (§5.4).
+  Unknown displays are lasting/not-found failures. The engine
   owns call order; there is no whole-desktop restore operation. Successful changes are confirmed by
   read-after-write: current reflects them unless the user or Windows changed the desktop again.
   The Windows layer waits a bounded time for that confirmation and otherwise returns a short-lived
@@ -500,18 +501,23 @@ the background on screen and applies their result.
   color, and Windows' slideshow if it was on. A display the snapshot doesn't know gets the
   picture all saved displays share, or none if they differ.
 - **Spotlight can't be restored:** no documented call turns Windows Spotlight on; only
-  Settings can (risk test 3, §11). When the snapshot had Spotlight on, YAW shows the saved
-  color, with no picture, on the displays it restores. It also shows the problem "Windows
-  spotlight was on. Turn it back on in Settings." with a button that opens Settings →
-  Background (the documented `ms-settings:personalization-background` link). The problem
-  clears when the "Don't change" period ends.
+  Settings can (risk test 3, §11). The snapshot still records that Spotlight was on. When it
+  was, YAW shows the saved color, with no picture, on every display it restores, including
+  one the snapshot doesn't know, and starts no rotation. It also shows the problem "Windows
+  spotlight was on. Turn it back on in Settings." at the background setting of each restored
+  display, with a button that opens Settings → Background (the documented
+  `ms-settings:personalization-background` link). The problem clears when the "Don't change"
+  period ends, that is when no display using that setting is in "Don't change" any more.
+  If the user leaves Spotlight off, the saved color is on screen when YAW next takes over, so
+  it becomes the new snapshot and the problem doesn't come back; if they turn Spotlight back
+  on, the next snapshot records it again.
 - **The user's changes win:** if the user changes the background during a "Don't change"
   period, YAW doesn't touch it. The next time YAW takes over, that background becomes the new
   snapshot.
 - **Missing file:** if a saved picture no longer exists, YAW restores the saved color on that
-  display and shows a problem (§4.5). With Windows' slideshow on there's no problem: Windows
-  picks its own pictures. With Spotlight on, no picture is restored, so only the Spotlight
-  problem applies.
+  display and shows a problem (§4.5) at that display's background setting, until the picture is
+  back or the period ends. With Windows' slideshow on there's no problem: Windows picks its
+  own pictures. With Spotlight on, no picture is restored, so only the Spotlight problem applies.
 - **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
@@ -1170,3 +1176,4 @@ v0.1 (M4).
 | 2026-11-13 | Each problem comes from one check: short-lived failures show at the third in a row, lasting failures and what YAW finds itself at once; a success clears only that check's problem; one notification per appearance. All problem texts live in the core (§6.6). |
 | 2026-11-13 | Slideshows: an item shows for N minutes from when it was shown, and a slideshow then moves exactly one step however long it was asleep, locked, off or inactive; a theme becoming active shows the last item if its time isn't up, otherwise the next. In order, pictures sort by path ignoring case with numbers in numeric order; colors keep the list's order. Shuffle rounds come from a random generator passed in by the shell and never start with the item on screen; a round ends only when it runs out or a step is taken in order; folder and list changes count from the next step, new items from the next round. |
 | 2026-11-13 | Folder scans skip links and junctions, hidden and system entries and subfolders they can't read, and go at most 8 subfolders deep; the chosen folder is always read, and no extension filtering is done there. `PictureFolder::check` reports a picture's format from its content through WIC, reading only the header, so a picture can still fail when applied; JPEG XR counts as HDR without measuring the pixels. Thumbnails are PNG, made by WIC in memory, fitted without enlarging and without EXIF orientation. WebP works only where Windows has its WebP decoder. |
+| 2026-11-13 | A restore whose snapshot had Windows Spotlight on shows the saved color with no picture on every restored display and starts no rotation; the snapshot still records Spotlight. The core records SpotlightWasOn, or OwnPictureMissing for missing saved pictures, at each restored display's background setting, and clears them when no display using that setting is in "Don't change" any more. |

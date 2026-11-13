@@ -462,6 +462,24 @@ YAW remembers the background the user had before YAW changed it and puts it back
   dragging the handles on a 24-hour timeline.
 - The UI shows them as intervals: Light 08:00–16:59, Dark 17:00–07:59.
 - Two start times can't leave gaps or overlap. The only check is that the two times differ.
+- Each theme lasts from its start time until the other's, wrapping past midnight when needed. A start
+  time is inclusive: at 08:00:00 the Light period has begun.
+- **Local time:** start times are wall-clock times in the PC's current time zone. The core gets "now"
+  with its time zone (§4.1) and keeps nothing between checks, so after a time-zone change the next check
+  follows the new zone's clock.
+- **Daylight saving:** a switch happens at the first moment the clock shows its start time or later.
+  - When the clock jumps forward past a start time (02:30 on a night that goes from 02:00 to 03:00), the
+    switch happens at the jump.
+  - When the clock goes back and shows a start time twice, the switch happens the first time only.
+  - If one jump skips both start times, the theme whose start time comes later applies after the jump;
+    the other theme doesn't show that day.
+- **Next switch:** the first moment after now at which the theme changes. The engine's timer (§6.2) and
+  "until the next switch" (§6.4) use it.
+- Equal start times never come out of loading (§7). If the rules get them anyway, they use the default
+  schedule (07:00 / 19:00), as loading does.
+- At the limits of jiff's supported range, a start before `Timestamp::MIN` counts as already reached and
+  a start after `Timestamp::MAX` is left out. A switch inside the range is kept even if another reading
+  of its civil time lies outside the range.
 
 ### 6.2 Evaluation
 
@@ -934,3 +952,4 @@ v0.1 (M4).
 | 2026-11-13 | Risk test 1: the theme switches through the two registry values plus `WM_SETTINGCHANGE`; the `.theme` file fallback is dropped. |
 | 2026-11-13 | Risk test 2: YAW sets the background of the current virtual desktop only, through the documented `IDesktopWallpaper`; no undocumented virtual-desktop interface. YAW's pictures filling Settings' "Recent images" list is accepted for v1. |
 | 2026-11-13 | Pure interfaces use SystemTheme, small confirmed wallpaper calls with OwnBackground snapshots, unfiltered folder queries and named Store files. Typed failure kind/cause leaves policy in the core; testing-only shared model fakes record calls and script failures. Path filesystem queries are banned in the core. |
+| 2026-11-13 | Schedule switches follow the local wall clock: a start time skipped by daylight saving switches at the jump, a repeated one only the first time; the rules keep no state, so time-zone changes apply at the next check. |

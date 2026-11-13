@@ -1,0 +1,24 @@
+[package]
+name = "yaw"
+description = "YAW: scheduled light/dark theme and wallpapers for Windows 11"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# Production build: the UI is embedded in yaw.exe instead of loaded from the Vite dev server.
+# scripts/check.mjs (step app-build) turns it on; debug builds, tests and clippy leave it off.
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }
+
+[dependencies]
+# Only this crate uses Tauri (scripts/check-architecture.mjs). Plugins are called from Rust only;
+# the webview gets no permissions of its own (DESIGN.md §4.6).
+tauri = { version = "2.12.5", features = ["tray-icon"] }
+# yaw-core and yaw-windows are added with the engine thread (ROADMAP.md phase 4).
+
+[lints]
+workspace = true

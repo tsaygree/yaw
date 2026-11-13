@@ -5,9 +5,9 @@ Scheduled light/dark theme and wallpapers for Windows 11.
 Automatically switch Windows 11 between light and dark mode on a schedule, with a separate
 desktop background for each mode: a picture, a solid color, or a slideshow of either.
 
-> **Status:** design phase. Nothing is implemented yet. See [docs/DESIGN.md](docs/DESIGN.md),
-> the plan in [docs/ROADMAP.md](docs/ROADMAP.md) and the clickable UI mockup in
-> [design/mockup/index.html](design/mockup/index.html) (open it in a browser).
+> **Status:** early development. The app skeleton is in place (a tray icon, no features yet). See
+> [docs/DESIGN.md](docs/DESIGN.md), the plan in [docs/ROADMAP.md](docs/ROADMAP.md) and the clickable UI
+> mockup in [design/mockup/index.html](design/mockup/index.html) (open it in a browser).
 
 ## Planned features
 
@@ -26,6 +26,20 @@ desktop background for each mode: a picture, a solid color, or a slideshow of ei
 ## Requirements
 
 Windows 11. HDR pictures (`.jxr`) need Windows 11 24H2 or later.
+
+## Development
+
+YAW is Rust (a pure core, a Windows layer and a Tauri 2 app shell) with a SolidJS settings window.
+You need Rust through rustup (the version comes from `rust-toolchain.toml`), Node.js 24 LTS and,
+for the app, Windows 11 with the Visual Studio C++ build tools.
+
+```
+node scripts/check.mjs ui-install   # once: the UI packages
+node scripts/check.mjs dev          # the development checks
+node scripts/check.mjs ui-build app-build   # build target/release/yaw.exe
+```
+
+The rules for contributors and agents are in [AGENTS.md](AGENTS.md).
 
 ## Privacy
 

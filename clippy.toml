@@ -1,0 +1,6 @@
+# Workspace-wide clippy settings. Clippy reads only the nearest clippy.toml, so
+# crates/yaw-core/clippy.toml repeats these lines.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

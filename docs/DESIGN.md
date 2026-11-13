@@ -1,8 +1,8 @@
 # YAW — Design
 
 **Status:** Draft v0.6. The tech stack, the UI (clickable mockup at `design/mockup/index.html`)
-and the architecture (§4) are approved. Implementation has not started; the plan and the
-development workflow are in [ROADMAP.md](ROADMAP.md).
+and the architecture (§4) are approved. Implementation has started with the skeleton (ROADMAP.md
+phase 0); the plan and the development workflow are in [ROADMAP.md](ROADMAP.md).
 
 ## 1. Goal
 
@@ -320,9 +320,11 @@ YAW writes no logs. A problem is state, not a log line.
 | Actions pinned to exact commits | Script over every `uses:` | CI |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
 
-**CI layout:** a Linux job on every push (core, UI, guardrails, privacy); a Windows job on
-PRs and `main` (full build, Windows-layer tests, Tauri build); one combined **CI gate**
-check. Details of the workflow around it are in [ROADMAP.md](ROADMAP.md).
+**CI layout:** a Linux job (core, UI, guardrails, privacy) and a Windows job (full build,
+Windows-layer tests, Tauri build), both on every pull request and every push to `main`; one
+combined **CI gate** check. Every check runs through `scripts/check.mjs` (groups `dev` and
+`gate`), the same script developers and agents run locally. Details of the workflow around it
+are in [ROADMAP.md](ROADMAP.md).
 
 ### 4.8 Repository layout
 
@@ -754,6 +756,8 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - Choose a license.
+- Choose the final app identifier (`app.yaw.desktop` in `tauri.conf.json` is a placeholder; it
+  names YAW to Windows for notifications).
 - Re-check the name for conflicts. As of 2026-11-12 there's no winget package or known
   Windows app named YAW; the nearest is YAWD (Yet Another Wallpaper Downloader).
 - Code-sign releases so SmartScreen doesn't block them.

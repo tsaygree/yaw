@@ -1,11 +1,7 @@
-* text=auto
-
-*.cs      text diff=csharp
-*.xaml    text
-*.csproj  text
-*.sln     text eol=crlf
-*.md      text
+# LF everywhere, on every platform: formatters (rustfmt, Biome) and generated files stay byte-identical.
+* text=auto eol=lf
 
 *.png  binary
 *.jpg  binary
 *.ico  binary
+*.jxr  binary

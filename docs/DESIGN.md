@@ -259,21 +259,33 @@ YAW writes no logs. A problem is state, not a log line.
 | Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
 | Start with Windows couldn't be registered | Next to the toggle | — |
 | Windows Spotlight was on in the user's own background | That theme's background setting: "Windows spotlight was on. Turn it back on in Settings." with **Open Settings** | Shows the saved color; clears when the "Don't change" period ends (§5.4) |
+| A saved picture of the user's own background is missing | That theme's background setting | Shows the saved color instead (§5.4); clears when the picture is back or the "Don't change" period ends |
 | Broken config, reset state | Notice at the top of the window | §4.4 |
 
 - **Problems are state:** the engine keeps the current set, each tied to a setting (schedule,
-  theme, display and theme, Start with Windows). A check that succeeds clears its problem.
-  The set travels in the snapshot.
+  theme, display and theme, Start with Windows) or shown as a notice at the top of the window.
+  Each problem comes from one check, such as switching the theme or reading a theme's picture
+  folder, and a check has at most one problem at a time. A check that succeeds clears its own
+  problem and no other. The set lives in memory only and travels in the snapshot.
 - **Text** is written once, in the core (English), and shown by both the tray and the window.
+  §6.6 lists every problem with its text.
 - **Notifications:** one Windows notification when a problem first appears, none while it
   lasts, none while the settings window is open. Clicking it opens settings. The tray icon
-  gets a warning dot; the tooltip says e.g. "Dark until 08:00 · 1 problem".
+  gets a warning dot; the tooltip says e.g. "Dark until 08:00 · 1 problem". A problem whose
+  text changes while it lasts ("2 pictures skipped" becoming "3 pictures skipped") doesn't
+  notify again; one that clears and comes back later does. One that appears while the window
+  is open is shown there and never notified.
 - **Short-lived vs lasting failures:** the platform labels each failure with `interfaces::Failure`:
   `FailureKind::{ShortLived, Lasting}` and
   `FailureCause::{NotFound, AccessDenied, Unsupported, NotReady, Other}`. Labels contain no text, paths
   or OS error codes. Short-lived means retry may help; lasting means external conditions must change.
   The core chooses retry/reporting. Retry-worthy ones (Explorer not ready, a busy call) are reported
-  only after 3 in a row; lasting ones (access denied, file missing) at once.
+  only after 3 in a row from the same check; lasting ones (access denied, file missing) at once.
+  A success starts the count again. What YAW finds itself, such as an empty folder or skipped
+  pictures, is shown at once, like a lasting failure.
+- **`config.json` problems** are worked out again at every load: a value that was fixed loses
+  its problem, and one that is still wrong keeps it without a new notification. The notice about
+  a set-aside file stays until `config.json` next loads without being set aside.
 - **Bugs:**
   - Workspace lints ban `unwrap`, `expect`, `panic!`, `todo!` and `unimplemented!` outside tests.
   - If a panic still happens on the engine thread, YAW drops that message, rebuilds the
@@ -613,6 +625,41 @@ YAW works out the **desired** state (theme and background per display) and compa
 ### 6.6 Errors
 
 See §4.5. No log files; problems are shown next to the setting concerned and in the tray.
+
+Every problem YAW shows, with its exact text and what clears it. "Background" is that theme's
+background setting (from M4, a display's own settings when it has them). `{n}` is a count of 2 or
+more; `{pointer}` is where the value sits in `config.json`, such as `/light/background/source`.
+
+| Problem | Text | Shown at | Clears when |
+|---|---|---|---|
+| ThemeNotApplied | Couldn't switch the theme. YAW will try again at the next check. | Schedule | A theme switch succeeds |
+| WallpaperNotApplied | Couldn't change the background. YAW keeps trying. | Background | The background applies |
+| FolderMissing | This folder doesn't exist. The current background stays. | Background | The folder can be read again |
+| FolderUnreadable | YAW can't read this folder. The current background stays. | Background | The folder can be read again |
+| FolderEmpty | This folder has no pictures YAW can show. The current background stays. | Background | The folder has a picture YAW can show, or is no longer selected |
+| PictureMissing | This picture doesn't exist. The current background stays. | Background | The picture applies |
+| PictureNotApplied | Windows can't show this picture. The current background stays. | Background | The picture applies |
+| PicturesSkipped | 1 picture skipped, or {n} pictures skipped | Background | No picture is skipped, or that selection ends |
+| HdrNeedsNewerWindows | 1 HDR picture needs Windows 11 24H2, or {n} HDR pictures need Windows 11 24H2 | Background | No unsupported HDR picture remains, or that selection ends |
+| SpotlightWasOn | Windows spotlight was on. Turn it back on in Settings. | Background | The "Don't change" period ends |
+| OwnPictureMissing | Your own background picture no longer exists, so YAW shows your saved color. | Background | The picture is back, or the "Don't change" period ends |
+| StartWithWindowsFailed | YAW couldn't set itself to start with Windows. | Start with Windows | Registering succeeds |
+| InvalidValue | The value at {pointer} in config.json isn't valid, so YAW uses its default. | The value's setting (below) | `config.json` loads with the value fixed or removed |
+| SameStartTimes | In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00. | Schedule | `config.json` loads with different start times |
+| ConfigUnreadable | YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
+| ConfigFromNewerYaw | These settings come from a newer version of YAW, so YAW started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
+| StateReset | YAW couldn't read its saved state, so slideshows start over and any pause or manual switch has ended. Your settings are unchanged. | Notice at the top | YAW next starts with valid saved state |
+
+SpotlightWasOn also offers **Open Settings**, which opens Windows' background settings (§5.4).
+A state-reset notice lasts for the run; it can appear again if saved state still cannot be read
+at the next startup.
+
+An invalid value in `config.json` is shown at its setting: schedule values at the schedule,
+`startWithWindows` at its toggle, a theme's values at that theme's background, and anything else,
+such as a recent color, in the notice at the top. Some problems replace each other because only one
+can be true at a time: a folder is missing, unreadable or empty; a picture is missing or can't be
+shown, or some slideshow pictures are skipped; and with Windows Spotlight on, the Spotlight problem
+replaces a missing own picture (§5.4).
 
 ### 6.7 Several displays (M4)
 
@@ -1087,3 +1134,4 @@ v0.1 (M4).
 | 2026-11-13 | Risk test 3: a solid color persists across sign-out and restart, and setting a picture or a color turns Windows' slideshow and Spotlight off. YAW detects Spotlight by reading its undocumented setting, never writing it; a restore that would need Spotlight shows the saved color and a problem with a button to Settings. |
 | 2026-11-13 | Risk test 4: a color next to pictures on other displays is drawn as a solid picture, because Windows can't show it; `.jxr` pictures are set per display as they are and show as HDR; per-display backgrounds last only until a virtual desktop switch, a known limitation. |
 | 2026-11-13 | Manual control: a manual switch and an "until the next switch" pause end at the schedule's first switch after the moment they were made, worked out again with the current schedule and time zone; a 1-hour pause ends at a fixed moment. Switching to the scheduled theme cancels a manual switch, which is what "Back to schedule" does. While paused, a switch is stored and applied once; pause and resume do not reset its end. |
+| 2026-11-13 | Each problem comes from one check: short-lived failures show at the third in a row, lasting failures and what YAW finds itself at once; a success clears only that check's problem; one notification per appearance. All problem texts live in the core (§6.6). |

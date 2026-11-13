@@ -439,20 +439,47 @@ displays**.
 ### 5.4 The user's own background
 
 YAW remembers the background the user had before YAW changed it and puts it back when a
-"Don't change" period starts.
+"Don't change" period starts. These rules are pure functions in the core; the engine reads
+the background on screen and applies their result.
 
-- **Snapshot:** just before YAW changes a background it didn't set itself, it saves the
-  current one **per display** (already in v1, since a user may have set per-display
-  wallpapers in Windows): picture path per display, fit, background color, and whether
-  Windows' own slideshow or Windows Spotlight was on (with its folder and settings). YAW
-  recognises its own backgrounds by comparing with the last one it applied.
-- **Restore:** when a "Don't change" period starts, YAW applies the snapshot.
+- **YAW changes a display** only when the background it wants there differs from the one it
+  last applied there (§6.2). The screen isn't consulted for this, so the user's own changes
+  stand until the next switch, slideshow step, settings change or command.
+- **Snapshot:** just before YAW changes a background, it reads the one on screen **per
+  display** (already in v1, since a user may have set per-display wallpapers in Windows):
+  picture path per display, Windows' fit and background color, and whether Windows' own
+  slideshow or Windows Spotlight was on (with its folder and settings).
+  - YAW recognises its own backgrounds by comparing with what it last applied: a display
+    shows YAW's background if it shows one of those pictures, or no picture and one of those
+    colors, with Windows' slideshow and Spotlight off. Fit and empty-space color aren't
+    compared.
+  - Every other display shows the user's background, and the snapshot takes it from the
+    reading: a display the user changed, a display left in "Don't change", and a display YAW
+    hasn't changed yet (for example one connected since), whose own picture is saved before
+    YAW first changes it. Displays that show YAW's background keep their saved picture, or
+    have none; displays not connected now keep theirs.
+  - Windows' fit, color and slideshow or Spotlight are taken from the reading when the user
+    changed a display YAW had applied to, or when there's no snapshot yet; otherwise they stay
+    as saved.
+  - The first snapshot is taken when YAW first puts a background of its own on screen. A
+    "Don't change" period with no snapshot leaves the desktop alone.
+  - The snapshot is saved before anything is applied.
+- **Restore:** when a "Don't change" period starts on a display, YAW applies the snapshot
+  there: the display's saved picture (or none, showing the saved color), Windows' fit and
+  color, and Windows' slideshow or Spotlight if one was on. A display the snapshot doesn't
+  know gets the picture all saved displays share, or none if they differ.
 - **The user's changes win:** if the user changes the background during a "Don't change"
-  period, YAW doesn't touch it. The next time YAW takes over, that background becomes the
-  new snapshot.
-- **Missing file:** if the snapshot's picture no longer exists, YAW restores the saved
-  color and shows a problem (§4.5).
+  period, YAW doesn't touch it. The next time YAW takes over, that background becomes the new
+  snapshot.
+- **Missing file:** if a saved picture no longer exists, YAW restores the saved color on that
+  display and shows a problem (§4.5). With Windows' slideshow or Spotlight on there's no
+  problem: Windows picks its own pictures.
+- **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
+  reading that still showed YAW's previous background would save it as the user's, so the
+  `Wallpaper` interface reports a change as done only once a reading shows it.
 - The snapshot lives in `state.json` on this PC only (§7).
+- Several displays (M4): Windows' fit and color are shared by all displays, so the snapshot
+  holds the shared values that were on screen; per-display settings (§6.7) may refine this.
 
 ## 6. Behaviour rules
 
@@ -953,3 +980,4 @@ v0.1 (M4).
 | 2026-11-13 | Risk test 2: YAW sets the background of the current virtual desktop only, through the documented `IDesktopWallpaper`; no undocumented virtual-desktop interface. YAW's pictures filling Settings' "Recent images" list is accepted for v1. |
 | 2026-11-13 | Pure interfaces use SystemTheme, small confirmed wallpaper calls with OwnBackground snapshots, unfiltered folder queries and named Store files. Typed failure kind/cause leaves policy in the core; testing-only shared model fakes record calls and script failures. Path filesystem queries are banned in the core. |
 | 2026-11-13 | Schedule switches follow the local wall clock: a start time skipped by daylight saving switches at the jump, a repeated one only the first time; the rules keep no state, so time-zone changes apply at the next check. |
+| 2026-11-13 | The user's own background: a display shows YAW's background if it shows one YAW last applied (the picture, or no picture and the color); every other display's background is the user's. The snapshot is taken before YAW first shows a background of its own and then updated display by display from the user's backgrounds on screen, so a newly connected display's own picture is saved before YAW first changes it. "Don't change" with no snapshot leaves the desktop alone; a display the snapshot doesn't know gets the picture all saved displays share, or the saved color. |

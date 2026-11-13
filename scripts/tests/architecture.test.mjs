@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkManifests, checkMetadata, checkPackageJson } from '../check-architecture.mjs';
+import { checkManifests, checkMetadata, checkPackageJson, checkRustSources } from '../check-architecture.mjs';
+
+test('Rust tests live in tests/ folders, not inline', () => {
+  const inline = '#[cfg(test)]\nmod tests {}\n';
+  assert.match(checkRustSources({ 'crates/yaw-core/src/rules.rs': inline })[0], /rules\.rs:1: tests belong/);
+  assert.equal(
+    checkRustSources({ 'src-tauri/src/main.rs': '#[cfg(any(test, debug_assertions))]\n' }).length,
+    1,
+  );
+  assert.deepEqual(checkRustSources({ 'crates/yaw-core/tests/schedule.rs': inline }), []);
+  assert.deepEqual(checkRustSources({ 'crates/yaw-core/src/lib.rs': '#[cfg(feature = "testing")]\n' }), []);
+});
+
+test('only tests and examples may allow the denied panic and print lints', () => {
+  const allow = '#![allow(clippy::unwrap_used, clippy::indexing_slicing)]\n';
+  assert.match(checkRustSources({ 'crates/yaw-core/src/lib.rs': allow })[0], /denied panic or print lint/);
+  assert.equal(checkRustSources({ 'src-tauri/src/main.rs': '#[expect(clippy::print_stderr)]\n' }).length, 1);
+  assert.deepEqual(checkRustSources({ 'crates/yaw-core/tests/engine.rs': allow }), []);
+  assert.deepEqual(checkRustSources({ 'crates/yaw-windows/examples/theme.rs': allow }), []);
+  assert.deepEqual(
+    checkRustSources({ 'crates/yaw-core/src/lib.rs': '#[allow(clippy::too_many_lines)]\n' }),
+    [],
+  );
+});
 
 const pkg = (name, dependencies = []) => ({ id: `${name}-id`, name, dependencies });
 const dep = (name, kind = null) => ({ name, kind });

@@ -3,12 +3,14 @@
 // - only the app shell (crate yaw) depends on Tauri, directly or through other crates;
 // - every crate opts in to the workspace lints;
 // - no profile sets panic = "abort" (the engine recovers from panics);
-// - the UI uses only its allowlisted npm packages, pinned to exact versions.
+// - the UI uses only its allowlisted npm packages, pinned to exact versions;
+// - Rust tests live in the crates' tests/ folders, never inline (a test-first red commit may change
+//   test folders only), and only test and example code may allow the denied panic and print lints.
 // A new dependency is added to an allowlist in the same PR, with the reason in the PR description.
 // Usage: node scripts/check-architecture.mjs
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { capture, isMain, ROOT, readJson, report } from './lib.mjs';
+import { capture, isMain, ROOT, readJson, repoFiles, report } from './lib.mjs';
 
 export const CORE_ALLOWED = {
   normal: ['serde', 'serde_json', 'jiff', 'thiserror', 'ts-rs'],
@@ -100,8 +102,36 @@ export function checkPackageJson(pkg) {
   return findings;
 }
 
+// Test and example code of a crate: <crate>/tests/, <crate>/examples/, <crate>/benches/.
+const TEST_OR_EXAMPLE = /^(crates\/[^/]+|src-tauri)\/(tests|examples|benches)\//;
+// The workspace lints that keep panics and console output out of YAW (Cargo.toml [workspace.lints]).
+const GUARDED_LINTS =
+  /clippy::(unwrap_used|expect_used|panic|todo|unimplemented|unreachable|indexing_slicing|dbg_macro|print_stdout|print_stderr)\b/;
+
+/** Findings from Rust sources: { path: text }, paths relative to the repository root. */
+export function checkRustSources(files) {
+  const findings = [];
+  for (const [path, text] of Object.entries(files)) {
+    if (TEST_OR_EXAMPLE.test(path)) continue;
+    text.split(/\r?\n/).forEach((line, i) => {
+      const at = `${path}:${i + 1}`;
+      if (/#\s*\[\s*cfg\s*\(\s*(any\s*\(\s*)?test\b/.test(line) || /cfg_attr\s*\(\s*test\b/.test(line)) {
+        findings.push(`${at}: tests belong in the crate's tests/ folder, not inline (AGENTS.md "Tests")`);
+      }
+      if (/#!?\s*\[.*\b(allow|expect)\s*\(/.test(line) && GUARDED_LINTS.test(line)) {
+        findings.push(`${at}: allows a denied panic or print lint outside tests and examples`);
+      }
+    });
+  }
+  return findings;
+}
+
 function main() {
   const metadata = JSON.parse(capture('cargo', ['metadata', '--format-version', '1', '--locked']));
+  const rust = {};
+  for (const path of repoFiles().filter((p) => p.endsWith('.rs'))) {
+    if (existsSync(join(ROOT, path))) rust[path] = readFileSync(join(ROOT, path), 'utf8');
+  }
   const memberManifests = metadata.workspace_members
     .map((id) => metadata.packages.find((p) => p.id === id)?.manifest_path)
     .filter(Boolean)
@@ -114,6 +144,7 @@ function main() {
     ...checkMetadata(metadata),
     ...checkManifests(files, memberManifests),
     ...checkPackageJson(readJson(join(ROOT, 'ui', 'package.json'))),
+    ...checkRustSources(rust),
   ]);
 }
 

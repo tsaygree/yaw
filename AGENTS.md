@@ -60,6 +60,18 @@ node scripts/check.mjs list    # all steps; any step can also be run by name
 ## Tests
 
 - Behaviour is tested in the core, against the fakes, test first (DESIGN.md §4.7).
+- **Tests live in test folders only**, so a commit can add tests without touching production code (the
+  test-first pipeline relies on it):
+  - Rust: `<crate>/tests/*.rs` (integration tests against the crate's public API; the core's fakes are
+    behind its `testing` feature). No inline `#[cfg(test)]` modules in `src/`.
+  - UI: `ui/tests/*.test.ts`. Scripts: `scripts/tests/*.test.mjs`.
+  - A Rust test file may start with
+    `#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]`:
+    tests may panic. Only test and example code may allow these lints (the architecture check enforces
+    both rules).
+  - A new test of an API that does not exist yet goes into a new test file: until the API exists, that
+    file fails to compile, and the other test files must still build and pass on their own
+    (`cargo test -p <crate> --test <file>`).
 - Windows-layer tests use a scratch registry key (`HKCU\Software\YawTest\...`), never the real theme
   key, and temporary folders.
 - **Desktop tests** change the real theme and wallpaper. They run only on request, with the maintainer

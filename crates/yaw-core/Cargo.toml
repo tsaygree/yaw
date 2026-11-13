@@ -9,6 +9,13 @@ publish.workspace = true
 # Only these crates may be added here: serde, serde_json, jiff, thiserror, ts-rs
 # (DESIGN.md §4.1; scripts/check-architecture.mjs checks it).
 [dependencies]
+jiff = { version = "0.2.43", default-features = false, features = ["std", "serde"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+# Only proptest may be added here (scripts/check-architecture.mjs).
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

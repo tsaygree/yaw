@@ -561,8 +561,19 @@ See §4.5. No log files; problems are shown next to the setting concerned and in
   doesn't lose earlier choices.
 - Fit and `fill` (the empty-space color) apply only to pictures.
 - The file is written atomically, validated on load, and migrated by version (§4.4).
-- First-run defaults: Light at 07:00, Dark at 19:00, background **Don't change** for both
-  themes.
+- First-run defaults: Start with Windows on; Light at 07:00, Dark at 19:00; both backgrounds
+  **Don't change** (`source: none`, `mode: single`); recent colors empty. Pictures have null paths,
+  Fill fit, and white fill for Light or black fill for Dark. Picture slideshows have null folders,
+  no subfolders, 5-minute intervals, shuffle off, and the same fit/fill. Single colors are white for
+  Light or black for Dark. Color slideshows have empty lists, 5-minute intervals and shuffle off.
+- Loading accepts one leading UTF-8 BOM. Missing keys quietly use their contextual defaults;
+  invalid values fall back with setting problems. An invalid container replaces its whole subtree
+  with one problem; invalid color-list items alone are dropped, preserving the others' order.
+  Unknown keys are ignored, and inactive sub-configs are still validated. Equal effective schedule
+  times reset both to 07:00 / 19:00 with a schedule problem.
+- Unreadable files, invalid versions and newer versions are set aside (§4.4). Version 1 is the first
+  supported version. Loaded invalid values are not automatically rewritten, so their problems remain
+  until fixed.
 
 **Version 2 (M4)** adds per-display settings and the shared-slideshow option:
 

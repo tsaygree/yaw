@@ -7,3 +7,6 @@
 //! dependency allowlist and by `clippy.toml` next to this crate's manifest.
 
 #![forbid(unsafe_code)]
+
+pub mod appearance;
+pub mod config;

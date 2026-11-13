@@ -566,22 +566,50 @@ YAW works out the **desired** state (theme and background per display) and compa
 
 ### 6.3 Slideshow
 
-- When a theme becomes active, its first item shows immediately. After that it changes
-  every N minutes.
-- Shuffle uses a *shuffle bag*: every item is shown once in random order before
-  reshuffling, and the same item never shows twice in a row across a reshuffle.
-- Each slideshow keeps its position in `state.json`, so it continues where it was after a
-  restart or theme switch.
+A picture slideshow shows the pictures of a folder, a color slideshow the colors of its list.
+The rules are pure functions in the core; the engine scans the folder, applies the item and
+saves the position.
+
+- **Timing:** each item shows for N minutes from the moment it was shown; then the slideshow
+  moves one step. The time keeps running while the theme is inactive.
+- **When a theme becomes active,** its slideshow shows an item immediately: the item it
+  showed last, if that one is still there and its N minutes aren't over; otherwise the next
+  one. A slideshow that has never shown anything starts with its first item.
+- **One step at most:** after sleep, a lock, a restart or a time with the theme inactive, a
+  slideshow moves forward one step; it doesn't replay the changes it missed. Its next N
+  minutes start then. If the clock was set back to before the item was shown, it also moves
+  one step.
+- **In order:** pictures play by path, folder by folder and name by name, ignoring case and
+  with numbers in numeric order (`2` before `10`); colors play in the order of the list. After
+  the last item comes the first. If the item on screen is gone, a picture slideshow continues
+  with the picture that came after it, and a color slideshow starts again from the first
+  color.
+- **Shuffle** uses a *shuffle bag*: every item is shown once in random order before
+  reshuffling, and the same item never shows twice in a row across a reshuffle. A new round
+  is a random order of all items; if it would start with the item on screen, that item swaps
+  places with a random other one. The random numbers come from a generator the shell passes
+  in (§4.1).
+- **Changes to the folder or the list** count from the next step: removed items leave the
+  bag, and added ones join at the next round. A color listed twice shows once.
+- **Turning shuffle off** continues in order after the item on screen; the first step in
+  order ends the round. **Turning shuffle on** continues the open round if no step was
+  taken while it was off; otherwise the next step starts a new round.
+- Each slideshow keeps its position in `state.json`: the item on screen with the time it was
+  shown, and the rest of the round (§7). So it continues where it was after a restart or
+  theme switch.
 - The picture folder is rescanned before each change, so added or removed files are
   picked up. Subfolders are included only when enabled; links and junctions are skipped.
 - Supported image types: `.jpg .jpeg .jfif .png .bmp .gif .tif .tiff .webp`, and `.jxr`
-  (HDR) on Windows 11 24H2 or later. Files Windows can't apply are skipped and counted.
-- If the folder is empty or missing, the current background stays and a problem appears
-  (§4.5).
-- After waking from sleep, YAW moves forward one step at most; it doesn't replay the
-  changes it missed.
-- **While the session is locked, slideshows pause.** On unlock they move forward one step at
-  most. Theme switches still happen while locked, so the screen is right on unlock.
+  (HDR) on Windows 11 24H2 or later, in any case. Other files are ignored. Before 24H2,
+  `.jxr` pictures are skipped and counted; files Windows can't apply are skipped and counted
+  too (§4.5).
+- If the folder is missing, or has no supported picture, or the color list is empty, the
+  current background stays and a problem appears (§4.5).
+- **While the session is locked, slideshows pause:** they don't change on their own. Theme
+  switches still happen while locked, and the new theme's slideshow shows its item as above,
+  so the screen is right on unlock. On unlock they move forward one step at most.
+- While YAW is paused, slideshows stop (§6.4). **Next background** moves the active
+  slideshows forward one step and restarts their N minutes.
 
 ### 6.4 Manual control
 
@@ -1135,3 +1163,4 @@ v0.1 (M4).
 | 2026-11-13 | Risk test 4: a color next to pictures on other displays is drawn as a solid picture, because Windows can't show it; `.jxr` pictures are set per display as they are and show as HDR; per-display backgrounds last only until a virtual desktop switch, a known limitation. |
 | 2026-11-13 | Manual control: a manual switch and an "until the next switch" pause end at the schedule's first switch after the moment they were made, worked out again with the current schedule and time zone; a 1-hour pause ends at a fixed moment. Switching to the scheduled theme cancels a manual switch, which is what "Back to schedule" does. While paused, a switch is stored and applied once; pause and resume do not reset its end. |
 | 2026-11-13 | Each problem comes from one check: short-lived failures show at the third in a row, lasting failures and what YAW finds itself at once; a success clears only that check's problem; one notification per appearance. All problem texts live in the core (§6.6). |
+| 2026-11-13 | Slideshows: an item shows for N minutes from when it was shown, and a slideshow then moves exactly one step however long it was asleep, locked, off or inactive; a theme becoming active shows the last item if its time isn't up, otherwise the next. In order, pictures sort by path ignoring case with numbers in numeric order; colors keep the list's order. Shuffle rounds come from a random generator passed in by the shell and never start with the item on screen; a round ends only when it runs out or a step is taken in order; folder and list changes count from the next step, new items from the next round. |

@@ -17,4 +17,5 @@ pub mod manual_control;
 pub mod own_background;
 pub mod problems;
 pub mod schedule;
+pub mod slideshow;
 pub mod state;

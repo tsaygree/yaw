@@ -681,7 +681,12 @@ shown.)
 - what YAW last applied: theme and background per display (§6.2), with `own` marking a
   restored snapshot rather than duplicating it.
 
-Version 1 example (empty slideshow positions are retained for both themes and kinds):
+Version 1 example: a Light picture and a Dark color slideshow, each with its current item and
+the bag of the round's remaining items; the user's own background snapshot for two displays
+(keyed by display key, one without a picture); and the background YAW last applied to each.
+Empty slideshow positions are retained for both themes and kinds. The format is pinned by the
+core's sample `crates/yaw-core/tests/samples/state-v1.json`; this example differs only in the
+path placeholder.
 
 ```json
 {
@@ -689,20 +694,37 @@ Version 1 example (empty slideshow positions are retained for both themes and ki
   "slideshows": {
     "shared": {
       "light": {
-        "picture": { "current": null, "bag": [] },
+        "picture": {
+          "current": { "item": "C:\\Users\\<you>\\Pictures\\Day\\beach.jpg", "at": "2026-11-13T07:00:00Z" },
+          "bag": ["C:\\Users\\<you>\\Pictures\\Day\\hills.png", "C:\\Users\\<you>\\Pictures\\Day\\lake.jpg"]
+        },
         "color": { "current": null, "bag": [] }
       },
       "dark": {
         "picture": { "current": null, "bag": [] },
-        "color": { "current": null, "bag": [] }
+        "color": {
+          "current": { "item": "#1E3A8A", "at": "2026-11-13T17:02:00Z" },
+          "bag": ["#000000", "#4C4A48"]
+        }
       }
     },
     "displays": {}
   },
-  "manualSwitch": { "theme": "dark", "since": "2026-11-13T17:00:00Z" },
-  "pause": { "kind": "nextSwitch", "since": "2026-11-13T17:01:00Z" },
-  "ownBackground": null,
-  "lastApplied": { "theme": null, "backgrounds": {} }
+  "manualSwitch": { "theme": "light", "since": "2026-11-13T20:00:00Z" },
+  "pause": { "kind": "nextSwitch", "since": "2026-11-13T20:05:00Z" },
+  "ownBackground": {
+    "pictures": { "a1b2c3d4": "C:\\Users\\<you>\\Pictures\\mine.jpg", "e5f6a7b8": null },
+    "fit": "fill",
+    "color": "#000000",
+    "rotation": null
+  },
+  "lastApplied": {
+    "theme": "dark",
+    "backgrounds": {
+      "a1b2c3d4": { "kind": "color", "value": "#1E3A8A" },
+      "e5f6a7b8": { "kind": "color", "value": "#1E3A8A" }
+    }
+  }
 }
 ```
 

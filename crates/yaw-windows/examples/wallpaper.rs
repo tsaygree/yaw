@@ -1,16 +1,19 @@
-//! Risk test 2 (DESIGN.md §11, ROADMAP phase 1): does `IDesktopWallpaper::SetWallpaper` change every
-//! virtual desktop or only the current one? Also the base for risk tests 3 and 4.
+//! Risk tests 2-4 (DESIGN.md §11, ROADMAP phase 1): virtual desktops, solid color persistence and
+//! Windows' own slideshow, several displays.
 //!
 //! ```text
 //! cargo run -p yaw-windows --example wallpaper -- show
 //! cargo run -p yaw-windows --example wallpaper -- picture <file> [--fit <fit>] [--display <n>]
 //!                                                         [--background #RRGGBB]
-//! cargo run -p yaw-windows --example wallpaper -- color #RRGGBB
+//! cargo run -p yaw-windows --example wallpaper -- color #RRGGBB [--display <n>]
 //! cargo run -p yaw-windows --example wallpaper -- slideshow <folder> [--shuffle] [--interval <seconds>]
 //! ```
 //!
 //! Fits: fill, fit, stretch, tile, center, span. `--display` is an index from `show`; without it the
-//! picture goes to every display. `--background` is the color around a picture with Fit or Center.
+//! picture (or the color) goes to every display. `--background` is the color around a picture with Fit
+//! or Center. The color is one setting for all displays: `color --display` clears that display's
+//! picture, and risk test 4 found that Windows then shows an older picture it remembers there, not the
+//! color.
 //!
 //! This changes the real desktop: run it only with the maintainer watching the screen (AGENTS.md).
 
@@ -24,7 +27,7 @@ fn main() -> std::process::ExitCode {
     let result = win::Desktop::open().and_then(|desktop| match args.as_slice() {
         ["show"] => desktop.show(),
         ["picture", file, rest @ ..] => desktop.picture(file, rest),
-        ["color", color] => desktop.color(color),
+        ["color", color, rest @ ..] => desktop.color(color, rest),
         ["slideshow", folder, rest @ ..] => desktop.slideshow(folder, rest),
         _ => Err(USAGE.to_owned()),
     });
@@ -39,8 +42,8 @@ fn main() -> std::process::ExitCode {
 
 #[cfg(windows)]
 const USAGE: &str = "usage: wallpaper show | wallpaper picture <file> [--fit <fit>] [--display <n>] \
-                     [--background #RRGGBB] | wallpaper color #RRGGBB | wallpaper slideshow <folder> \
-                     [--shuffle] [--interval <seconds>]";
+                     [--background #RRGGBB] | wallpaper color #RRGGBB [--display <n>] | wallpaper \
+                     slideshow <folder> [--shuffle] [--interval <seconds>]";
 
 #[cfg(not(windows))]
 fn main() {
@@ -249,12 +252,19 @@ mod win {
             Ok(())
         }
 
-        pub fn color(&self, color: &str) -> Result<(), String> {
+        pub fn color(&self, color: &str, rest: &[&str]) -> Result<(), String> {
             let color = parse_color(color)?;
-            // SAFETY: COM calls on an object created on this thread.
+            let display = match rest {
+                [] => None,
+                ["--display", index] => Some(index.parse::<u32>().map_err(|e| format!("--display: {e}"))?),
+                _ => return Err(format!("unknown options: {}", rest.join(" "))),
+            };
+            let monitor = display.map(|index| self.monitor(index)).transpose()?;
+            let monitor_id = monitor.as_ref().map_or(PCWSTR::null(), |id| PCWSTR(id.as_ptr()));
+            // SAFETY: `monitor` outlives the calls.
             unsafe {
                 self.0
-                    .SetWallpaper(PCWSTR::null(), w!(""))
+                    .SetWallpaper(monitor_id, w!(""))
                     .map_err(|e| format!("SetWallpaper: {e}"))?;
                 self.0
                     .SetBackgroundColor(color)

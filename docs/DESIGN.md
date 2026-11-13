@@ -258,6 +258,7 @@ YAW writes no logs. A problem is state, not a log line.
 | Theme switch failed | Schedule status line | Retries at the next check |
 | Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
 | Start with Windows couldn't be registered | Next to the toggle | — |
+| Windows Spotlight was on in the user's own background | That theme's background setting: "Windows spotlight was on. Turn it back on in Settings." with **Open Settings** | Shows the saved color; clears when the "Don't change" period ends (§5.4) |
 | Broken config, reset state | Notice at the top of the window | §4.4 |
 
 - **Problems are state:** the engine keeps the current set, each tied to a setting (schedule,
@@ -405,11 +406,14 @@ Uses the `IDesktopWallpaper` COM interface.
   applies it to all monitors.
 - **Empty space color (F9):** with Fit or Center, `SetBackgroundColor(color)` fills the
   space around the picture. Defaults: white for Light, black for Dark.
-- **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`.
+- **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`. The
+  color persists across sign-out and restart (risk test 3, §11).
 - **Don't change:** YAW restores the user's own background (§5.4) and then leaves it alone
   for the rest of the period.
-- **Windows' own slideshow:** YAW runs its own slideshow engine (§6.3). It makes sure
-  Windows' built-in slideshow is off before applying a background.
+- **Windows' own slideshow and Spotlight:** YAW runs its own slideshow engine (§6.3). It
+  makes sure Windows' built-in slideshow and Windows Spotlight are off before applying a
+  background. Setting a picture or a color turns both off, and they stay off after a restart
+  (risk tests 2 and 3, §11).
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
 - **Virtual desktops:** Windows keeps a background per virtual desktop, and `SetWallpaper`
   changes only the current one (risk test 2, §11). YAW uses only this documented call, so
@@ -429,8 +433,15 @@ displays**.
   exact size with its fit and empty-space color baked in (WIC, in `yaw-windows`), saves it
   as `%LocalAppData%\Yaw\Rendered\<display>.png`, overwritten each time, and sets that file.
   The fit geometry is pure code in the core.
+- **A color next to pictures is drawn:** Windows can't show a color on one display and a
+  picture on another (risk test 4, §11), so a display whose background is a color is drawn
+  as a solid picture whenever another display has a picture.
 - **HDR pictures (`.jxr`) are never redrawn**, which would turn them into SDR. They are set
-  natively and use Windows' shared fit and color. The UI explains this where it applies.
+  natively and use Windows' shared fit and color; Windows shows them as HDR per display
+  (risk test 4). The UI explains this where it applies.
+- **Virtual desktops:** Windows keeps one picture per virtual desktop, so a desktop switch
+  shows that picture on every display and replaces per-display backgrounds until YAW
+  applies them again (risk test 4). This is a known limitation (§13).
 - **Span** stretches one picture across all displays, so it's only available while no
   display has its own settings.
 - A "displays changed" system event (connect, disconnect, resolution change) makes YAW
@@ -449,6 +460,9 @@ the background on screen and applies their result.
   display** (already in v1, since a user may have set per-display wallpapers in Windows):
   picture path per display, Windows' fit and background color, and whether Windows' own
   slideshow or Windows Spotlight was on (with its folder and settings).
+  - `IDesktopWallpaper` doesn't report Spotlight (risk test 3, §11), so YAW reads Spotlight's
+    own setting (`DesktopSpotlight\Settings\EnabledState`). That value is undocumented, so YAW
+    only reads it and never writes it; if it's missing, Spotlight counts as off.
   - YAW recognises its own backgrounds by comparing with what it last applied: a display
     shows YAW's background if it shows one of those pictures, or no picture and one of those
     colors, with Windows' slideshow and Spotlight off. Fit and empty-space color aren't
@@ -466,14 +480,21 @@ the background on screen and applies their result.
   - The snapshot is saved before anything is applied.
 - **Restore:** when a "Don't change" period starts on a display, YAW applies the snapshot
   there: the display's saved picture (or none, showing the saved color), Windows' fit and
-  color, and Windows' slideshow or Spotlight if one was on. A display the snapshot doesn't
-  know gets the picture all saved displays share, or none if they differ.
+  color, and Windows' slideshow if it was on. A display the snapshot doesn't know gets the
+  picture all saved displays share, or none if they differ.
+- **Spotlight can't be restored:** no documented call turns Windows Spotlight on; only
+  Settings can (risk test 3, §11). When the snapshot had Spotlight on, YAW shows the saved
+  color, with no picture, on the displays it restores. It also shows the problem "Windows
+  spotlight was on. Turn it back on in Settings." with a button that opens Settings →
+  Background (the documented `ms-settings:personalization-background` link). The problem
+  clears when the "Don't change" period ends.
 - **The user's changes win:** if the user changes the background during a "Don't change"
   period, YAW doesn't touch it. The next time YAW takes over, that background becomes the new
   snapshot.
 - **Missing file:** if a saved picture no longer exists, YAW restores the saved color on that
-  display and shows a problem (§4.5). With Windows' slideshow or Spotlight on there's no
-  problem: Windows picks its own pictures.
+  display and shows a problem (§4.5). With Windows' slideshow on there's no problem: Windows
+  picks its own pictures. With Spotlight on, no picture is restored, so only the Spotlight
+  problem applies.
 - **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
@@ -929,9 +950,51 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
      needs.
 3. **Solid color:** check that it persists across sign-out, and that Windows' built-in
    slideshow and Windows Spotlight are reliably turned off.
+
+   **Result (2026-11-13, same PC, command `examples/wallpaper.rs`):** the color persists,
+   and setting it turns both off.
+   - Windows' slideshow on, then `SetWallpaper(null, "")` and `SetBackgroundColor`: the
+     slideshow stopped at once (`GetStatus` without the slideshow bit), and no picture came
+     back in the next 75 seconds.
+   - Windows Spotlight on (chosen in Settings), then the same calls: Spotlight turned off at
+     once, and so did its setting (`DesktopSpotlight\Settings\EnabledState` in the registry).
+   - After a restart, which includes signing out, the color was still on both displays, and
+     neither the slideshow nor Spotlight came back. Settings showed "Solid color" with that
+     color.
+   - The registry value `Explorer\Wallpapers\BackgroundType` (1 color, 2 slideshow, 3
+     Spotlight) kept its old value until Settings was opened. It's a copy that Settings
+     refreshes, not the state; YAW doesn't read it.
+   - `IDesktopWallpaper` doesn't report Spotlight: with Spotlight on, `GetStatus` shows no
+     slideshow, and `GetWallpaper` returns Spotlight's current picture, a file under
+     `C:\Windows\SystemApps\...\DesktopSpotlight\Assets\Images\`. Only the undocumented
+     `EnabledState` value says that Spotlight is on.
+   - No documented way to turn Spotlight on was found; Settings is the only one. This
+     affects restoring a snapshot that had Spotlight on (§5.4).
+
+   **Decided (2026-11-13): A.** YAW reads Spotlight's setting only to detect it. A restore
+   that would need Spotlight shows the saved color and a problem with a button to Settings
+   (§5.4). The other option was to turn Spotlight on through the undocumented registry value
+   or interface, which a Windows update could break, like option C in item 2.
 4. **Several displays:** a picture per display; a solid color on one display next to a
    picture on another; whether display IDs survive sleep, docking and reconnecting; HDR
    `.jxr` per display; how all of this interacts with virtual desktops.
+
+   **Result (2026-11-13, same PC: two 3840×2160 displays, the left an OLED with HDR on; no
+   dock):**
+
+   | Case | Result |
+   |---|---|
+   | A picture per display, `SetWallpaper(monitorId, path)` | Works. |
+   | A color on one display, a picture on the other | Not possible through Windows. Clearing one display's picture (`SetWallpaper(monitorId, "")`) brings back an older picture Windows remembers for that display, not the color. Clearing all shows the color everywhere, but a picture set on one display then brings the remembered picture back on the other. A solid-color picture file works, so YAW draws one (§5.3). |
+   | An HDR `.jxr` on the HDR display, a normal picture on the other | Works. Levels above SDR white showed brighter than a white window, so Windows shows the picture as HDR rather than converting it to SDR. Tested with a synthetic scRGB JPEG XR file. |
+   | Display IDs (`GetMonitorDevicePathAt`) after sleep and after a restart | Unchanged, in the same order. |
+   | A monitor switched off and on with its power button | It stayed in Windows' display list; nothing changed. |
+   | Docking, unplugging and plugging back in | Not tested (no dock on this PC). |
+   | Per-display pictures and virtual desktops | They don't survive a desktop switch. Windows keeps one picture per desktop and shows it on every display after a switch. A picture set on one display doesn't become the desktop's own background; a picture set on all displays does. |
+
+   For M4 (§5.3): a color next to pictures is always drawn; `.jxr` pictures can be set per
+   display as they are; and a virtual desktop switch replaces per-display backgrounds until
+   YAW applies them again.
 
 WebView2 is the lowest-risk webview of the three desktop platforms, and Windows 11 already
 includes it.
@@ -953,8 +1016,9 @@ v0.1 (M4).
 - Choose distribution: GitHub Releases, winget, or Microsoft Store.
 - Review the repo history against §8.
 - Turn on branch protection for `main` (available once the repo is public).
-- List the known limitations in the README, including that YAW changes the background of the
-  current virtual desktop only (§5.2).
+- Review the README's "Windows limits" list against this document, including that YAW
+  changes the background of the current virtual desktop only (§5.2) and, from M4, that
+  per-display backgrounds last only until the next virtual desktop switch (§5.3).
 
 ## Decision log
 
@@ -1003,3 +1067,5 @@ v0.1 (M4).
 | 2026-11-13 | Pure interfaces use SystemTheme, small confirmed wallpaper calls with OwnBackground snapshots, unfiltered folder queries and named Store files. Typed failure kind/cause leaves policy in the core; testing-only shared model fakes record calls and script failures. Path filesystem queries are banned in the core. |
 | 2026-11-13 | Schedule switches follow the local wall clock: a start time skipped by daylight saving switches at the jump, a repeated one only the first time; the rules keep no state, so time-zone changes apply at the next check. |
 | 2026-11-13 | The user's own background: a display shows YAW's background if it shows one YAW last applied (the picture, or no picture and the color); every other display's background is the user's. The snapshot is taken before YAW first shows a background of its own and then updated display by display from the user's backgrounds on screen, so a newly connected display's own picture is saved before YAW first changes it. "Don't change" with no snapshot leaves the desktop alone; a display the snapshot doesn't know gets the picture all saved displays share, or the saved color. |
+| 2026-11-13 | Risk test 3: a solid color persists across sign-out and restart, and setting a picture or a color turns Windows' slideshow and Spotlight off. YAW detects Spotlight by reading its undocumented setting, never writing it; a restore that would need Spotlight shows the saved color and a problem with a button to Settings. |
+| 2026-11-13 | Risk test 4: a color next to pictures on other displays is drawn as a solid picture, because Windows can't show it; `.jxr` pictures are set per display as they are and show as HDR; per-display backgrounds last only until a virtual desktop switch, a known limitation. |

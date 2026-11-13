@@ -4,6 +4,8 @@ Rules for anyone changing YAW: people and AI agents. The design is in [docs/DESI
 the plan and the workflow in [docs/ROADMAP.md](docs/ROADMAP.md), and the UI reference in
 [design/mockup/index.html](design/mockup/index.html). Read the parts of DESIGN.md your change touches
 before you start, and keep it current: a change to a decision updates DESIGN.md in the same PR.
+Something Windows doesn't allow or makes hard, found while working, goes into the README's "Windows
+limits" list in the same PR, with what YAW does about it.
 
 ## Layout
 

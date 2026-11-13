@@ -23,6 +23,22 @@ desktop background for each mode: a picture, a solid color, or a slideshow of ei
 - Later (after v0.1): different backgrounds per display, for example HDR screenshots on an
   OLED display that change every minute.
 
+## Windows limits
+
+Things Windows doesn't allow or makes hard, found in YAW's risk tests
+([docs/DESIGN.md](docs/DESIGN.md) §11), and what YAW does about each. The list grows as new
+ones turn up.
+
+| Windows | What YAW does |
+|---|---|
+| Apps can set the background of the current virtual desktop only. | Changes the current desktop; your other desktops keep their backgrounds. |
+| Every background an app sets is added to "Recent images" in Settings, pushing out your own. | Accepted for now: YAW's pictures appear in that list. |
+| Apps can't turn Windows Spotlight on, and Windows' wallpaper interface doesn't say whether it's on. | Reads Spotlight's setting without changing it. When your own background used Spotlight, YAW shows your saved color and a button that opens Settings, where you turn Spotlight back on. |
+| The fit and the color around a picture are one setting for all displays. | From v0.2, draws a display's picture with that display's own fit and color when they differ. |
+| A display can't show a solid color while another display shows a picture. | From v0.2, draws a solid-color picture for that display. |
+| HDR pictures (`.jxr`) can't be redrawn without losing HDR. | HDR pictures always use Windows' shared fit and color. |
+| Switching virtual desktops shows one picture on every display, replacing per-display pictures. | A known limitation from v0.2: YAW's per-display backgrounds come back the next time it changes the background. |
+
 ## Requirements
 
 Windows 11. HDR pictures (`.jxr`) need Windows 11 24H2 or later.

@@ -95,6 +95,7 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | Config and state types, defaults, validation, migration, JSON | `yaw-core` |
 | Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
 | **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
+| UI contract: path-free commands, pure routing and read-only snapshots | `yaw-core::contract` and `Engine::snapshot` |
 | **Interfaces:** `SystemTheme`, `Wallpaper`, `PictureFolder`, `Store` | `yaw-core` (traits) |
 | Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
 | Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
@@ -194,34 +195,94 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
  tray menu      ──── same Command enum, sent straight to the engine
 ```
 
-| Command | Notes |
+The v1 contract lives in `yaw_core::contract`. Commands use a camelCase `type` tag
+and camelCase fields. Nested unions use a `kind` tag; the only v1 target is
+`{"kind":"shared"}`. The command enum contains no paths or display keys.
+
+| Command type | Fields and behavior |
 |---|---|
-| `GetSnapshot` | When the window opens |
-| `SetSchedule { lightStart, darkStart }` | |
-| `SetBackground { target, theme, settings }` | Source, type, fit, empty-space color, interval, shuffle, subfolders, colors. **No paths.** |
-| `ChoosePicture { target, theme }`, `ChooseFolder { target, theme }` | Rust opens the Windows file dialog and saves the path itself. |
-| `SwitchNow { theme }`, `BackToSchedule`, `NextBackground` | |
-| `Pause { kind }`, `Resume` | |
-| `SetStartWithWindows { on }`, `ResetAll`, `CopyDetails` | |
-| `Customize { display, theme }`, `UseShared { display, theme }`, `SetSpread { theme, spread }`, `IdentifyDisplays` | M4 |
+| `getSnapshot` | Read the current snapshot. |
+| `setSchedule` | `lightStart`, `darkStart` as strict HH:MM. Equal starts return the unchanged snapshot. |
+| `setBackground` | `target`, `theme`, `settings`: all background fields except paths; keep existing paths. |
+| `choosePicture`, `chooseFolder` | `target`, `theme`; Rust opens a native dialog. |
+| `switchNow` | `theme`; manual override. |
+| `backToSchedule`, `nextBackground` | Return to the schedule or step the slideshow. |
+| `pause`, `resume` | Pause has `kind`: `oneHour`, `nextSwitch`, `untilResumed`. |
+| `setStartWithWindows` | `on`: boolean. |
+| `resetAll` | Reset schedule and backgrounds; retain startup, recent colors and runtime rules/positions. |
+| `copyDetails`, `openBackgroundSettings` | Shell requests for clipboard details or Windows Settings. |
 
-`target` is `Shared` in v1; M4 adds `Display(key)`. Recent colors are updated by Rust.
+`request(command, config)` purely routes to an engine message or a shell request.
+`chosen(config, theme, chosen)` accepts a Rust-only native dialog path and changes only that
+picture path or folder; it does not change source or mode. Cancel sends nothing. Path-free
+settings ignore unknown keys, including injected path/folder keys; all declared fields are
+required. Times, colors and intervals (1..1440) are validated on command deserialization.
+Recent-color bookkeeping and the native shell integration are later work.
 
-- **The snapshot is everything the window and tray show:** config (with paths, for display),
-  status with its ready-made text ("Dark until 08:00", also the tray tooltip), the current
-  background item per display, picture counts, problems tied to their settings,
-  capabilities (such as supported fit modes), displays (M4) and the app version. Every reply
-  and update carries the full snapshot; it is a few kilobytes.
+Every reply and update carries a full `Snapshot`:
+
+| Field | Contents |
+|---|---|
+| `version`, `time` | App version and local HH:MM at the supplied instant; the UI needs no clock. |
+| `config` | Complete settings with display-only paths, without the config file version. |
+| `status` | Effective `theme`, evaluated `manual`/`paused` flags, ready-made `text` and `tray`. |
+| `light`, `dark` | `current` preview and nullable `pictures` count for each theme. |
+| `problems` | Ordered kind/text/place/action views from the existing problem methods. |
+| `capabilities` | The engine's HDR support boolean. |
+
+Current is a `kind` union: `own`, `picture` (path/fit/fill), `color` (value), or
+`nothing`. It describes the selected preview, not confirmation of desktop application.
+Single backgrounds use config. Saved slideshow pictures must be lexically under the configured
+folder (direct children unless subfolders are enabled); saved colors must remain in the list.
+A stale selection becomes Nothing without altering saved state or querying the filesystem.
+
+Picture counts come only from existing successful engine scans, after deduplication and extension/HDR
+filtering, before application skip filtering. They contain total `pictures` and `hdr` as u32,
+saturating at the numeric limit. Empty scans report zero; failed scans and unscanned selections report
+null. Source, mode, path, folder or subfolder changes invalidate the count, including inactive and
+paused themes. Fit, fill, interval and shuffle alone preserve it. Other background views show null.
+Counts are in memory only. Snapshot reads perform no interface calls, mutations or notification drains.
+
+Status evaluates the current rules at the supplied time. A pause keeps the last applied theme,
+falling back to the evaluated theme if none exists. Pause wording takes priority over manual wording,
+while the manual flag still reports an active rule. T and O below are Light/Dark; event HH:MM uses
+the supplied zone. D is positive elapsed time rounded up to a minute, written as `m min` or
+`h h m min` (including zero remainder minutes).
+
+| Situation | Window text | Tray |
+|---|---|---|
+| Scheduled | `{T} now. {O} starts at {HH:MM}, in {D}.` | `{T} until {HH:MM}` |
+| Manual | `{T} now, switched manually. {O} returns at {HH:MM}, in {D}.` | `{T} until {HH:MM} (manual)` |
+| Paused | `Paused {P}. {T} and the current background stay as they are.` | `{T}, paused {P}` |
+| Scheduled, no later change | `{T} now.` | `{T}` |
+| Manual, no later change | `{T} now, switched manually.` | `{T} (manual)` |
+
+P is `until you resume`, `until the next switch at {HH:MM}` (or `until the next switch`
+when no end exists), or `until {HH:MM}` for a timed pause. Scheduled events use the next actual
+schedule switch. Manual return is the first actual change away from the override: its expiry if the
+schedule then differs, otherwise the next switch after expiry. Thus switching to Dark during the
+Light period can promise Light at 08:00 next day rather than at the 17:00 expiry.
+
+Problem places are schedule, background (theme and nullable opaque display key), startWithWindows,
+or window. All 19 problem kinds are payload-free; text and location reuse the core's problem methods.
+Only Spotlight offers an action: `openBackgroundSettings`, label `Open Settings`. Nullable fields
+are present as null. Runtime timestamps, shuffle bags and Rust-only requests never enter the wire model.
+
 - **The UI only displays state.** It never calculates status, expiry or "until when".
-- **No file paths come from the UI.** A path can only come from a dialog opened by Rust.
-- **The tray is just another client** of the same commands.
-- **No versioning:** the UI and Rust always ship in the same `yaw.exe`.
-- **Generated types:** ts-rs writes TypeScript into `ui/src/contract/generated/`. The files
-  are committed (contract changes show in PRs; the UI builds without Rust), and CI fails if
-  they are out of date.
-- **Fixtures:** core tests write sample snapshots (paused, manual switch, missing folder, …).
-  The UI's browser mode uses them with a fake backend, so screenshots of every state can be
-  taken headlessly.
+- **No file paths come from the UI.** Paths can only come from dialogs opened by Rust.
+- **The tray is another client** of the same commands. No wire versioning is needed: UI and Rust ship together.
+- **Generated types:** ts-rs 12.0.1 derives the contract and transitive wire types. The
+  `contract_types` integration test recreates `ui/src/contract/generated/` from Command and Snapshot.
+  Custom primitives are string aliases (TimeOfDay, Color) and number (Interval); generated TS stays
+  in strict typechecking. No production writer or build script is used.
+- **Fixtures:** `contract_fixtures` builds real engines on fakes and writes
+  `ui/src/contract/fixtures/{normal,paused,manual-switch,missing-folder,broken-config}.json`.
+  UTC, a fixed date and synthetic forward-slash paths make the output deterministic on every OS.
+  Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
+  Biome excludes these generated folders only.
+- **Deferred:** displays and per-display commands/previews (M4), thumbnails, browser backend, Tauri wiring,
+  dialogs, autostart, clipboard and recent-color bookkeeping. v1 exposes only shared per-theme previews
+  and the existing HDR capability.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
 
@@ -394,7 +455,7 @@ YAW writes no logs. A problem is state, not a log line.
 | No `unwrap`/`expect`/`panic!` | Workspace lints, clippy `-D warnings` | Every cycle, CI |
 | Release never uses `panic = "abort"` | Architecture script | CI |
 | Webview has exactly one command and two events, and the exact CSP | Test reading `tauri.conf.json` and the capability files | CI |
-| Contract types up to date | Regenerate the TypeScript, fail on diff | CI |
+| Contract types and fixtures up to date | Core integration tests regenerate TypeScript and JSON snapshots; clean-tree fails on diff | CI |
 | Every released config version still loads | Sample files in core tests | Every cycle, CI |
 | Core logic is tested | Line coverage of `yaw-core` ≥ 90%; cargo-mutants at milestones | CI; milestones |
 | No network, licenses, known vulnerabilities | cargo-deny, npm audit | CI |
@@ -1254,3 +1315,4 @@ v0.1 (M4).
 | 2026-11-13 | A restore whose snapshot had Windows Spotlight on shows the saved color with no picture on every restored display and starts no rotation; the snapshot still records Spotlight. The core records SpotlightWasOn, or OwnPictureMissing for missing saved pictures, at each restored display's background setting, and clears them when no display using that setting is in "Don't change" any more. |
 | 2026-11-14 | The core engine persists snapshots and unfinished displays before wallpaper changes, completes displays individually, and recovers missing own pictures only on the exact saved color fallback. Empty selections stay without a problem. Store failures show FilesNotAccessible, defer unread work and retry writes or set-aside without overwriting unread files; own writes use a bounded stamp acknowledgement. Problems publish once per check and selection changes end their old appearances. Slideshows share one scan per message, check every chosen picture and skip lasting picture refusals immediately; explicit Next also steps the last-applied theme's slideshow while paused. Saved markers are normalized on initialization. First runs suppress StateReset; recovered panics show one notice, and the third panic younger than ten minutes stops changes. |
 | 2026-11-14 | Storage errors, including serialization, share one notice and count once per failing message, with lasting errors taking precedence. It clears only on a clean message with both files read and no pending save or set-aside. Next background works during a pause using the on-screen theme's current slideshow settings, restarts its timer and preserves the theme, pause and active manual rule; automatic movement still waits for resume. |
+| 2026-11-14 | The pure UI contract routes path-free commands and projects read-only per-theme snapshots with evaluated status text and scan-derived counts. Core integration tests regenerate committed TypeScript and browser fixtures; shell wiring and displays follow separately. |

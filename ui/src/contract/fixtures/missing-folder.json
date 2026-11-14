@@ -1,0 +1,106 @@
+{
+  "version": "0.1.0",
+  "time": "13:45",
+  "config": {
+    "startWithWindows": true,
+    "schedule": {
+      "lightStart": "08:00",
+      "darkStart": "17:00"
+    },
+    "light": {
+      "background": {
+        "source": "picture",
+        "mode": "slideshow",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictureSlideshow": {
+          "folder": "C:/Users/you/Pictures/Day",
+          "includeSubfolders": false,
+          "intervalMinutes": 1,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "color": {
+          "value": "#FFFFFF"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      }
+    },
+    "dark": {
+      "background": {
+        "source": "color",
+        "mode": "slideshow",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "color": {
+          "value": "#000000"
+        },
+        "colorSlideshow": {
+          "colors": [
+            "#1E3A8A",
+            "#4C4A48",
+            "#000000",
+            "#5C4033"
+          ],
+          "intervalMinutes": 2,
+          "shuffle": false
+        }
+      }
+    },
+    "recentColors": []
+  },
+  "status": {
+    "theme": "light",
+    "manual": false,
+    "paused": false,
+    "text": "Light now. Dark starts at 17:00, in 3 h 15 min.",
+    "tray": "Light until 17:00"
+  },
+  "light": {
+    "current": {
+      "kind": "nothing"
+    },
+    "pictures": null
+  },
+  "dark": {
+    "current": {
+      "kind": "color",
+      "value": "#1E3A8A"
+    },
+    "pictures": null
+  },
+  "problems": [
+    {
+      "kind": "folderMissing",
+      "text": "This folder doesn't exist. The current background stays.",
+      "at": {
+        "kind": "background",
+        "theme": "light",
+        "display": null
+      },
+      "action": null
+    }
+  ],
+  "capabilities": {
+    "hdr": true
+  }
+}

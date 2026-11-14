@@ -5,10 +5,11 @@ use std::fmt;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// Windows' light or dark mode. Apps and the system always switch together (DESIGN.md §5.1).
 /// Written as `"light"` or `"dark"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
     Light,
@@ -17,7 +18,7 @@ pub enum Theme {
 
 /// How a picture fills a display (DESIGN.md §5.2). Fit and Center can leave empty space around the
 /// picture. Written as `"fill"`, `"fit"`, `"stretch"`, `"tile"`, `"center"` or `"span"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Fit {
     Fill,
@@ -29,8 +30,9 @@ pub enum Fit {
 }
 
 /// A color, written as `"#RRGGBB"`: upper case when written, either case when read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(into = "String", try_from = "String")]
+#[ts(type = "string")]
 pub struct Color {
     pub r: u8,
     pub g: u8,

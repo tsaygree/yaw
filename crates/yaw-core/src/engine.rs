@@ -16,6 +16,7 @@ use crate::state::{State, ThemeSlideshows};
 mod backgrounds;
 mod files;
 mod playback;
+mod snapshot;
 
 /// Platform effects owned exclusively by the engine.
 pub struct Platform<T, W, F, S> {
@@ -30,7 +31,7 @@ pub struct Platform<T, W, F, S> {
 }
 
 /// Capabilities discovered by the shell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, ts_rs::TS)]
 pub struct Capabilities {
     /// Windows can show JPEG XR pictures.
     pub hdr: bool,
@@ -62,6 +63,7 @@ pub enum Message {
 
 #[derive(Default)]
 struct Playback {
+    pictures: Option<crate::contract::PictureCount>,
     refreshed: Option<Background>,
     skipped: BTreeSet<PathBuf>,
 }
@@ -285,6 +287,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                     self.problems.clear(&check);
                 }
                 self.playback_mut(theme).skipped.clear();
+                self.playback_mut(theme).pictures = None;
             }
         }
         self.config = config;

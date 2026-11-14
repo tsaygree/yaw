@@ -2,7 +2,15 @@
   "$schema": "./ui/node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["ui/**", "scripts/**", "biome.json", "!ui/dist", "!ui/package-lock.json"]
+    "includes": [
+      "ui/**",
+      "scripts/**",
+      "biome.json",
+      "!ui/dist",
+      "!ui/package-lock.json",
+      "!ui/src/contract/generated",
+      "!ui/src/contract/fixtures"
+    ]
   },
   "formatter": {
     "enabled": true,

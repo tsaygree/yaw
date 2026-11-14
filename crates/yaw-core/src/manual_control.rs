@@ -2,6 +2,8 @@
 //! Desired themes are independent of the desktop frozen by a pause; the engine applies outcomes.
 
 use jiff::{SignedDuration, Timestamp, Zoned};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::appearance::Theme;
 use crate::config::Schedule;
@@ -9,7 +11,8 @@ use crate::schedule;
 use crate::state::{ManualSwitch, Pause};
 
 /// The end rule chosen when pausing automatic changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
 pub enum PauseKind {
     /// One hour of elapsed time, saturating at the supported timestamp limit.
     OneHour,

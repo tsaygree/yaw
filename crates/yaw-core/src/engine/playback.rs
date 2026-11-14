@@ -111,6 +111,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                 .scan(folder, bg.picture_slideshow.include_subfolders)
             {
                 Err(error) => {
+                    self.playback_mut(theme).pictures = None;
                     outcomes.record(Problem::folder_failure(at, error.cause), error.kind);
                     return None;
                 }
@@ -119,6 +120,20 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                         .skipped
                         .retain(|path| files.contains(path));
                     let pictures = slideshow::pictures(files, self.capabilities.hdr);
+                    self.playback_mut(theme).pictures = Some(crate::contract::PictureCount {
+                        pictures: u32::try_from(pictures.items.len()).unwrap_or(u32::MAX),
+                        hdr: u32::try_from(
+                            pictures
+                                .items
+                                .iter()
+                                .filter(|path| {
+                                    path.extension()
+                                        .is_some_and(|ext| ext.eq_ignore_ascii_case("jxr"))
+                                })
+                                .count(),
+                        )
+                        .unwrap_or(u32::MAX),
+                    });
                     match count(pictures.hdr_skipped) {
                         Some(n) => outcomes
                             .record(Problem::HdrNeedsNewerWindows(at.clone(), n), FailureKind::Lasting),

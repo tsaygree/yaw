@@ -1,0 +1,98 @@
+{
+  "version": "0.1.0",
+  "time": "13:45",
+  "config": {
+    "startWithWindows": true,
+    "schedule": {
+      "lightStart": "07:00",
+      "darkStart": "19:00"
+    },
+    "light": {
+      "background": {
+        "source": "none",
+        "mode": "single",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "color": {
+          "value": "#FFFFFF"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      }
+    },
+    "dark": {
+      "background": {
+        "source": "none",
+        "mode": "single",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "color": {
+          "value": "#000000"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      }
+    },
+    "recentColors": []
+  },
+  "status": {
+    "theme": "light",
+    "manual": false,
+    "paused": false,
+    "text": "Light now. Dark starts at 19:00, in 5 h 15 min.",
+    "tray": "Light until 19:00"
+  },
+  "light": {
+    "current": {
+      "kind": "own"
+    },
+    "pictures": null
+  },
+  "dark": {
+    "current": {
+      "kind": "own"
+    },
+    "pictures": null
+  },
+  "problems": [
+    {
+      "kind": "configUnreadable",
+      "text": "YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\\Yaw\\config.broken.json.",
+      "at": {
+        "kind": "window"
+      },
+      "action": null
+    }
+  ],
+  "capabilities": {
+    "hdr": true
+  }
+}

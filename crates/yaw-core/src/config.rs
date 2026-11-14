@@ -5,12 +5,13 @@ use std::{fmt, path::PathBuf, str::FromStr};
 use jiff::civil::Time;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
+use ts_rs::TS;
 
 use crate::appearance::{Color, Fit, Theme};
 
 pub const CONFIG_VERSION: u64 = 1;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     pub start_with_windows: bool,
@@ -20,7 +21,7 @@ pub struct Config {
     pub recent_colors: Vec<Color>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Schedule {
     pub light_start: TimeOfDay,
@@ -28,7 +29,8 @@ pub struct Schedule {
 }
 
 /// A civil time at minute precision; construction enforces the valid clock range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
+#[ts(type = "string")]
 pub struct TimeOfDay(Time);
 
 impl TimeOfDay {
@@ -84,13 +86,13 @@ impl Serialize for TimeOfDay {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeSettings {
     pub background: Background,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Background {
     pub source: Source,
@@ -101,7 +103,7 @@ pub struct Background {
     pub color_slideshow: ColorSlideshow,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Source {
     None,
@@ -109,14 +111,14 @@ pub enum Source {
     Color,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Mode {
     Single,
     Slideshow,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Picture {
     pub path: Option<PathBuf>,
@@ -124,7 +126,7 @@ pub struct Picture {
     pub fill: Color,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PictureSlideshow {
     pub folder: Option<PathBuf>,
@@ -135,13 +137,13 @@ pub struct PictureSlideshow {
     pub fill: Color,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SingleColor {
     pub value: Color,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColorSlideshow {
     pub colors: Vec<Color>,
@@ -149,8 +151,9 @@ pub struct ColorSlideshow {
     pub shuffle: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(transparent)]
+#[ts(type = "number")]
 pub struct Interval(u16);
 
 impl Interval {
@@ -486,5 +489,21 @@ fn read_color_slideshow(reader: &mut Reader<'_>, defaults: ColorSlideshow) -> Co
         colors: reader.colors("colors"),
         interval_minutes: reader.interval(defaults.interval_minutes),
         shuffle: reader.leaf("shuffle", defaults.shuffle),
+    }
+}
+
+impl<'de> Deserialize<'de> for TimeOfDay {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer)?
+            .parse()
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+impl<'de> Deserialize<'de> for Interval {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let minutes = u32::deserialize(deserializer)?;
+        Self::new(minutes)
+            .ok_or_else(|| serde::de::Error::custom("expected an interval from 1 to 1440 minutes"))
     }
 }

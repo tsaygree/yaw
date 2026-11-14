@@ -100,7 +100,8 @@ The repository is private now and will be public later, so it is public-ready fr
 - A commit message has a short imperative subject (at most 72 characters) and a body that says what
   changed and why. No machine facts.
 - Generated files are committed and kept current: the TypeScript contract types in
-  `ui/src/contract/generated/` and the icons from `node scripts/make-icons.mjs`.
+  `ui/src/contract/generated/`, the browser snapshots in `ui/src/contract/fixtures/` (written by
+  the core tests), and the icons from `node scripts/make-icons.mjs`.
 
 ## Branches and pull requests
 

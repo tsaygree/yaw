@@ -109,8 +109,8 @@ pub trait PictureFolder {
     fn exists(&mut self, file: &Path) -> Result<bool, Failure>;
     /// Probe the container header and frame-0 size without decoding pixels. Success does not
     /// guarantee complete decoding or wallpaper application. Missing files are Lasting/NotFound;
-    /// invalid/empty headers and missing decoders are Lasting/Unsupported. Other IO/temporary
-    /// failures retain their labels.
+    /// invalid/empty headers, missing decoders and decoders that fail to start are
+    /// Lasting/Unsupported. Other IO/temporary failures retain their labels.
     fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure>;
 }
 

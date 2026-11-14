@@ -128,13 +128,13 @@ fn webp_check_follows_independent_decoder_capability() {
     let webp = temp.file("tiny.webp", &wic::WEBP_1X1);
     let mut windows = common::by_default::<WindowsPictureFolder>();
 
-    let expected = if wic::webp_decoder_present() {
-        Ok(PictureFormat::Webp)
-    } else {
-        Err(lasting(Unsupported))
+    let expected = match wic::webp_decoder_state() {
+        wic::WebpDecoder::Present => Ok(PictureFormat::Webp),
+        wic::WebpDecoder::Absent | wic::WebpDecoder::FailsToStart => Err(lasting(Unsupported)),
     };
-    assert_eq!(format(&webp), expected);
-    assert_eq!(windows.check(&webp), expected);
+    let formatted = format(&webp);
+    let checked = windows.check(&webp);
+    assert_eq!((formatted, checked), (expected, expected));
 }
 
 #[test]

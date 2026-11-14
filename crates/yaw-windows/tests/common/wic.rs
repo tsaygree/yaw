@@ -9,7 +9,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use windows::Win32::Foundation::{
-    GENERIC_WRITE, RPC_E_CHANGED_MODE, S_FALSE, S_OK, WINCODEC_ERR_COMPONENTNOTFOUND,
+    GENERIC_WRITE, RPC_E_CHANGED_MODE, S_FALSE, S_OK, WINCODEC_ERR_COMPONENTINITIALIZEFAILURE,
+    WINCODEC_ERR_COMPONENTNOTFOUND,
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_ContainerFormatBmp, GUID_ContainerFormatJpeg, GUID_ContainerFormatPng,
@@ -324,19 +325,35 @@ pub fn decode_png(bytes: &[u8]) -> Decoded {
     decoded
 }
 
-/// Whether Windows has a WebP decoder, asked through the test's own factory. Only
-/// WINCODEC_ERR_COMPONENTNOTFOUND means absent; any other error fails the test.
+/// What the test's own WIC factory finds when it asks for a WebP decoder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebpDecoder {
+    /// A WebP decoder is installed and starts.
+    Present,
+    /// No WebP decoder is installed (WINCODEC_ERR_COMPONENTNOTFOUND).
+    Absent,
+    /// A WebP decoder is registered but fails to start (WINCODEC_ERR_COMPONENTINITIALIZEFAILURE), as
+    /// on some Windows installations and in restricted processes.
+    FailsToStart,
+}
+
+/// Ask Windows for a WebP decoder through the test's own factory, independently of the code under
+/// test: success is Present, COMPONENTNOTFOUND is Absent, COMPONENTINITIALIZEFAILURE is FailsToStart,
+/// and any other error fails the test.
 #[allow(clippy::print_stdout)]
-pub fn webp_decoder_present() -> bool {
-    let present = with_factory(|factory| {
+pub fn webp_decoder_state() -> WebpDecoder {
+    let state = with_factory(|factory| {
         match unsafe { factory.CreateDecoder(&GUID_ContainerFormatWebp, std::ptr::null()) } {
-            Ok(_) => true,
-            Err(error) if error.code() == WINCODEC_ERR_COMPONENTNOTFOUND => false,
+            Ok(_) => WebpDecoder::Present,
+            Err(error) if error.code() == WINCODEC_ERR_COMPONENTNOTFOUND => WebpDecoder::Absent,
+            Err(error) if error.code() == WINCODEC_ERR_COMPONENTINITIALIZEFAILURE => {
+                WebpDecoder::FailsToStart
+            }
             Err(error) => panic!("unexpected WebP decoder probe result: {:?}", error.code()),
         }
     });
-    println!("WebP WIC decoder: {}", if present { "present" } else { "absent" });
-    present
+    println!("WebP WIC decoder: {state:?}");
+    state
 }
 
 /// How a measured thread has COM when the code under test is called.

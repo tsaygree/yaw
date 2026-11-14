@@ -115,15 +115,18 @@ fn webp_thumbnail_follows_independent_decoder_capability() {
     let webp = temp.file("tiny.webp", &wic::WEBP_1X1);
 
     let result = thumbnail(&webp, 16, 16);
-    if wic::webp_decoder_present() {
-        let decoded = wic::decode_png(&result.unwrap());
-        assert_eq!((decoded.width, decoded.height), (1, 1));
-    } else {
-        assert_eq!(
-            result,
-            Err(lasting(Unsupported)),
-            "no bytes without a WebP decoder"
-        );
+    match wic::webp_decoder_state() {
+        wic::WebpDecoder::Present => {
+            let decoded = wic::decode_png(&result.unwrap());
+            assert_eq!((decoded.width, decoded.height), (1, 1));
+        }
+        wic::WebpDecoder::Absent | wic::WebpDecoder::FailsToStart => {
+            assert_eq!(
+                result,
+                Err(lasting(Unsupported)),
+                "no bytes without a working WebP decoder"
+            );
+        }
     }
 }
 

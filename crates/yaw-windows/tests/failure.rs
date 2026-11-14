@@ -194,3 +194,16 @@ fn other_hresult_errors_are_short_lived_other() {
         assert_eq!(from_hresult(code), short_lived(Other), "{code:?}");
     }
 }
+
+#[test]
+fn codec_that_fails_to_start_is_lasting_unsupported() {
+    use windows::Win32::Foundation::WINCODEC_ERR_COMPONENTINITIALIZEFAILURE;
+    use yaw_core::interfaces::FailureCause::Unsupported;
+    use yaw_windows::failure::from_hresult;
+
+    // A decoder that is registered but fails to start counts as a missing decoder.
+    assert_eq!(
+        from_hresult(WINCODEC_ERR_COMPONENTINITIALIZEFAILURE),
+        lasting(Unsupported)
+    );
+}

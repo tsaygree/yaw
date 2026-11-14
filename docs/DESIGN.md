@@ -310,7 +310,7 @@ YAW writes no logs. A problem is state, not a log line.
 | Untrusted input | Risk | Defence |
 |---|---|---|
 | Webview | A bug or injected script uses the bridge to Rust | Exactly one command and two events; strict CSP; no navigation |
-| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs Windows' WebP decoder. |
+| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs a working WebP decoder in Windows; one that is installed but fails to start counts as missing. |
 | Folders | Link loops, huge trees | The scan skips links and junctions, hidden and system files and folders (such as the Recycle Bin) and subfolders it can't read, and goes at most 8 subfolders deep. The folder the user chose is read even if it is a link, hidden or system. The number of files isn't capped. |
 | `config.json` | Bad values from hand edits | The same validation as commands, with property tests |
 | Dependencies | A compromised crate or npm package | Few dependencies, lockfiles, automated checks |

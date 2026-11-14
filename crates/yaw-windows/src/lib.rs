@@ -6,6 +6,7 @@
 //! desktop to test (DESIGN.md §4.1). The risk-test commands live in `examples/`.
 //! `folder` implements filesystem queries, `picture` provides WIC probes and in-memory PNG
 //! thumbnails, and `failure` maps Windows errors to core labels.
+//! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 
 #[cfg(windows)]
 mod com;
@@ -15,3 +16,5 @@ pub mod failure;
 pub mod folder;
 #[cfg(windows)]
 pub mod picture;
+#[cfg(windows)]
+pub mod theme;

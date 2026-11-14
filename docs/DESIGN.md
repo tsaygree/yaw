@@ -448,6 +448,11 @@ YAW writes no logs. A problem is state, not a log line.
 | Visual check | Headless Edge screenshots of the UI's browser mode for each fixture state, compared with the mockup by the Tester agent (no pixel diff) | UI tasks | minutes |
 | Manual acceptance | Taskbar and Explorer refresh, flicker, notifications, HDR, zero network connections | Each milestone | ~15 min |
 
+Desktop tests are the tests in `crates/yaw-windows/tests/desktop_<area>.rs`; each is marked
+`#[ignore]`, so `cargo test` and `scripts/check.mjs` skip them. Only on request, with the
+maintainer at the PC, run one file at a time:
+`cargo test -p yaw-windows --test desktop_<area> -- --ignored --test-threads=1`.
+
 | Rule | Check | Where |
 |---|---|---|
 | Core does no I/O and no OS calls | Dependency allowlist + `clippy.toml` ban list | Every cycle, CI |
@@ -504,6 +509,21 @@ It then broadcasts `WM_SETTINGCHANGE` with `"ImmersiveColorSet"` so running apps
 the taskbar and Explorer refresh. Both values are always switched together; there's
 no per-part toggle. Risk test 1 (§11) confirmed that this refreshes everything, so the
 fallback it was meant to rule out (applying a generated `.theme` file) isn't needed.
+
+`WindowsSystemTheme` writes `REG_DWORD` values in Apps/System order using
+`RegSetKeyValueW`, creating missing keys and replacing wrong value types while preserving
+unrelated values and subkeys. Only after both writes succeed does it broadcast with
+`SendMessageTimeoutW`, `ImmersiveColorSet`, `SMTO_ABORTIFHUNG` and a 5000 ms timeout.
+The timeout is per top-level recipient, so the total wait can exceed five seconds; the
+engine thread waits for the call. A successful return does not prove that every recipient
+visually refreshed.
+
+Registry failures keep the existing platform labels (access denied is lasting). A failed
+broadcast is short-lived/NotReady. Any values already written stay written; the engine
+retains its last-applied marker and retries, with no new core retry policy or rollback.
+The scratch constructor always selects a key beneath `HKCU\Software\YawTest` and never
+broadcasts. The ignored desktop test requires an initial homogeneous Light or Dark theme,
+restores what it found, and attempts restoration on panic too.
 
 ### 5.2 Background
 
@@ -1316,3 +1336,4 @@ v0.1 (M4).
 | 2026-11-14 | The core engine persists snapshots and unfinished displays before wallpaper changes, completes displays individually, and recovers missing own pictures only on the exact saved color fallback. Empty selections stay without a problem. Store failures show FilesNotAccessible, defer unread work and retry writes or set-aside without overwriting unread files; own writes use a bounded stamp acknowledgement. Problems publish once per check and selection changes end their old appearances. Slideshows share one scan per message, check every chosen picture and skip lasting picture refusals immediately; explicit Next also steps the last-applied theme's slideshow while paused. Saved markers are normalized on initialization. First runs suppress StateReset; recovered panics show one notice, and the third panic younger than ten minutes stops changes. |
 | 2026-11-14 | Storage errors, including serialization, share one notice and count once per failing message, with lasting errors taking precedence. It clears only on a clean message with both files read and no pending save or set-aside. Next background works during a pause using the on-screen theme's current slideshow settings, restarts its timer and preserves the theme, pause and active manual rule; automatic movement still waits for resume. |
 | 2026-11-14 | The pure UI contract routes path-free commands and projects read-only per-theme snapshots with evaluated status text and scan-derived counts. Core integration tests regenerate committed TypeScript and browser fixtures; shell wiring and displays follow separately. |
+| 2026-11-14 | The theme adapter leaves completed writes in place on failure and lets the engine retry; its scratch constructor stays beneath HKCU\Software\YawTest without broadcasting. Desktop tests use ignored per-area targets and run only on request with the maintainer present. |

@@ -151,10 +151,10 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 ```
  main thread (Tauri)             engine thread                     system-events thread
 ┌────────────────────┐  msg    ┌───────────────────────────┐  msg  ┌──────────────────────┐
-│ tray icon, menu    │───────► │ one inbox                 │ ◄──── │ hidden window:       │
-│ settings window    │         │ Engine (yaw-core)         │       │ wake from sleep,     │
-│ Tauri commands     │ ◄────── │ Windows calls (COM)       │       │ unlock, clock and    │
-└────────────────────┘ status  │ waits until next wake-up  │       │ time-zone change,    │
+│ tray icon, menu    │───────► │ one inbox                 │ ◄──── │ hidden window        │
+│ settings window    │         │ Engine (yaw-core)         │       │ wake from sleep      │
+│ Tauri commands     │ ◄────── │ Windows calls (COM)       │       │ lock, unlock, clock  │
+└────────────────────┘ status  │ waits until next wake-up  │       │ and time-zone change │
                        + reply └───────────────────────────┘       │ displays changed     │
  thumbnail workers: folder previews for the open window only;      └──────────────────────┘
  they never touch engine state
@@ -183,6 +183,24 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   deadline (excluded while locked), or the pause's end while paused. The safety check bounds
   this to 60 seconds. Deadlines already reached are ignored; at the maximum supported instant
   the next check is that instant, since no later one exists.
+
+- **System events** come from `yaw-windows` on their own thread. A hidden top-level window
+  receives power, clock and display broadcasts; a message-only window would not receive them.
+  It registers for this session's lock notifications. Before startup succeeds it reports the
+  current lock state; if that state cannot be read, startup returns a short-lived failure. It
+  then maps resume from sleep or hibernation to wake, lock to lock, unlock or logon to unlock,
+  `WM_TIMECHANGE` to clock changed, and `WM_DISPLAYCHANGE` to displays changed. Other messages
+  are ignored. The shell supplies a nonblocking sink for the engine's inbox. Repeats are
+  harmless because a check that finds nothing new does nothing. The engine's start is the
+  ordinary sign-in check. The minute check recovers delayed wake, display and clock
+  observations, except that detecting a time-zone change also depends on jiff's system-zone
+  cache. The shell clears that cache on a received clock-change message before reading the
+  time; if the message is missed, the new zone is seen after the cache expires and a later
+  check runs. Lock state comes only from the event source: the shell retries failed startup
+  and restarts an ended worker, whose initial report resynchronizes it. While the source is
+  unavailable the engine retains its prior lock state (initially unlocked). The worker handles
+  `WM_TIMECHANGE` as Windows' time-zone signal; real time-zone broadcasts remain part of
+  manual acceptance.
 
 ### 4.3 UI↔Rust contract
 
@@ -1361,3 +1379,4 @@ v0.1 (M4).
 | 2026-11-14 | The pure UI contract routes path-free commands and projects read-only per-theme snapshots with evaluated status text and scan-derived counts. Core integration tests regenerate committed TypeScript and browser fixtures; shell wiring and displays follow separately. |
 | 2026-11-14 | The theme adapter leaves completed writes in place on failure and lets the engine retry; its scratch constructor stays beneath HKCU\Software\YawTest without broadcasting. Desktop tests use ignored per-area targets and run only on request with the maintainer present. |
 | 2026-11-14 | Windows wallpaper calls confirm native read-back for up to five seconds. Slideshow snapshots retain every selected shell item. Own restores use pictures throughout the connected group or color throughout; missing pictures recover together, user changes defer destructive work, and every group target is persisted unfinished until all calls succeed. |
+| 2026-11-14 | System events use a hidden top-level window on their own thread and a nonblocking shell sink. Startup requires a known initial lock state; existing engine messages map wake, lock, unlock/logon, clock and display notifications. An owned event stops the worker independently of message posting. The shell retries failed startup and restarts ended workers. Repeats are harmless; the minute check does not reconstruct lock state or bypass jiff's system-zone cache. |

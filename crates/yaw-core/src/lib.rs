@@ -10,12 +10,14 @@
 
 pub mod appearance;
 pub mod config;
+pub mod engine;
 #[cfg(feature = "testing")]
 pub mod fakes;
 pub mod interfaces;
 pub mod manual_control;
 pub mod own_background;
 pub mod problems;
+pub mod recovery;
 pub mod schedule;
 pub mod slideshow;
 pub mod state;

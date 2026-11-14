@@ -290,6 +290,7 @@ pub struct FakePictureFolder {
     log: CallLog,
     folders: Rc<RefCell<BTreeMap<PathBuf, Vec<PathBuf>>>>,
     checks: Rc<RefCell<BTreeMap<PathBuf, Result<PictureFormat, Failure>>>>,
+    existence: Rc<RefCell<BTreeMap<PathBuf, bool>>>,
 }
 
 impl FakePictureFolder {
@@ -299,12 +300,25 @@ impl FakePictureFolder {
             log: log.clone(),
             folders: Rc::new(RefCell::new(BTreeMap::new())),
             checks: Rc::new(RefCell::new(BTreeMap::new())),
+            existence: Rc::new(RefCell::new(BTreeMap::new())),
         }
     }
 
     /// Set a header result without logging, scripting failures or adding a file to a folder.
     pub fn set_check(&self, picture: &Path, result: Result<PictureFormat, Failure>) {
         self.checks.borrow_mut().insert(picture.to_path_buf(), result);
+    }
+
+    /// Override existence without changing scans, probes or the call log; None removes it.
+    pub fn set_exists(&self, file: &Path, exists: Option<bool>) {
+        match exists {
+            Some(exists) => {
+                self.existence.borrow_mut().insert(file.to_path_buf(), exists);
+            }
+            None => {
+                self.existence.borrow_mut().remove(file);
+            }
+        }
     }
 
     /// Add or replace a folder's synthetic file list, in its supplied order.
@@ -354,6 +368,9 @@ impl PictureFolder for FakePictureFolder {
 
     fn exists(&mut self, file: &Path) -> Result<bool, Failure> {
         self.log.record(Call::Exists(file.to_path_buf()))?;
+        if let Some(exists) = self.existence.borrow().get(file) {
+            return Ok(*exists);
+        }
         Ok(self
             .folders
             .borrow()

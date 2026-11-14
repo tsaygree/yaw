@@ -85,6 +85,9 @@ pub trait Wallpaper {
     /// Read connected displays' pictures (None means color only), shared fit/color and active rotation.
     fn current(&mut self) -> Result<OwnBackground, Failure>;
     /// Set one connected display's picture and stop Windows rotation; unknown keys are Lasting/NotFound.
+    /// Refused pictures are Lasting/Unsupported (cannot show) or Lasting/AccessDenied (cannot read).
+    /// Missing pictures are Lasting/NotFound too; the engine distinguishes them from missing displays
+    /// using PictureFolder::exists. Temporary platform failures retain ShortLived labels.
     fn set_picture(&mut self, display: &DisplayKey, picture: &Path) -> Result<(), Failure>;
     /// Clear one connected display's picture and stop rotation; unknown keys are Lasting/NotFound.
     fn clear_picture(&mut self, display: &DisplayKey) -> Result<(), Failure>;

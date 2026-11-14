@@ -1,11 +1,11 @@
 //! Pure slideshow timing, picture order and shuffle rounds (DESIGN.md §6.3).
 //!
-//! The future engine passes current settings, a saved position, now and a generator, then saves
+//! The [`engine`](crate::engine) passes current settings, a saved position, now and a generator, then saves
 //! changed returned positions in the existing state slots (§7). Automatic checks use `is_due`
 //! without scanning; `next_change` supplies the timer. No automatic checks run locked or paused.
 //! Rescan (`PictureFolder::scan` then `pictures`, or the configured color list) and call `show`
 //! on due, active settings changes, unlock and theme activation. Theme activation still calls
-//! `show` while locked. Apply-once while paused follows the later engine's manual-control rules.
+//! `show` while locked. Apply-once while paused follows the engine's manual-control rules.
 //! Next background rescans and calls `step`. No previous settings or caller bag resets are needed,
 //! including for inactive slideshows, restarts and hand edits.
 //!

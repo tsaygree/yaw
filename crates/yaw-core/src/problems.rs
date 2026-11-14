@@ -72,6 +72,10 @@ pub enum Check {
     ConfigValue(String),
     /// Reading state.json (§4.4).
     StateFile,
+    /// Rebuilding the engine after an internal error.
+    Recovery,
+    /// Accessing and persisting the engine's files.
+    Storage,
 }
 
 /// A problem YAW shows, with the plain values its text needs (DESIGN.md §6.6 lists every text).
@@ -111,6 +115,10 @@ pub enum Problem {
     ConfigFromNewerYaw,
     /// state.json was missing or unreadable, so the runtime state was reset.
     StateReset,
+    /// The shell rebuilt the engine after an internal error.
+    InternalErrorRecovered,
+    /// A file operation or serialization failed; pending work is retried.
+    FilesNotAccessible,
 }
 
 /// A button shown with a problem.
@@ -152,6 +160,8 @@ impl Problem {
             Self::SameStartTimes => Check::ConfigValue("/schedule".into()),
             Self::ConfigUnreadable | Self::ConfigFromNewerYaw => Check::ConfigFile,
             Self::StateReset => Check::StateFile,
+            Self::InternalErrorRecovered => Check::Recovery,
+            Self::FilesNotAccessible => Check::Storage,
         }
     }
 
@@ -192,13 +202,19 @@ impl Problem {
                     Setting::Window
                 }
             }
-            Self::ConfigUnreadable | Self::ConfigFromNewerYaw | Self::StateReset => Setting::Window,
+            Self::ConfigUnreadable
+            | Self::ConfigFromNewerYaw
+            | Self::StateReset
+            | Self::InternalErrorRecovered
+            | Self::FilesNotAccessible => Setting::Window,
         }
     }
 
     /// The English text, written once here and shown by the tray and the window (§4.5).
     pub fn text(&self) -> String {
         match self {
+            Self::FilesNotAccessible => r"YAW can't read or save its files in %LocalAppData%\Yaw. It keeps trying.".into(),
+            Self::InternalErrorRecovered => "YAW hit an internal error and recovered.".into(),
             Self::ThemeNotApplied => "Couldn't switch the theme. YAW will try again at the next check.".into(),
             Self::WallpaperNotApplied(_) => "Couldn't change the background. YAW keeps trying.".into(),
             Self::FolderMissing(_) => "This folder doesn't exist. The current background stays.".into(),

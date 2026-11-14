@@ -106,6 +106,8 @@ fn kind_index(problem: &yaw_core::problems::Problem) -> usize {
         Problem::ConfigUnreadable => 14,
         Problem::ConfigFromNewerYaw => 15,
         Problem::StateReset => 16,
+        Problem::InternalErrorRecovered => 17,
+        Problem::FilesNotAccessible => 18,
     }
 }
 
@@ -177,6 +179,20 @@ fn every_problem_has_its_text_setting_check_and_action() {
             Check::StateFile,
             Setting::Window,
             "YAW couldn't read its saved state, so slideshows start over and any pause or manual switch has ended. Your settings are unchanged.",
+            None,
+        ),
+        (
+            Problem::InternalErrorRecovered,
+            Check::Recovery,
+            Setting::Window,
+            "YAW hit an internal error and recovered.",
+            None,
+        ),
+        (
+            Problem::FilesNotAccessible,
+            Check::Storage,
+            Setting::Window,
+            r"YAW can't read or save its files in %LocalAppData%\Yaw. It keeps trying.",
             None,
         ),
     ];
@@ -271,7 +287,7 @@ fn every_problem_has_its_text_setting_check_and_action() {
         ]);
     }
 
-    let mut covered = [false; 17];
+    let mut covered = [false; 19];
     for (problem, check, setting, text, action) in &rows {
         assert_eq!(problem.check(), *check, "check of {problem:?}");
         assert_eq!(problem.setting(), *setting, "setting of {problem:?}");

@@ -148,6 +148,7 @@ fn expected_sample_state() -> yaw_core::state::State {
                 (key("a1b2c3d4"), AppliedBackground::Color { value: blue }),
                 (key("e5f6a7b8"), AppliedBackground::Color { value: blue }),
             ]),
+            ..Default::default()
         },
     }
 }
@@ -273,6 +274,7 @@ fn populated_state() -> yaw_core::state::State {
                 ),
                 (key("c9d0e1f2"), AppliedBackground::Own),
             ]),
+            ..Default::default()
         },
     }
 }
@@ -853,7 +855,11 @@ fn state_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::state::State>
         option::of(theme_strategy()),
         btree_map(display_key_strategy(), applied, 0..=3),
     )
-        .prop_map(|(theme, backgrounds)| LastApplied { theme, backgrounds });
+        .prop_map(|(theme, backgrounds)| LastApplied {
+            theme,
+            backgrounds,
+            ..Default::default()
+        });
 
     (slideshows, manual_switch, pause, own_background, last_applied)
         .prop_map(

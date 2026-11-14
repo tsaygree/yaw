@@ -869,7 +869,7 @@ function renderTray() {
   m.innerHTML = `<div class="tm-head">${appIcon(22)}<div><div class="b">YAW</div><div class="muted small">${esc(trayStatus())}</div></div></div>
     <div class="tm-sep"></div>
     <button data-act="switch" data-k="${o}">${o === 'light' ? I.sun() : I.moon()}<span>Switch to ${NAME[o]} now</span></button>
-    <button data-act="next"${anySlide(e) && !S.paused ? '' : ' disabled'}>${I.next}<span>Next background</span></button>
+    <button data-act="next"${anySlide(e) ? '' : ' disabled'}>${I.next}<span>Next background</span></button>
     ${S.paused ? `<button data-act="resume">${I.play}<span>Resume</span></button>`
       : `<div class="tm-sub"><button>${I.pause}<span>Pause</span><span class="chev">${I.chevR}</span></button><div class="tm-subm menu">${PAUSES.map(([v, l]) => `<button data-act="pause" data-v="${v}">${l}</button>`).join('')}</div></div>`}
     <div class="tm-sep"></div>
@@ -977,7 +977,7 @@ function act(a, d) {
     }
     case 'switch': switchTo(k); S.trayOpen = false; break;
     case 'schedule': S.override = null; break;
-    case 'next': for (const [key, c, by] of streams(eff())) advance(key, c, by); S.trayOpen = false; break;
+    case 'next': for (const [key, c, by] of streams(eff())) advance(key, c, by); if (S.paused) S.applyOnce = true; S.trayOpen = false; break;
     case 'mons': S.connected = +d.v; break;
     case 'identify': S.ident = true; clearTimeout(act.it); act.it = setTimeout(() => { S.ident = false; render(); }, 2500); break;
     case 'customize': { // the display gets its own settings for this theme, starting as a copy of the column's

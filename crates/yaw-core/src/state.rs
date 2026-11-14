@@ -1,6 +1,6 @@
 //! Runtime state and pure state.json v1 load/write decisions (DESIGN.md §7).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use jiff::Timestamp;
@@ -158,6 +158,22 @@ pub struct LastApplied {
     pub theme: Option<Theme>,
     /// Last applied background for each display.
     pub backgrounds: BTreeMap<DisplayKey, AppliedBackground>,
+    /// Displays whose prepared background change has not completed.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unfinished: BTreeSet<DisplayKey>,
+    /// Own pictures temporarily replaced with their saved color.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own_missing: BTreeMap<DisplayKey, OwnFallback>,
+}
+
+/// Missing own picture and the exact color restored in its place.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OwnFallback {
+    /// Saved picture to look for again.
+    pub picture: PathBuf,
+    /// Color the display must still show before recovery.
+    pub color: Color,
 }
 
 /// Background last applied to a display (§6.2).

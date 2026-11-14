@@ -38,7 +38,7 @@ displays change pictures every 30 minutes.
 | F5 | Color selection uses a preset palette, a custom color picker in the platform's style (Windows 11 first; §9.3) and a list of recent colors. | v1 |
 | F6 | Tray icon: click opens settings; the right-click menu has switch now, next background, pause/resume, open settings, exit. | v1 |
 | F7 | Start with Windows, so switching continues after a restart or sign-out. | v1 |
-| F8 | Pause (for 1 hour, until the next switch, until resumed) from the tray or the settings window. While paused, nothing changes. | v1 |
+| F8 | Pause (for 1 hour, until the next switch, until resumed) from the tray or the settings window. While paused, nothing changes on its own. | v1 |
 | F9 | **Empty space color:** with Fit or Center, the color around the picture. One per theme. | v1 |
 | F10 | **Reset all:** the schedule and the backgrounds of all displays go back to the first-run defaults, after a confirmation. Start with Windows and recent colors stay. | v1 |
 | F11 | **Copy details:** About copies the version, Windows build, current problems and the settings (paths replaced by placeholders) to the clipboard, for bug reports. | v1 |
@@ -109,7 +109,9 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   pictures (None means color only), global fit/color and active Windows rotation. Small calls set or
   clear a display's picture (both stop rotation), change global fit/color, or restart a supplied
   Windows slideshow snapshot; Spotlight is detected and saved but can't be restarted (§5.4).
-  Unknown displays are lasting/not-found failures. The engine
+  Pictures Windows cannot show are lasting/unsupported failures; pictures it cannot read are
+  lasting/access-denied. Missing pictures and unknown displays are lasting/not-found: the engine
+  distinguishes them by querying picture existence. The engine
   owns call order; there is no whole-desktop restore operation. Successful changes are confirmed by
   read-after-write: current reflects them unless the user or Windows changed the desktop again.
   The Windows layer waits a bounded time for that confirmation and otherwise returns a short-lived
@@ -174,6 +176,12 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   exit. Killing the process, a power cut or signing out loses nothing.
 - **Safety check:** the engine wakes at least once a minute, even with no messages. Because
   of the rule in §6.2, a check that finds nothing new does nothing.
+- **Messages:** tick, wake, lock, unlock, clock or time-zone change, displays changed, manual
+  control, Next background and new settings all enter the same engine; start runs the sign-in
+  check. After each message it returns the earliest future scheduled switch or active slideshow
+  deadline (excluded while locked), or the pause's end while paused. The safety check bounds
+  this to 60 seconds. Deadlines already reached are ignored; at the maximum supported instant
+  the next check is that instant, since no later one exists.
 
 ### 4.3 UI↔Rust contract
 
@@ -244,13 +252,38 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | `config.json` missing | First run: defaults (§7), written to disk |
 | `config.json` can't be parsed, or comes from a newer YAW | Renames it to `config.broken.json`, starts with defaults, shows an error saying where the old file is |
 | One value out of range | Uses the default for that value only; the error is shown next to that setting |
-| `state.json` missing or unreadable | Resets runtime state and shows a one-time notice; settings are untouched |
+| `state.json` missing or unreadable | Resets runtime state and shows a one-time notice, except on a first run; settings are untouched |
+| A file can't be read or saved | Shows a storage notice (§4.5), retains pending work and retries |
 
 - **Versions:** both files have `"version"`. Migrations are pure functions in `yaw-core`. The
   repo keeps a sample file for every released version; CI checks each one still loads and
   migrates.
-- **Hand edits:** YAW checks `config.json`'s modification time on every wake-up (at most once
-  a minute). If it changed, YAW reloads, validates and applies it. No restart needed.
+- **Starting and retrying:** config is read before state. Until both have been read, YAW
+  drops commands and makes no desktop changes or file writes; a later successful first read is still
+  initialization. First-run defaults are written without a missing-state notice. A broken or
+  newer config must be set aside before defaults replace it. If that fails, the original stays
+  untouched and the move is retried at most once per check; replacement or deletion cancels it.
+  Failed writes retain the in-memory values and retry. The snapshot and unfinished marks must
+  be written before wallpaper changes, so a failed write leaves the backgrounds alone.
+  File access failures and serialization errors show **FilesNotAccessible**:
+  "YAW can't read or save its files in %LocalAppData%\Yaw. It keeps trying."
+  Serialization errors count as lasting failures and retain pending values; a failed prepared
+  state serialization blocks wallpaper changes too. Storage outcomes are collected once per
+  message, including initialization failures, with lasting failures taking precedence. A later
+  successful retry in the same message does not erase an error. The notice clears on a clean
+  message after both files have been read, no set-aside is pending, and both current models
+  match what was loaded or saved. Invalid JSON that was successfully read is a loader outcome,
+  not a file-access failure.
+- **Hand edits:** YAW checks `config.json`'s modification time at every message and wake-up
+  (at least once a minute). If it changed, YAW reloads, validates and applies it. No restart
+  needed. YAW remembers the stamp after its own write or set-aside. If the stamp read after a
+  successful write failed, the next read acknowledges matching bytes of that outstanding write
+  once; other bytes load normally. An external edit matching an older write is still loaded.
+  Valid loads become the persistence baseline without rewriting their formatting or fallback
+  values. Successful writes clear value problems; the set-aside notice stays until the next load.
+- **State consistency:** on initialization, unfinished marks without a snapshot are dropped;
+  retained unfinished displays have no last-applied background. Missing-picture fallback entries
+  are retained only for displays last applied as Own. Corrections are saved without a reset notice.
 
 ### 4.5 Errors
 
@@ -259,7 +292,7 @@ YAW writes no logs. A problem is state, not a log line.
 | Problem | Shown at | YAW's behaviour |
 |---|---|---|
 | Folder missing, empty or unreadable | That Folder field; a collapsed display row shows ⚠ | Keeps the current background, checks again at the next step |
-| Picture can't be applied | Slideshow: "2 pictures skipped" on the folder line. Single: at the field | Skips it, or keeps the current background |
+| Picture can't be applied, including Windows refusing it after a successful header check | Slideshow: "2 pictures skipped" on the folder line. Single: at the field | Skips it, or keeps the current background |
 | `.jxr` on Windows before 24H2 | "3 HDR pictures need Windows 11 24H2" | Skips them |
 | Theme switch failed | Schedule status line | Retries at the next check |
 | Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
@@ -267,6 +300,8 @@ YAW writes no logs. A problem is state, not a log line.
 | Windows Spotlight was on in the user's own background | That theme's background setting: "Windows spotlight was on. Turn it back on in Settings." with **Open Settings** | Shows the saved color; clears when the "Don't change" period ends (§5.4) |
 | A saved picture of the user's own background is missing | That theme's background setting | Shows the saved color instead (§5.4); clears when the picture is back or the "Don't change" period ends |
 | Broken config, reset state | Notice at the top of the window | §4.4 |
+| Internal error | Notice at the top of the window | Rebuilt engine |
+| Files can't be read or saved | Notice at the top of the window | Retains pending work and retries; temporary failures show after three failing messages, lasting failures at once |
 
 - **Problems are state:** the engine keeps the current set, each tied to a setting (schedule,
   theme, display and theme, Start with Windows) or shown as a notice at the top of the window.
@@ -280,7 +315,8 @@ YAW writes no logs. A problem is state, not a log line.
   gets a warning dot; the tooltip says e.g. "Dark until 08:00 · 1 problem". A problem whose
   text changes while it lasts ("2 pictures skipped" becoming "3 pictures skipped") doesn't
   notify again; one that clears and comes back later does. One that appears while the window
-  is open is shown there and never notified.
+  is open is shown there and never notified. A lasting condition notifies once however often
+  it is checked; each check publishes only its final outcome within one message.
 - **Short-lived vs lasting failures:** the platform labels each failure with `interfaces::Failure`:
   `FailureKind::{ShortLived, Lasting}` and
   `FailureCause::{NotFound, AccessDenied, Unsupported, NotReady, Other}`. Labels contain no text, paths
@@ -296,8 +332,9 @@ YAW writes no logs. A problem is state, not a log line.
   - Workspace lints ban `unwrap`, `expect`, `panic!`, `todo!` and `unimplemented!` outside tests.
   - If a panic still happens on the engine thread, YAW drops that message, rebuilds the
     engine from `config.json` and `state.json`, and shows "YAW hit an internal error and
-    recovered".
-  - After 3 panics within 10 minutes the engine stops changing anything; the tray says "YAW
+    recovered." The rebuilt engine records InternalErrorRecovered once, in memory only.
+  - A panic counts for less than 10 minutes; the third that counts stops changes. Future
+    instants still count if the clock moved backward. The tray says "YAW
     stopped because of an internal error" and offers **Restart YAW**.
   - This needs unwinding panics: CI checks that the release profile never sets
     `panic = "abort"`.
@@ -496,6 +533,12 @@ the background on screen and applies their result.
   - The first snapshot is taken when YAW first puts a background of its own on screen. A
     "Don't change" period with no snapshot leaves the desktop alone.
   - The snapshot is saved before anything is applied.
+- **Unfinished changes:** before any wallpaper call, YAW saves which displays it is changing
+  and removes their last-applied entries. A picture finishes after its own call, a color after
+  the color call, and a restore after every call including rotation. A failed operation need not
+  roll back. Until retry finishes, that display's half-changed picture is never saved as the
+  user's; while any unfinished display is connected, the snapshot's shared fit, color and rotation
+  stay frozen too. Disconnected displays retain their marks and saved pictures until they return.
 - **Restore:** when a "Don't change" period starts on a display, YAW applies the snapshot
   there: the display's saved picture (or none, showing the saved color), Windows' fit and
   color, and Windows' slideshow if it was on. A display the snapshot doesn't know gets the
@@ -518,6 +561,12 @@ the background on screen and applies their result.
   display and shows a problem (§4.5) at that display's background setting, until the picture is
   back or the period ends. With Windows' slideshow on there's no problem: Windows picks its
   own pictures. With Spotlight on, no picture is restored, so only the Spotlight problem applies.
+  YAW saves the missing path and the exact fallback color. At every check it looks for that file;
+  when it returns, a fresh reading must show a connected display with no picture, no rotation
+  and that exact color before YAW restores only the picture. Another picture, color, slideshow
+  or Spotlight is the user's change and stays; the entry and problem clear either way once the
+  file returns. Failed readings or operations defer recovery. Missing-picture and Spotlight
+  problems are derived from saved state, so they reappear after a restart of the same period.
 - **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
@@ -610,17 +659,27 @@ saves the position.
   theme switch.
 - The picture folder is rescanned before each change, so added or removed files are
   picked up. Subfolders are included only when enabled; links and junctions are skipped.
+- **When a slideshow refreshes:** on activation, changed active background settings, an unlocked
+  deadline, Next background, or a current picture that has been skipped. A refresh shows the
+  unexpired saved item or steps once when due or removed; Next background always steps. Settings
+  changes made during a pause refresh when applying resumes. Move-on attempts reuse one scan
+  per message. Every chosen picture's header is checked before its wallpaper calls.
 - Supported image types: `.jpg .jpeg .jfif .png .bmp .gif .tif .tiff .webp`, and `.jxr`
   (HDR) on Windows 11 24H2 or later, in any case. Other files are ignored. Before 24H2,
   `.jxr` pictures are skipped and counted; files Windows can't apply are skipped and counted
-  too (§4.5).
-- If the folder is missing, or has no supported picture, or the color list is empty, the
-  current background stays and a problem appears (§4.5).
+  too (§4.5). Header failures and lasting picture refusals (unsupported, access denied, or a
+  missing file confirmed absent) move to the next picture immediately. Skips are remembered for
+  the run until the file leaves the folder or the selection changes. Temporary failures retry the
+  same item; a not-found call for a still-existing picture is treated as a temporary platform failure.
+- If a selected folder is missing or has no supported picture, the current background stays
+  and a problem appears (§4.5). With nothing chosen yet (no picture, no folder, or an empty
+  color list), the current background stays without a problem.
 - **While the session is locked, slideshows pause:** they don't change on their own. Theme
   switches still happen while locked, and the new theme's slideshow shows its item as above,
   so the screen is right on unlock. On unlock they move forward one step at most.
-- While YAW is paused, slideshows stop (§6.4). **Next background** moves the active
-  slideshows forward one step and restarts their N minutes.
+- While YAW is paused, automatic slideshow movement stops (§6.4). **Next background**
+  still moves the on-screen theme's slideshow one step and restarts its N minutes, even
+  while the session is locked. It does not switch the theme or end the pause.
 
 ### 6.4 Manual control
 
@@ -634,9 +693,15 @@ saves the position.
   - Switching to the theme the schedule gives at that moment stores nothing and cancels an
     earlier switch, so "Back to schedule" is a switch to the scheduled theme.
 - **Next background:** moves the active slideshows forward one item and restarts their timers.
+  While paused, it steps the slideshow of the theme YAW last applied, using that theme's
+  current settings, without applying another theme or ending the pause. No last-applied theme
+  or no slideshow means no background work. Other pending theme/settings changes wait for
+  resume or a manual switch. A failure keeps the normal retry markers and problems, but
+  automatic messages stay frozen during the pause; another Next steps again, while Resume
+  rechecks the current item. A still-active manual switch keeps its anchor and end.
 - **Pause** (tray menu and the settings window): *For 1 hour*, *Until the next switch* or
-  *Until I resume*. While paused, everything freezes: the theme and the current background
-  stay, and slideshows stop. A manual "Switch to … now" still works: it follows the same
+  *Until I resume*. While paused, the theme and background stay until an explicit command;
+  slideshows do not move automatically. A manual "Switch to … now" still works: it follows the same
   stored rule as above and applies that theme and its background once. "Back to schedule"
   clears the manual switch and applies the scheduled theme and its background once. Both
   commands leave the pause in place. On resume, YAW re-checks immediately. There's no
@@ -688,6 +753,13 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 | ConfigUnreadable | YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
 | ConfigFromNewerYaw | These settings come from a newer version of YAW, so YAW started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
 | StateReset | YAW couldn't read its saved state, so slideshows start over and any pause or manual switch has ended. Your settings are unchanged. | Notice at the top | YAW next starts with valid saved state |
+| InternalErrorRecovered | YAW hit an internal error and recovered. | Notice at the top | YAW next starts |
+| FilesNotAccessible | YAW can't read or save its files in %LocalAppData%\Yaw. It keeps trying. | Notice at the top | A message has no storage error, both files have been read, no set-aside is pending, and current config/state match their loaded or saved values |
+
+FolderMissing, FolderUnreadable, FolderEmpty, PictureMissing, PictureNotApplied, PicturesSkipped
+and HdrNeedsNewerWindows also clear when that setting's picture, folder, subfolder inclusion,
+source or type changes, including for an inactive theme. StateReset is not shown on a first run.
+InvalidValue and SameStartTimes also clear after YAW successfully writes the corrected config.
 
 SpotlightWasOn also offers **Open Settings**, which opens Windows' background settings (§5.4).
 A state-reset notice lasts for the run; it can appear again if saved state still cannot be read
@@ -803,7 +875,10 @@ shown.)
 - the snapshot of the user's own background (§5.4): an optional picture per display,
   Windows' shared fit and color, and its optional slideshow or Spotlight rotation;
 - what YAW last applied: theme and background per display (§6.2), with `own` marking a
-  restored snapshot rather than duplicating it.
+  restored snapshot rather than duplicating it. `lastApplied.unfinished` lists displays
+  whose change has been prepared but not finished; `lastApplied.ownMissing` maps a display
+  to its missing saved `picture` and fallback `color` (§5.4). Both fields are omitted when
+  empty, so existing v1 files keep their shape and load with empty markers.
 
 Version 1 example: a Light picture and a Dark color slideshow, each with its current item and
 the bag of the round's remaining items; the user's own background snapshot for two displays
@@ -853,8 +928,8 @@ path placeholder.
 ```
 
 Missing, unreadable or newer state resets the complete runtime state with a one-time
-notice, leaving settings untouched. Reset means empty positions, bags and maps, no
-manual switch, pause or snapshot, and no last-applied theme. The caller persists the
+notice (suppressed on a first run), leaving settings untouched. Reset means empty positions,
+bags and maps, no manual switch, pause or snapshot, and no last-applied theme. The caller persists the
 reset state; loading it again produces no notice. This first state version implements
 no migration; future incompatible state may reset.
 
@@ -1177,3 +1252,5 @@ v0.1 (M4).
 | 2026-11-13 | Slideshows: an item shows for N minutes from when it was shown, and a slideshow then moves exactly one step however long it was asleep, locked, off or inactive; a theme becoming active shows the last item if its time isn't up, otherwise the next. In order, pictures sort by path ignoring case with numbers in numeric order; colors keep the list's order. Shuffle rounds come from a random generator passed in by the shell and never start with the item on screen; a round ends only when it runs out or a step is taken in order; folder and list changes count from the next step, new items from the next round. |
 | 2026-11-13 | Folder scans skip links and junctions, hidden and system entries and subfolders they can't read, and go at most 8 subfolders deep; the chosen folder is always read, and no extension filtering is done there. `PictureFolder::check` reports a picture's format from its content through WIC, reading only the header, so a picture can still fail when applied; JPEG XR counts as HDR without measuring the pixels. Thumbnails are PNG, made by WIC in memory, fitted without enlarging and without EXIF orientation. WebP works only where Windows has its WebP decoder. |
 | 2026-11-13 | A restore whose snapshot had Windows Spotlight on shows the saved color with no picture on every restored display and starts no rotation; the snapshot still records Spotlight. The core records SpotlightWasOn, or OwnPictureMissing for missing saved pictures, at each restored display's background setting, and clears them when no display using that setting is in "Don't change" any more. |
+| 2026-11-14 | The core engine persists snapshots and unfinished displays before wallpaper changes, completes displays individually, and recovers missing own pictures only on the exact saved color fallback. Empty selections stay without a problem. Store failures show FilesNotAccessible, defer unread work and retry writes or set-aside without overwriting unread files; own writes use a bounded stamp acknowledgement. Problems publish once per check and selection changes end their old appearances. Slideshows share one scan per message, check every chosen picture and skip lasting picture refusals immediately; explicit Next also steps the last-applied theme's slideshow while paused. Saved markers are normalized on initialization. First runs suppress StateReset; recovered panics show one notice, and the third panic younger than ten minutes stops changes. |
+| 2026-11-14 | Storage errors, including serialization, share one notice and count once per failing message, with lasting errors taking precedence. It clears only on a clean message with both files read and no pending save or set-aside. Next background works during a pause using the on-screen theme's current slideshow settings, restarts its timer and preserves the theme, pause and active manual rule; automatic movement still waits for resume. |

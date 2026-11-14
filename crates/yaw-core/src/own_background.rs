@@ -6,7 +6,8 @@
 //! [`take_over`] and persists the returned snapshot before applying anything. It maps the
 //! restore to the Wallpaper interface's small calls, starting Windows' slideshow only when the
 //! restore has a rotation, then applies the Picture/Color entries, records successful entries,
-//! including Own, and calls [`record_problems`] for the restore's fallbacks. The engine supplies
+//! including Own. The [`engine`](crate::engine) derives fallback problems from persisted markers
+//! at every check, including after a restart. The engine supplies
 //! the existence predicate and each display's background setting, and handles interface errors.
 
 use std::collections::BTreeMap;

@@ -13,6 +13,9 @@
 //! YAW's background" is computed here from its definition, independently of the module. The API
 //! under test is imported inside each test and helper. Failure persistence is off, so nothing is
 //! written next to the sources; a failure message carries the minimal failing input.
+//!
+//! The two capture properties exclude an in-period group join (`Case::is_group_join`), where the
+//! group rules decide; a fixed witness in each checks that rule through `take_over`.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -88,6 +91,59 @@ impl Case {
 
     fn saved_picture(&self, display: &DisplayKey) -> Option<&Option<PathBuf>> {
         self.saved.as_ref().and_then(|saved| saved.pictures.get(display))
+    }
+
+    /// An in-period group join, judged from the inputs only: a saved snapshot, a display entering
+    /// "Don't change", and a display on screen that was restored earlier (last applied Own) and is
+    /// not changing. There the group rules decide the snapshot (DESIGN.md §5.4: a user change defers
+    /// the join; a restored display's fallback keeps the saved values); own_background_group.rs
+    /// covers them, and the two capture properties below cover every other case.
+    fn is_group_join(&self) -> bool {
+        self.saved.is_some()
+            && self
+                .changes
+                .values()
+                .any(|change| *change == AppliedBackground::Own)
+            && self.screen.pictures.keys().any(|display| {
+                self.last.get(display) == Some(&AppliedBackground::Own) && !self.changes.contains_key(display)
+            })
+    }
+}
+
+/// A fixed takeover case: `changes`, `screen` pictures, `last` backgrounds by display name; the
+/// screen and the saved snapshot share Fill and black, with the given rotations.
+fn fixed_case(
+    changes: &[&str],
+    screen: &[(&str, Option<&str>)],
+    last: &[&str],
+    saved_rotation: Option<WindowsRotation>,
+) -> Case {
+    let key = |name: &str| DisplayKey(name.to_owned());
+    let pic = |name: &str| PathBuf::from(format!(r"C:\Users\you\Pictures\{name}.jpg"));
+    Case {
+        changes: changes
+            .iter()
+            .map(|name| (key(name), AppliedBackground::Own))
+            .collect(),
+        screen: OwnBackground {
+            pictures: screen
+                .iter()
+                .map(|(name, picture)| (key(name), picture.map(pic)))
+                .collect(),
+            fit: Fit::Fill,
+            color: Color::BLACK,
+            rotation: None,
+        },
+        last: last
+            .iter()
+            .map(|name| (key(name), AppliedBackground::Own))
+            .collect(),
+        saved: Some(OwnBackground {
+            pictures: BTreeMap::new(),
+            fit: Fit::Fill,
+            color: Color::BLACK,
+            rotation: saved_rotation,
+        }),
     }
 }
 
@@ -286,7 +342,20 @@ fn snapshot_retains_all_previously_saved_display_keys() {
 fn snapshot_captures_every_non_yaw_screen_picture() {
     use proptest::prelude::*;
 
+    // Fixed witness of a group join: d2 was restored with no picture (nothing saved) and the user
+    // put A there; d3 joins. Clearing would wipe the user's picture, so the join is deferred and
+    // the snapshot stays as it was during the period.
+    let join = fixed_case(&["d3"], &[("d2", Some("A"))], &["d2"], None);
+    assert!(join.is_group_join());
+    let takeover = join.take_over();
+    assert_eq!(takeover.snapshot, join.saved);
+    assert_eq!(takeover.restore, None);
+
+    // Outside a group join, every screen picture that isn't YAW's is captured.
     run(&case_strategy(), |case| {
+        if case.is_group_join() {
+            return Ok(());
+        }
         let Some(snapshot) = snapshot_of(&case)? else {
             return Ok(());
         };
@@ -343,8 +412,41 @@ fn snapshot_adds_no_display_outside_saved_or_screen() {
 #[test]
 fn snapshot_shared_values_change_only_for_known_user_change() {
     use proptest::prelude::*;
+    use yaw_core::own_background::Restore;
 
+    // Fixed witness of a group join: Spotlight was saved; d2 shows its fallback (no picture, no
+    // rotation), which is not a user change; d1 joins in the same period. The saved Spotlight and
+    // shared values stay, and d1 gets no picture, no restarted rotation and no missing entry.
+    let join = fixed_case(
+        &["d1"],
+        &[("d2", None)],
+        &["d2"],
+        Some(WindowsRotation::Spotlight),
+    );
+    assert!(join.is_group_join());
+    let takeover = join.take_over();
+    let snapshot = takeover.snapshot.clone().expect("a snapshot");
+    assert_eq!(snapshot.rotation, Some(WindowsRotation::Spotlight));
+    assert_eq!((snapshot.fit, snapshot.color), (Fit::Fill, Color::BLACK));
+    assert_eq!(
+        takeover.restore,
+        Some(Restore {
+            background: OwnBackground {
+                pictures: BTreeMap::from([(DisplayKey("d1".to_owned()), None)]),
+                fit: Fit::Fill,
+                color: Color::BLACK,
+                rotation: None,
+            },
+            missing: BTreeMap::new(),
+        })
+    );
+
+    // Outside a group join, the shared values come from the saved snapshot unless the user changed
+    // a display YAW knows.
     run(&case_strategy(), |case| {
+        if case.is_group_join() {
+            return Ok(());
+        }
         let Some(snapshot) = snapshot_of(&case)? else {
             return Ok(());
         };

@@ -1138,26 +1138,46 @@ fn current_error_defers_own_recovery() {
 }
 
 #[test]
-fn own_recovery_failure_retains_entry_for_retry() {
+fn own_recovery_failure_is_retried_as_unfinished() {
     use yaw_core::engine::Message;
 
     own_fallback!(world, engine);
     notified!(engine);
     world.take();
 
+    // The recovery marks A unfinished before its call; the call fails, so A stays unfinished and
+    // its entry is gone, but the missing-picture problem stays until A is finished.
     world.folder.set_exists(&path(U), None);
     world.fail(Op::SetPicture, short());
     engine.handle(Message::Tick, &at("12:01"));
     let calls = world.take();
     assert_eq!(mutations(&calls), vec![set_picture(&a(), &path(U))]);
-    assert!(world.state_on_disk().last_applied.own_missing.contains_key(&a()));
+    let state = world.state_on_disk();
+    assert!(state.last_applied.own_missing.is_empty());
+    assert_eq!(state.last_applied.unfinished, BTreeSet::from([a()]));
+    assert!(!state.last_applied.backgrounds.contains_key(&a()));
     assert!(shown!(engine).contains(&Problem::OwnPictureMissing(light())));
 
+    // The retry is an unfinished restore of A: fit, color and its picture.
     engine.handle(Message::Tick, &at("12:02"));
     let calls = world.take();
-    assert_eq!(mutations(&calls), vec![set_picture(&a(), &path(U))]);
-    assert!(world.state_on_disk().last_applied.own_missing.is_empty());
+    assert_eq!(
+        mutations(&calls),
+        vec![
+            Call::SetFit(ORIG_FIT),
+            Call::SetColor(ORIG_COLOR),
+            set_picture(&a(), &path(U)),
+        ]
+    );
+    let state = world.state_on_disk();
+    assert!(state.last_applied.own_missing.is_empty());
+    assert_eq!(state.last_applied.unfinished, BTreeSet::new());
+    assert_eq!(
+        state.last_applied.backgrounds,
+        BTreeMap::from([(a(), AppliedBackground::Own)])
+    );
     assert_eq!(shown!(engine), Vec::<Problem>::new());
+    assert_eq!(world.desktop(), original_desktop());
 }
 
 /// The fallback for a missing U, then three short-lived Displays failures: WallpaperNotApplied shows.

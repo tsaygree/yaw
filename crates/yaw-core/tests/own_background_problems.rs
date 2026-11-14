@@ -248,26 +248,34 @@ fn spotlight_restore_records_no_missing_picture_problem() {
 
 #[test]
 fn missing_own_picture_records_its_problem_without_rotation() {
+    // o1 is missing: no display shows a picture (a color can't show next to one), so every
+    // display of the group waits for its saved picture (DESIGN.md §5.4).
     let (takeover, _) = own_restore(None, &["o1"]);
     let restore = takeover.restore.as_ref().expect("a restore");
-    assert_eq!(restore.missing, BTreeMap::from([(key("d1"), pic("o1"))]));
+    assert_eq!(
+        restore.missing,
+        BTreeMap::from([(key("d1"), pic("o1")), (key("d2"), pic("o2"))])
+    );
 
-    // Display settings: only the display whose picture is missing is mapped.
+    // Display settings: each waiting display is mapped and has its own problem.
     let mut problems = Problems::default();
     let asked = record_mapped(&takeover, &mut problems, |display| BackgroundSetting {
         theme: Theme::Dark,
         display: Some(display.clone()),
     });
-    assert_eq!(asked, vec![key("d1")]);
+    assert_eq!(asked, vec![key("d1"), key("d2")]);
     assert_eq!(
         shown(&problems),
-        vec![Problem::OwnPictureMissing(on(Theme::Dark, "d1"))]
+        vec![
+            Problem::OwnPictureMissing(on(Theme::Dark, "d1")),
+            Problem::OwnPictureMissing(on(Theme::Dark, "d2")),
+        ]
     );
 
-    // Shared settings: shown at once, with no button, notified once.
+    // Shared settings: one problem, shown at once, with no button, notified once.
     let mut problems = Problems::default();
     let asked = record_mapped(&takeover, &mut problems, |_| shared(Theme::Dark));
-    assert_eq!(asked, vec![key("d1")]);
+    assert_eq!(asked, vec![key("d1"), key("d2")]);
     let missing = Problem::OwnPictureMissing(shared(Theme::Dark));
     assert_eq!(shown(&problems), vec![missing.clone()]);
     assert_eq!(missing.action(), None);

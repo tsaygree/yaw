@@ -137,11 +137,20 @@ pub struct OwnBackground {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum WindowsRotation {
-    /// Windows' built-in picture slideshow.
+    /// Windows' built-in slideshow of one item, normally a folder.
     Slideshow {
         /// Folder used by Windows.
         folder: PathBuf,
         /// Windows' rotation interval in milliseconds.
+        interval_ms: u32,
+        /// Whether Windows shuffles pictures.
+        shuffle: bool,
+    },
+    /// Windows' built-in slideshow of individually chosen pictures.
+    Pictures {
+        /// Parsing names in Windows' order.
+        pictures: Vec<PathBuf>,
+        /// Rotation interval in milliseconds.
         interval_ms: u32,
         /// Whether Windows shuffles pictures.
         shuffle: bool,

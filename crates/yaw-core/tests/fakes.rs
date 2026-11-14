@@ -724,9 +724,11 @@ fn wallpaper_picture_changes_stop_rotation_and_preserve_other_fields() {
         rotation: Some(slideshow()),
         ..picked.clone()
     });
+    // Clearing one display's picture clears every display's, as Windows does (DESIGN.md §5.2).
     assert_eq!(wallpaper.clear_picture(&key("display-a")), Ok(()));
     let mut pictures = picked.pictures.clone();
     pictures.insert(key("display-a"), None);
+    pictures.insert(key("display-b"), None);
     let cleared = OwnBackground {
         pictures,
         rotation: None,

@@ -729,9 +729,11 @@ fn missing_saved_picture_uses_color_and_reports_display() {
         Takeover {
             // The snapshot keeps the saved path: the file may come back.
             snapshot: Some(s.clone()),
+            // A color can't show next to a picture: no display shows one, and each display's
+            // saved picture waits for the missing file (DESIGN.md §5.4).
             restore: Some(Restore {
-                background: with_shared(&[("d1", None), ("d2", Some("o2"))], &s),
-                missing: missing(&[("d1", "o1")]),
+                background: with_shared(&[("d1", None), ("d2", None)], &s),
+                missing: missing(&[("d1", "o1"), ("d2", "o2")]),
             }),
         }
     );
@@ -770,7 +772,7 @@ fn missing_rotation_picture_is_dropped_without_problem() {
                 Takeover {
                     snapshot: Some(s.clone()),
                     restore: Some(Restore {
-                        background: with_shared(&[("d1", None), ("d2", Some("o2"))], &s),
+                        background: with_shared(&[("d1", None), ("d2", None)], &s),
                         missing: BTreeMap::new(),
                     }),
                 }
@@ -791,7 +793,8 @@ fn unknown_display_uses_common_saved_picture_or_color() {
 
     let cases: [(&Entries, Option<&str>); 4] = [
         (&[("d1", Some("o1")), ("d2", Some("o1"))], Some("o1")),
-        (&[("d1", Some("o1")), ("d2", Some("o2"))], None),
+        // They differ: the first saved picture in display-key order.
+        (&[("d1", Some("o1")), ("d2", Some("o2"))], Some("o1")),
         (&[("d1", None), ("d2", None)], None),
         (&[], None),
     ];
@@ -869,7 +872,7 @@ fn missing_common_picture_is_reported_for_unknown_display() {
 }
 
 #[test]
-fn no_picture_restore_never_checks_existence() {
+fn saved_empty_display_uses_first_saved_picture() {
     use yaw_core::own_background::{Restore, Takeover};
 
     let s = saved(&[("d1", None), ("d2", Some("o2"))], None);
@@ -883,13 +886,14 @@ fn no_picture_restore_never_checks_existence() {
         takeover,
         Takeover {
             snapshot: Some(s.clone()),
+            // d1 was saved without a picture next to d2's: it gets the first saved picture.
             restore: Some(Restore {
-                background: with_shared(&[("d1", None)], &s),
+                background: with_shared(&[("d1", Some("o2"))], &s),
                 missing: BTreeMap::new(),
             }),
         }
     );
-    assert_eq!(calls, 0);
+    assert_eq!(calls, 1);
 }
 
 #[test]

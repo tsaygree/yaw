@@ -262,7 +262,16 @@ impl Wallpaper for FakeWallpaper {
         self.log.record(Call::ClearPicture {
             display: display.clone(),
         })?;
-        self.change_picture(display, None)
+        let mut desktop = self.desktop.borrow_mut();
+        if !desktop.pictures.contains_key(display) {
+            return Err(Failure::lasting(FailureCause::NotFound));
+        }
+        // Windows can only expose its shared solid color by clearing every display.
+        for picture in desktop.pictures.values_mut() {
+            *picture = None;
+        }
+        desktop.rotation = None;
+        Ok(())
     }
 
     fn set_fit(&mut self, fit: Fit) -> Result<(), Failure> {

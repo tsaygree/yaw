@@ -89,7 +89,7 @@ pub trait Wallpaper {
     /// Missing pictures are Lasting/NotFound too; the engine distinguishes them from missing displays
     /// using PictureFolder::exists. Temporary platform failures retain ShortLived labels.
     fn set_picture(&mut self, display: &DisplayKey, picture: &Path) -> Result<(), Failure>;
-    /// Clear one connected display's picture and stop rotation; unknown keys are Lasting/NotFound.
+    /// Clear every connected display and stop rotation. An unknown key is Lasting/NotFound.
     fn clear_picture(&mut self, display: &DisplayKey) -> Result<(), Failure>;
     /// Change the global picture fit.
     fn set_fit(&mut self, fit: Fit) -> Result<(), Failure>;

@@ -9,6 +9,7 @@ use crate::state::{AppliedBackground, DisplayKey, OwnFallback, WindowsRotation};
 enum Applied {
     Done,
     Deferred,
+    Protected,
     Skip(PathBuf),
 }
 
@@ -50,6 +51,10 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                 Applied::Skip(path) => {
                     self.playback_mut(theme).skipped.insert(path);
                     value = self.refresh(theme, true, now, &mut round, &mut outcomes);
+                }
+                Applied::Protected => {
+                    success = true;
+                    break;
                 }
                 Applied::Done | Applied::Deferred => {
                     success = matches!(applied, Applied::Done);
@@ -142,15 +147,28 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             view.color = saved.color;
             view.rotation = saved.rotation.clone();
         }
-        let takeover = own_background::take_over(
-            changes,
-            &view,
-            &self.state.last_applied.backgrounds,
-            self.state.own_background.as_ref(),
+        let takeover = own_background::take_over_group(
+            own_background::GroupInput {
+                changes,
+                screen: &view,
+                last_applied: &self.state.last_applied,
+                saved: self.state.own_background.as_ref(),
+            },
             |p| self.platform.folder.exists(p).unwrap_or(true),
         );
+        if takeover.step == own_background::GroupAction::Defer {
+            return Applied::Protected;
+        }
         self.state.own_background = takeover.snapshot;
-        for display in changes.keys() {
+        let step = match takeover.step {
+            own_background::GroupAction::Apply(step) => Some(step),
+            _ => None,
+        };
+        let affected: Vec<_> = step
+            .as_ref()
+            .map(|s| s.affected.keys().cloned().collect())
+            .unwrap_or_else(|| changes.keys().cloned().collect());
+        for display in &affected {
             self.state.last_applied.unfinished.insert(display.clone());
             self.state.last_applied.backgrounds.remove(display);
             self.state.last_applied.own_missing.remove(display);
@@ -158,8 +176,8 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
         if !self.save_state() {
             return Applied::Deferred;
         }
-        let result = if let Some(restore) = takeover.restore {
-            self.restore(&restore, changes, round)
+        let result = if let Some(step) = step {
+            self.restore_group(&step, round)
         } else {
             self.apply_value(value, changes)
         };
@@ -247,44 +265,45 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
         Ok(())
     }
 
-    fn restore(
+    fn restore_group(
         &mut self,
-        restore: &own_background::Restore,
-        changes: &BTreeMap<DisplayKey, AppliedBackground>,
+        step: &own_background::GroupStep,
         round: &mut Round,
     ) -> Result<(), (Failure, Option<PathBuf>)> {
         let general = |e| (e, None);
-        let background = &restore.background;
-        self.platform.wallpaper.set_fit(background.fit).map_err(general)?;
-        self.platform
-            .wallpaper
-            .set_color(background.color)
-            .map_err(general)?;
-        for (display, picture) in &background.pictures {
+        if let Some(fit) = step.fit {
+            self.platform.wallpaper.set_fit(fit).map_err(general)?;
+        }
+        if let Some(color) = step.color {
+            self.platform.wallpaper.set_color(color).map_err(general)?;
+        }
+        for (display, picture) in &step.affected {
             match picture {
                 Some(path) => self.platform.wallpaper.set_picture(display, path),
                 None => self.platform.wallpaper.clear_picture(display),
             }
             .map_err(general)?;
         }
-        if let Some(rotation) = &background.rotation {
+        if let Some(rotation) = &step.rotation {
             self.platform
                 .wallpaper
                 .start_rotation(rotation)
                 .map_err(general)?;
         }
-        for display in changes.keys() {
+        for display in step.affected.keys() {
             self.finish(display, &AppliedBackground::Own);
             round.restored.insert(display.clone());
         }
-        for (display, picture) in &restore.missing {
-            self.state.last_applied.own_missing.insert(
-                display.clone(),
-                OwnFallback {
-                    picture: picture.clone(),
-                    color: background.color,
-                },
-            );
+        for (display, picture) in &step.fallbacks {
+            if let Some(saved) = &self.state.own_background {
+                self.state.last_applied.own_missing.insert(
+                    display.clone(),
+                    OwnFallback {
+                        picture: picture.clone(),
+                        color: saved.color,
+                    },
+                );
+            }
         }
         Ok(())
     }
@@ -321,46 +340,84 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             .filter(|(d, _)| displays.contains(*d))
             .map(|(d, f)| (d.clone(), f.clone()))
             .collect();
-        let mut screen = None;
         let mut success = true;
-        for (display, fallback) in entries {
-            if round.restored.contains(&display) {
-                continue;
-            }
-            if self.platform.folder.exists(&fallback.picture) != Ok(true) {
-                continue;
-            }
-            if outcomes.wallpaper_failure {
-                success = false;
-                continue;
-            }
-            if screen.is_none() {
-                match self.platform.wallpaper.current() {
-                    Ok(current) => screen = Some(current),
-                    Err(error) => {
-                        outcomes.wallpaper(at, error);
-                        success = false;
-                        continue;
+        let pending: Vec<_> = entries
+            .iter()
+            .filter(|(d, _)| !round.restored.contains(d))
+            .collect();
+        let mut known = BTreeMap::new();
+        let mut ready = !pending.is_empty() && !outcomes.wallpaper_failure;
+        for (_, fallback) in &pending {
+            if !known.contains_key(&fallback.picture) {
+                match self.platform.folder.exists(&fallback.picture) {
+                    Ok(value) => {
+                        known.insert(fallback.picture.clone(), value);
+                        ready &= value;
+                    }
+                    Err(_) => {
+                        known.insert(fallback.picture.clone(), false);
+                        ready = false;
                     }
                 }
             }
-            let Some(current) = &screen else {
-                continue;
-            };
-            let Some(picture) = current.pictures.get(&display) else {
-                success = false;
-                continue;
-            };
-            if picture.is_none()
-                && current.rotation.is_none()
-                && current.color == fallback.color
-                && let Err(error) = self.platform.wallpaper.set_picture(&display, &fallback.picture)
-            {
-                outcomes.wallpaper(at, error);
-                success = false;
-                continue;
+        }
+        if ready {
+            match self.platform.wallpaper.current() {
+                Err(error) => {
+                    outcomes.wallpaper(at, error);
+                    success = false;
+                }
+                Ok(current) => {
+                    let action = own_background::recover_group(
+                        own_background::GroupInput {
+                            changes: &BTreeMap::new(),
+                            screen: &current,
+                            last_applied: &self.state.last_applied,
+                            saved: self.state.own_background.as_ref(),
+                        },
+                        |p| known.get(p).copied().unwrap_or(false),
+                    );
+                    match action {
+                        own_background::Recovery::Nothing => {}
+                        own_background::Recovery::DropFallbacks => {
+                            for (d, _) in &pending {
+                                if current.pictures.contains_key(d) {
+                                    self.state.last_applied.own_missing.remove(d);
+                                }
+                            }
+                        }
+                        own_background::Recovery::Apply(step) => {
+                            for d in step.affected.keys() {
+                                self.state.last_applied.unfinished.insert(d.clone());
+                                self.state.last_applied.backgrounds.remove(d);
+                                self.state.last_applied.own_missing.remove(d);
+                            }
+                            if !self.save_state() {
+                                return false;
+                            }
+                            match self.restore_group(&step, round) {
+                                Err((error, _)) => {
+                                    outcomes.wallpaper(at, error);
+                                    success = false;
+                                }
+                                Ok(()) => {
+                                    for (d, _) in &pending {
+                                        if current.pictures.contains_key(d) {
+                                            self.state.last_applied.own_missing.remove(d);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            self.state.last_applied.own_missing.remove(&display);
+        }
+        if desired
+            .keys()
+            .any(|d| self.state.last_applied.unfinished.contains(d))
+        {
+            return success;
         }
         if self
             .state

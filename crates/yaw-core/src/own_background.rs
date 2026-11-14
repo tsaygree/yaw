@@ -1,21 +1,17 @@
 //! Pure preservation and restoration of the user's background (DESIGN.md §5.4).
 //!
-//! On every evaluation the engine first calls [`clear_ended_periods`] with the desired
-//! backgrounds, then derives [`changes`]; when they are empty it reads and applies nothing.
-//! Otherwise it reads the current screen; a failed read means no change. It calls
-//! [`take_over`] and persists the returned snapshot before applying anything. It maps the
-//! restore to the Wallpaper interface's small calls, starting Windows' slideshow only when the
-//! restore has a rotation, then applies the Picture/Color entries, records successful entries,
-//! including Own. The [`engine`](crate::engine) derives fallback problems from persisted markers
-//! at every check, including after a restart. The engine supplies
-//! the existence predicate and each display's background setting, and handles interface errors.
+//! The engine classifies fresh readings against prior snapshots and ownership markers, then saves
+//! a corrected snapshot before applying a group step. Global clears restore color throughout the
+//! group; pictures recover together when every required file exists. Genuine user changes defer
+//! destructive restores. Every affected display stays unfinished until the whole step succeeds.
 
-use std::collections::BTreeMap;
+use crate::appearance::{Color, Fit};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::interfaces::FailureKind;
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
-use crate::state::{AppliedBackground, DisplayKey, OwnBackground, WindowsRotation};
+use crate::state::{AppliedBackground, DisplayKey, LastApplied, OwnBackground, WindowsRotation};
 
 /// Snapshot to persist and any restoration needed before applying changed backgrounds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,37 +56,33 @@ pub fn take_over(
     saved: Option<&OwnBackground>,
     exists: impl FnMut(&Path) -> bool,
 ) -> Takeover {
-    if changes.is_empty()
-        || (saved.is_none() && changes.values().all(|value| *value == AppliedBackground::Own))
-    {
-        return Takeover {
-            snapshot: saved.cloned(),
-            restore: None,
-        };
-    }
-
-    let user_changed = screen.pictures.iter().any(|(display, picture)| {
-        last_applied.contains_key(display) && !shows_yaw(picture, screen, last_applied)
-    });
-    let shared = saved.filter(|_| !user_changed).unwrap_or(screen);
-    let mut snapshot = OwnBackground {
-        pictures: saved.map(|saved| saved.pictures.clone()).unwrap_or_default(),
-        fit: shared.fit,
-        color: shared.color,
-        rotation: shared.rotation.clone(),
+    let last = LastApplied {
+        backgrounds: last_applied.clone(),
+        ..LastApplied::default()
     };
-    for (display, picture) in &screen.pictures {
-        if !shows_yaw(picture, screen, last_applied) {
-            snapshot.pictures.insert(display.clone(), picture.clone());
-        }
-    }
-
-    let restore = changes
-        .values()
-        .any(|value| *value == AppliedBackground::Own)
-        .then(|| restore(changes, &snapshot, exists));
+    let result = take_over_group(
+        GroupInput {
+            changes,
+            screen,
+            last_applied: &last,
+            saved,
+        },
+        exists,
+    );
+    let restore = match result.step {
+        GroupAction::Apply(step) => result.snapshot.as_ref().map(|saved| Restore {
+            background: OwnBackground {
+                pictures: step.affected,
+                fit: saved.fit,
+                color: saved.color,
+                rotation: step.rotation,
+            },
+            missing: step.fallbacks,
+        }),
+        GroupAction::None | GroupAction::Defer => None,
+    };
     Takeover {
-        snapshot: Some(snapshot),
+        snapshot: result.snapshot,
         restore,
     }
 }
@@ -159,48 +151,260 @@ fn shows_yaw(
             })
 }
 
-fn restore(
-    changes: &BTreeMap<DisplayKey, AppliedBackground>,
-    snapshot: &OwnBackground,
-    mut exists: impl FnMut(&Path) -> bool,
-) -> Restore {
-    let spotlight = snapshot.rotation == Some(WindowsRotation::Spotlight);
-    let common = snapshot
+/// Connected readings and the persisted ownership markers used to classify them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupInput<'a> {
+    pub changes: &'a BTreeMap<DisplayKey, AppliedBackground>,
+    pub screen: &'a OwnBackground,
+    pub last_applied: &'a LastApplied,
+    pub saved: Option<&'a OwnBackground>,
+}
+/// One indivisible ownership step; persist all affected marks before its first call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupStep {
+    pub affected: BTreeMap<DisplayKey, Option<PathBuf>>,
+    pub fit: Option<Fit>,
+    pub color: Option<Color>,
+    pub rotation: Option<WindowsRotation>,
+    pub fallbacks: BTreeMap<DisplayKey, PathBuf>,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GroupAction {
+    None,
+    Defer,
+    Apply(GroupStep),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GroupTakeover {
+    pub snapshot: Option<OwnBackground>,
+    pub step: GroupAction,
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Recovery {
+    Nothing,
+    DropFallbacks,
+    Apply(GroupStep),
+}
+
+fn intended(saved: &OwnBackground, display: &DisplayKey) -> Option<PathBuf> {
+    saved
         .pictures
-        .values()
-        .next()
-        .filter(|first| snapshot.pictures.values().all(|picture| picture == *first))
+        .get(display)
+        .and_then(Clone::clone)
+        .or_else(|| saved.pictures.values().find_map(Clone::clone))
+}
+fn normalized(rotation: &Option<WindowsRotation>) -> Option<&WindowsRotation> {
+    rotation.as_ref().filter(|r| **r != WindowsRotation::Spotlight)
+}
+fn fallback(input: &GroupInput<'_>, display: &DisplayKey) -> bool {
+    input.last_applied.own_missing.get(display).is_some_and(|entry| {
+        input.screen.pictures.get(display) == Some(&None)
+            && input.screen.rotation.is_none()
+            && input.screen.color == entry.color
+    })
+}
+fn restored(input: &GroupInput<'_>, display: &DisplayKey) -> bool {
+    input.changes.get(display) != Some(&AppliedBackground::Own)
+        && !input.last_applied.unfinished.contains(display)
+        && input.last_applied.backgrounds.get(display) == Some(&AppliedBackground::Own)
+}
+fn user_display(input: &GroupInput<'_>, saved: &OwnBackground, display: &DisplayKey) -> bool {
+    let Some(picture) = input.screen.pictures.get(display) else {
+        return false;
+    };
+    if !restored(input, display) || input.changes.contains_key(display) {
+        return false;
+    }
+    if input.last_applied.own_missing.contains_key(display) {
+        return !fallback(input, display);
+    }
+    match &saved.rotation {
+        Some(WindowsRotation::Spotlight) => picture.is_some(),
+        Some(_) => false,
+        None => *picture != intended(saved, display),
+    }
+}
+fn user_shared(input: &GroupInput<'_>, saved: &OwnBackground, members: &BTreeSet<DisplayKey>) -> bool {
+    members.iter().any(|d| restored(input, d))
+        && (input.screen.fit != saved.fit
+            || input.screen.color != saved.color
+            || input.screen.rotation.as_ref() != normalized(&saved.rotation))
+}
+/// Preserve the corrected snapshot, then plan a restore against that same basis.
+pub fn take_over_group(input: GroupInput<'_>, mut exists: impl FnMut(&Path) -> bool) -> GroupTakeover {
+    let unchanged = || GroupTakeover {
+        snapshot: input.saved.cloned(),
+        step: GroupAction::None,
+    };
+    if input.changes.is_empty()
+        || (input.saved.is_none() && input.changes.values().all(|v| *v == AppliedBackground::Own))
+    {
+        return unchanged();
+    }
+    let connected: BTreeSet<_> = input
+        .screen
+        .pictures
+        .keys()
+        .chain(input.changes.keys())
         .cloned()
-        .flatten();
-    let mut background = OwnBackground {
-        pictures: BTreeMap::new(),
-        fit: snapshot.fit,
-        color: snapshot.color,
+        .collect();
+    let entering: BTreeSet<_> = input
+        .changes
+        .iter()
+        .filter(|(_, v)| **v == AppliedBackground::Own)
+        .map(|(d, _)| d.clone())
+        .collect();
+    let members: BTreeSet<_> = connected
+        .iter()
+        .filter(|d| entering.contains(*d) || (restored(&input, d) && !input.changes.contains_key(*d)))
+        .cloned()
+        .collect();
+    let shared_change = input.saved.is_some_and(|s| user_shared(&input, s, &members));
+    let user: BTreeSet<_> = connected
+        .iter()
+        .filter(|d| input.saved.is_some_and(|s| user_display(&input, s, d)))
+        .cloned()
+        .collect();
+    // Special color branches must protect the prior mode before capture can replace it.
+    if !entering.is_empty()
+        && input.saved.is_some_and(|saved| {
+            shared_change
+                || (!user.is_empty()
+                    && (saved.rotation == Some(WindowsRotation::Spotlight)
+                        || saved.pictures.values().all(Option::is_none)))
+        })
+    {
+        return GroupTakeover {
+            snapshot: input.saved.cloned(),
+            step: GroupAction::Defer,
+        };
+    }
+    let protected = |d: &DisplayKey, picture: &Option<PathBuf>| {
+        fallback(&input, d)
+            || shows_yaw(picture, input.screen, &input.last_applied.backgrounds)
+            || (input.saved.is_some()
+                && !entering.is_empty()
+                && members.contains(d)
+                && restored(&input, d)
+                && !user.contains(d)
+                && !shared_change)
+    };
+    let capture_shared = input
+        .screen
+        .pictures
+        .iter()
+        .any(|(d, p)| input.last_applied.backgrounds.contains_key(d) && !protected(d, p));
+    let shared = input.saved.filter(|_| !capture_shared).unwrap_or(input.screen);
+    let mut snapshot = OwnBackground {
+        pictures: input.saved.map(|s| s.pictures.clone()).unwrap_or_default(),
+        fit: shared.fit,
+        color: shared.color,
+        rotation: shared.rotation.clone(),
+    };
+    for (d, p) in &input.screen.pictures {
+        if !input.last_applied.unfinished.contains(d) && !protected(d, p) {
+            snapshot.pictures.insert(d.clone(), p.clone());
+        }
+    }
+    if entering.is_empty() {
+        return GroupTakeover {
+            snapshot: Some(snapshot),
+            step: GroupAction::None,
+        };
+    }
+    let spotlight = snapshot.rotation == Some(WindowsRotation::Spotlight);
+    let intended: BTreeMap<_, _> = members
+        .iter()
+        .map(|d| (d.clone(), intended(&snapshot, d)))
+        .collect();
+    let mut cache = BTreeMap::new();
+    let mut missing = false;
+    if !spotlight {
+        for p in intended.values().flatten() {
+            missing |= !*cache.entry(p.clone()).or_insert_with(|| exists(p));
+        }
+    }
+    let color_only = spotlight || missing || intended.values().all(Option::is_none);
+    if shared_change || (color_only && !user.is_empty()) {
+        return GroupTakeover {
+            snapshot: input.saved.cloned(),
+            step: GroupAction::Defer,
+        };
+    }
+    let affected = if color_only {
+        // Spotlight/all-empty need only entering targets; missing pictures require a global group clear.
+        let targets = if missing { &connected } else { &entering };
+        targets.iter().map(|d| (d.clone(), None)).collect()
+    } else {
+        intended
+            .iter()
+            .filter(|(d, _)| {
+                !user.contains(*d)
+                    && (entering.contains(*d) || input.last_applied.own_missing.contains_key(*d))
+            })
+            .map(|(d, p)| (d.clone(), p.clone()))
+            .collect()
+    };
+    let fallbacks = if missing && snapshot.rotation.is_none() {
+        intended
+            .into_iter()
+            .filter_map(|(d, p)| p.map(|p| (d, p)))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
+    let step = GroupStep {
+        affected,
+        fit: Some(snapshot.fit),
+        color: Some(snapshot.color),
         rotation: snapshot
             .rotation
             .clone()
-            .filter(|rotation| *rotation != WindowsRotation::Spotlight),
+            .filter(|r| *r != WindowsRotation::Spotlight),
+        fallbacks,
     };
-    let mut missing = BTreeMap::new();
-    for (display, value) in changes {
-        if *value != AppliedBackground::Own {
-            continue;
-        }
-        if spotlight {
-            background.pictures.insert(display.clone(), None);
-            continue;
-        }
-        let picture = snapshot.pictures.get(display).unwrap_or(&common).clone();
-        let picture = match picture {
-            Some(path) if !exists(&path) => {
-                if snapshot.rotation.is_none() {
-                    missing.insert(display.clone(), path);
-                }
-                None
-            }
-            picture => picture,
-        };
-        background.pictures.insert(display.clone(), picture);
+    GroupTakeover {
+        snapshot: Some(snapshot),
+        step: GroupAction::Apply(step),
     }
-    Restore { background, missing }
+}
+/// Recover connected fallback entries together, preserving fresh user changes.
+pub fn recover_group(input: GroupInput<'_>, mut exists: impl FnMut(&Path) -> bool) -> Recovery {
+    let entries: BTreeMap<_, _> = input
+        .last_applied
+        .own_missing
+        .iter()
+        .filter(|(d, _)| input.screen.pictures.contains_key(*d) && restored(&input, d))
+        .collect();
+    if entries.is_empty() {
+        return Recovery::Nothing;
+    }
+    let mut cache = BTreeMap::new();
+    if entries.values().any(|f| {
+        !*cache
+            .entry(f.picture.clone())
+            .or_insert_with(|| exists(&f.picture))
+    }) {
+        return Recovery::Nothing;
+    }
+    let members = entries.keys().map(|d| (*d).clone()).collect();
+    if input.saved.is_some_and(|s| user_shared(&input, s, &members)) {
+        return Recovery::DropFallbacks;
+    }
+    let affected: BTreeMap<_, _> = entries
+        .iter()
+        .filter(|(d, _)| fallback(&input, d))
+        .map(|(d, f)| ((*d).clone(), Some(f.picture.clone())))
+        .collect();
+    if affected.is_empty() {
+        Recovery::DropFallbacks
+    } else {
+        Recovery::Apply(GroupStep {
+            affected,
+            fit: None,
+            color: None,
+            rotation: None,
+            fallbacks: BTreeMap::new(),
+        })
+    }
 }

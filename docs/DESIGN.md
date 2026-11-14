@@ -527,7 +527,13 @@ restores what it found, and attempts restoration on panic too.
 
 ### 5.2 Background
 
-Uses the `IDesktopWallpaper` COM interface.
+Uses the `IDesktopWallpaper` COM interface with a per-call COM apartment guard compatible with
+an existing caller apartment. Every mutation confirms its native read-back immediately, then at
+50 ms intervals for at most 101 reads (5 seconds); a read error returns immediately. Timeout and
+Explorer/RPC unavailability are short-lived NotReady failures. Unknown displays are lasting NotFound.
+Monitor keys are the first eight SHA-256 bytes of the ASCII-lowercased UTF-8 monitor path, as sixteen
+lower-case hex digits. Enumeration includes positive monitor rectangles; empty rectangles and invalid
+monitor IDs mean disconnected, while other monitor-query errors fail the entire enumeration.
 
 | YAW fit | `DESKTOP_WALLPAPER_POSITION` |
 |---|---|
@@ -538,8 +544,9 @@ Uses the `IDesktopWallpaper` COM interface.
 | Center | `DWPOS_CENTER` |
 | Span | `DWPOS_SPAN` |
 
-- **Picture:** `SetPosition(fit)`, then `SetWallpaper(null, path)`. Passing `null`
-  applies it to all monitors.
+- **Picture:** validate the picture with WIC, then set the shared fit and empty-space color.
+  Set the picture per display; use a null monitor target when every other attached display already
+  reads the exact same path. Preserve the path's UTF-16 spelling without normalization.
 - **Empty space color (F9):** with Fit or Center, `SetBackgroundColor(color)` fills the
   space around the picture. Defaults: white for Light, black for Dark.
 - **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`. The
@@ -595,10 +602,13 @@ the background on screen and applies their result.
 - **Snapshot:** just before YAW changes a background, it reads the one on screen **per
   display** (already in v1, since a user may have set per-display wallpapers in Windows):
   picture path per display, Windows' fit and background color, and whether Windows' own
-  slideshow or Windows Spotlight was on (with its folder and settings).
+  slideshow or Windows Spotlight was on. One slideshow shell item (normally a folder) and
+  multiple individually selected pictures are saved losslessly, with their order, interval and shuffle.
+  Restart skips deleted selected pictures; an entirely missing selection fails as NotFound.
   - `IDesktopWallpaper` doesn't report Spotlight (risk test 3, §11), so YAW reads Spotlight's
     own setting (`DesktopSpotlight\Settings\EnabledState`). That value is undocumented, so YAW
-    only reads it and never writes it; if it's missing, Spotlight counts as off.
+    only reads its DWORD and never writes it; nonzero means on, and a missing key/value or
+    another registry type means off. Other registry failures propagate. BackgroundType is not read.
   - YAW recognises its own backgrounds by comparing with what it last applied: a display
     shows YAW's background if it shows one of those pictures, or no picture and one of those
     colors, with Windows' slideshow and Spotlight off. Fit and empty-space color aren't
@@ -620,10 +630,21 @@ the background on screen and applies their result.
   roll back. Until retry finishes, that display's half-changed picture is never saved as the
   user's; while any unfinished display is connected, the snapshot's shared fit, color and rotation
   stay frozen too. Disconnected displays retain their marks and saved pictures until they return.
-- **Restore:** when a "Don't change" period starts on a display, YAW applies the snapshot
-  there: the display's saved picture (or none, showing the saved color), Windows' fit and
-  color, and Windows' slideshow if it was on. A display the snapshot doesn't know gets the
-  picture all saved displays share, or none if they differ.
+- **Restore:** connected displays entering or already in "Don't change" form one group.
+  A display uses its saved picture, or the first nonempty saved picture in display-key order when
+  unknown or saved without a picture. Fit, color and any Windows slideshow are restored too.
+  Windows clears every display to expose its shared color, so if any intended picture is missing,
+  every connected display receives the saved color. Otherwise pictures are restored on entering
+  and fallback displays. There is no mixed picture/color restore.
+- **Group ownership:** classify user changes against the prior snapshot before correcting it and
+  planning calls. Fallback readings retain their saved pictures and shared values, including on
+  leaving the period. Unchanged Spotlight fallbacks retain Spotlight when another display joins.
+  A clear defers quietly on any user change; a picture restore defers on a shared change and skips
+  user-changed restored displays. Deferred work keeps the prior snapshot, makes no calls or marks,
+  reports no wallpaper failure, and retries on the next check. Genuine changes are captured when
+  the period ends. Persist unfinished marks for every affected display before the first call;
+  finish the entire group only after the final call succeeds. Failed restores and recoveries retry
+  from that snapshot after a check or restart, without capturing half-applied readings.
 - **Spotlight can't be restored:** no documented call turns Windows Spotlight on; only
   Settings can (risk test 3, §11). The snapshot still records that Spotlight was on. When it
   was, YAW shows the saved color, with no picture, on every display it restores, including
@@ -638,16 +659,18 @@ the background on screen and applies their result.
 - **The user's changes win:** if the user changes the background during a "Don't change"
   period, YAW doesn't touch it. The next time YAW takes over, that background becomes the new
   snapshot.
-- **Missing file:** if a saved picture no longer exists, YAW restores the saved color on that
-  display and shows a problem (§4.5) at that display's background setting, until the picture is
-  back or the period ends. With Windows' slideshow on there's no problem: Windows picks its
-  own pictures. With Spotlight on, no picture is restored, so only the Spotlight problem applies.
-  YAW saves the missing path and the exact fallback color. At every check it looks for that file;
-  when it returns, a fresh reading must show a connected display with no picture, no rotation
-  and that exact color before YAW restores only the picture. Another picture, color, slideshow
-  or Spotlight is the user's change and stays; the entry and problem clear either way once the
-  file returns. Failed readings or operations defer recovery. Missing-picture and Spotlight
-  problems are derived from saved state, so they reappear after a restart of the same period.
+- **Missing file:** a missing intended picture makes the whole group use the saved color and
+  carry fallback entries for every intended picture. Show OwnPictureMissing at each affected
+  setting, deduplicated for shared settings. Windows slideshow fallbacks have no missing-picture
+  entries; Spotlight uses only its own problem. At each check, wait quietly until every connected
+  entry's file is known to exist; unknown existence also waits without reading the desktop.
+  Then classify one fresh reading. A shared user change drops connected entries without calls;
+  otherwise restore only unchanged fallback displays, without shared fit/color calls. User-changed
+  displays stay untouched; successful recovery drops every connected entry. Disconnected entries
+  stay for later. Reading or attempted mutation failures defer recovery. Persist all recovery
+  targets as unfinished before mutation; a failure retries them as a complete restore. Preserve
+  an existing missing-picture problem while work is unfinished. Problems derive from persisted
+  state and reappear after restart in the same period.
 - **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
@@ -954,7 +977,7 @@ shown.)
   instants; a timed pause stores its end instant, while a manual switch and a next-switch
   pause store a `since` anchor and the rules recalculate their next scheduled switch;
 - the snapshot of the user's own background (§5.4): an optional picture per display,
-  Windows' shared fit and color, and its optional slideshow or Spotlight rotation;
+  Windows' shared fit and color, and its optional rotation: Windows' slideshow of a folder or of chosen pictures, or Spotlight;
 - what YAW last applied: theme and background per display (§6.2), with `own` marking a
   restored snapshot rather than duplicating it. `lastApplied.unfinished` lists displays
   whose change has been prepared but not finished; `lastApplied.ownMissing` maps a display
@@ -1337,3 +1360,4 @@ v0.1 (M4).
 | 2026-11-14 | Storage errors, including serialization, share one notice and count once per failing message, with lasting errors taking precedence. It clears only on a clean message with both files read and no pending save or set-aside. Next background works during a pause using the on-screen theme's current slideshow settings, restarts its timer and preserves the theme, pause and active manual rule; automatic movement still waits for resume. |
 | 2026-11-14 | The pure UI contract routes path-free commands and projects read-only per-theme snapshots with evaluated status text and scan-derived counts. Core integration tests regenerate committed TypeScript and browser fixtures; shell wiring and displays follow separately. |
 | 2026-11-14 | The theme adapter leaves completed writes in place on failure and lets the engine retry; its scratch constructor stays beneath HKCU\Software\YawTest without broadcasting. Desktop tests use ignored per-area targets and run only on request with the maintainer present. |
+| 2026-11-14 | Windows wallpaper calls confirm native read-back for up to five seconds. Slideshow snapshots retain every selected shell item. Own restores use pictures throughout the connected group or color throughout; missing pictures recover together, user changes defer destructive work, and every group target is persisted unfinished until all calls succeed. |

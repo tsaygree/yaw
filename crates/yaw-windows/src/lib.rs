@@ -7,6 +7,7 @@
 //! `folder` implements filesystem queries, `picture` provides WIC probes and in-memory PNG
 //! thumbnails, and `failure` maps Windows errors to core labels.
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
+//! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.
 
 #[cfg(windows)]
 mod com;
@@ -18,3 +19,5 @@ pub mod folder;
 pub mod picture;
 #[cfg(windows)]
 pub mod theme;
+#[cfg(windows)]
+pub mod wallpaper;

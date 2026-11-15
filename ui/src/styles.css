@@ -1,7 +1,7 @@
-:root {
-  color-scheme: light dark;
-  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-}
+/* The common style entry of both builds: the Windows 11 style layer (DESIGN.md §9.6). */
+@import "./style/tokens.css";
+@import "./style/base.css";
+@import "./style/controls.css";
 
 .placeholder {
   margin: 48px;

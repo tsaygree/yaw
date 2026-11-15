@@ -1,0 +1,47 @@
+/* Windows 11 tokens (DESIGN.md §9.6): the mockup's colors as light and dark pairs. The root follows the system
+   color scheme; .t-light and .t-dark force one scheme on their subtree, which resolves the same tokens. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(rgba(243, 243, 243, 0.82), rgba(32, 32, 32, 0.84));
+  --bg-solid: light-dark(#f3f3f3, #202020);
+  --card: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05));
+  --card-solid: light-dark(#fbfbfb, #2b2b2b);
+  --stroke: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+  --stroke2: light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.14));
+  --text: light-dark(#1a1a1a, #fff);
+  --text2: light-dark(#5c5c5c, #c8c8c8);
+  --text3: light-dark(#8b8b8b, #9d9d9d);
+  --accent: light-dark(#005fb8, #60cdff);
+  --accent-hover: light-dark(#1a6fc0, #5bbde8);
+  --on-accent: light-dark(#fff, #000);
+  --ctrl: light-dark(rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.06));
+  --ctrl-hover: light-dark(rgba(249, 249, 249, 0.55), rgba(255, 255, 255, 0.09));
+  --ctrl-stroke: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.07));
+  --ctrl-bottom: light-dark(rgba(0, 0, 0, 0.17), rgba(255, 255, 255, 0.1));
+  --hover: light-dark(rgba(0, 0, 0, 0.045), rgba(255, 255, 255, 0.06));
+  --press: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.04));
+  --seg: light-dark(rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0.22));
+  --seg-on: light-dark(#fff, rgba(255, 255, 255, 0.1));
+  --menu: light-dark(rgba(249, 249, 249, 0.95), rgba(44, 44, 44, 0.96));
+  --tb: light-dark(rgba(238, 238, 238, 0.84), rgba(28, 28, 28, 0.86));
+  --tl-night: light-dark(#3b4a7c, #3a4888);
+  --warn: light-dark(#c42b1c, #ff99a4);
+  --info: light-dark(#f6f6f6, rgba(255, 255, 255, 0.04));
+  --focus: light-dark(rgba(0, 0, 0, 0.9), #fff);
+
+  /* Mica's solid color; the settings window's Mica effect will make the page background transparent. */
+  --window-bg: var(--bg-solid);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --disp: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --radius-control: 4px;
+  --radius-seg: 6px;
+  --radius-card: 8px;
+}
+
+.t-light {
+  color-scheme: light;
+}
+
+.t-dark {
+  color-scheme: dark;
+}

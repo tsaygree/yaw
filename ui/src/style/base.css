@@ -1,0 +1,244 @@
+/* The window, cards and text (DESIGN.md §9.6), adapted from the mockup's base rules. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  font: 14px / 1.43 var(--font);
+  color: var(--text);
+  background: var(--window-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+svg {
+  flex: none;
+}
+
+[hidden] {
+  display: none;
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+/* ---------- window ---------- */
+.window {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 20px 20px;
+}
+
+.content::-webkit-scrollbar {
+  width: 12px;
+}
+
+.content::-webkit-scrollbar-thumb {
+  background: var(--stroke2);
+  border-radius: 6px;
+  border: 4px solid transparent;
+  background-clip: content-box;
+}
+
+/* ---------- text and cards ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-card);
+}
+
+.muted {
+  color: var(--text2);
+}
+
+.small {
+  font-size: 12px;
+}
+
+.b {
+  font-weight: 600;
+}
+
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inline.wrap {
+  flex-wrap: wrap;
+}
+
+.gap {
+  width: 14px;
+}
+
+.warn {
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.h2 {
+  font: 600 16px / 1.3 var(--disp);
+}
+
+/* ---------- schedule ---------- */
+.sched {
+  padding: 14px 16px 12px;
+  margin-top: 2px;
+}
+
+.status {
+  color: var(--text2);
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status.paused {
+  color: var(--text);
+}
+
+/* Problems: warning lines under the status. */
+.problems {
+  list-style: none;
+  margin-top: 4px;
+}
+
+.problems li + li {
+  margin-top: 2px;
+}
+
+/* ---------- theme cards ---------- */
+.cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.theme {
+  padding: 16px;
+  transition: border-color 0.3s;
+}
+
+.theme.active {
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.th-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 20px / 1.2 var(--disp);
+}
+
+.pill {
+  font: 600 11px / 1.2 var(--font);
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.pill.grey {
+  background: var(--text3);
+  color: var(--bg-solid);
+}
+
+@media (width < 960px) {
+  .cols {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- setting rows (the controls page; the theme editors later) ---------- */
+.controls-card {
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.controls-card:first-child {
+  margin-top: 2px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--stroke);
+  padding-top: 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  min-height: 38px;
+}
+
+.row > .lbl {
+  color: var(--text2);
+}
+
+.row.full {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 4px 0;
+}
+
+.controls-card > .rows {
+  margin-top: 10px;
+}
+
+/* ---------- motion and focus ---------- */
+/* The id outranks every class rule, so no animation or transition of the window survives. */
+@media (prefers-reduced-motion: reduce) {
+  #root *,
+  #root *::before,
+  #root *::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+.btn:focus-visible,
+.tog:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.seg label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}

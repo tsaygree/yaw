@@ -1,0 +1,112 @@
+import { createEffect, createSignal, createUniqueId, For, onCleanup } from 'solid-js';
+import { Chevron } from './icons';
+import { listboxAction, moveHighlight, openHighlight } from './listbox';
+import type { Choice } from './Segmented';
+
+/**
+ * YAW's own dropdown: a combobox box with a listbox below it. It shows `props.value` and reports a different
+ * enabled choice; only whether the list is open and which option is highlighted are its own. DOM focus stays on
+ * the box; the highlighted option is its active descendant.
+ */
+export function Dropdown<T extends string>(props: {
+  options: readonly Choice<T>[];
+  value: T;
+  onChange: (value: T) => void;
+  label: string;
+  defaultOpen?: boolean;
+}) {
+  const id = createUniqueId();
+  const listId = `${id}-list`;
+  const optionId = (index: number) => `${id}-option-${index}`;
+  const disabled = () => props.options.map((option) => option.disabled === true);
+  const selected = () => props.options.findIndex((option) => option.value === props.value);
+  const [open, setOpen] = createSignal(false);
+  const [highlight, setHighlight] = createSignal(-1);
+  let root: HTMLDivElement | undefined;
+  let box: HTMLDivElement | undefined;
+
+  const show = () => {
+    setHighlight(openHighlight(disabled(), selected()));
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
+  const choose = (index: number) => {
+    const option = props.options[index];
+    if (option === undefined || option.disabled === true) return;
+    close();
+    box?.focus();
+    if (option.value !== props.value) props.onChange(option.value);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    const action = listboxAction(open(), event.key, event.altKey);
+    if (action === null) return;
+    if (event.key !== 'Tab') event.preventDefault();
+    if (action === 'open') show();
+    else if (action === 'close') {
+      close();
+      if (event.key !== 'Tab') box?.focus();
+    } else if (action === 'choose') choose(highlight());
+    else setHighlight(moveHighlight(disabled(), highlight(), action));
+  };
+
+  if (props.defaultOpen === true) show();
+
+  // While open only: a pointer press outside the dropdown closes the list without a change.
+  createEffect(() => {
+    if (!open()) return;
+    const outside = (event: PointerEvent) => {
+      if (!(event.target instanceof Node) || !root?.contains(event.target)) close();
+    };
+    document.addEventListener('pointerdown', outside);
+    onCleanup(() => document.removeEventListener('pointerdown', outside));
+  });
+
+  return (
+    <div class="sel" ref={root}>
+      <div
+        ref={box}
+        class="field"
+        role="combobox"
+        tabIndex={0}
+        aria-label={props.label}
+        aria-haspopup="listbox"
+        aria-expanded={open() ? 'true' : 'false'}
+        aria-controls={listId}
+        aria-activedescendant={open() && highlight() >= 0 ? optionId(highlight()) : undefined}
+        onClick={() => (open() ? close() : show())}
+        onKeyDown={onKeyDown}
+      >
+        {props.options[selected()]?.label ?? ''}
+        <Chevron />
+      </div>
+      <div
+        class="menu"
+        id={listId}
+        role="listbox"
+        aria-label={props.label}
+        hidden={!open()}
+        onPointerDown={(event) => event.preventDefault()}
+      >
+        <For each={props.options}>
+          {(option, index) => (
+            <div
+              id={optionId(index())}
+              role="option"
+              tabIndex={-1}
+              aria-selected={option.value === props.value ? 'true' : 'false'}
+              aria-disabled={option.disabled === true ? 'true' : 'false'}
+              classList={{ highlight: highlight() === index() }}
+              onPointerMove={() => {
+                if (option.disabled !== true) setHighlight(index());
+              }}
+              onClick={() => choose(index())}
+              onKeyDown={onKeyDown}
+            >
+              {option.label}
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
+  );
+}

@@ -76,6 +76,16 @@ export function pageUrl(origin, name) {
   return `${origin}/browser.html?fixture=${encodeURIComponent(name)}`;
 }
 
+export function controlsUrl(origin) {
+  return `${origin}/browser.html?page=controls`;
+}
+
+export function controlsFindings(dom) {
+  return dom.includes('data-page="controls"')
+    ? []
+    : ['controls: the controls page is missing from the rendered page'];
+}
+
 export function renderFindings(name, snapshot, dom) {
   const escapeText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const findings = [];
@@ -248,20 +258,25 @@ async function main() {
       server.listen(0, '127.0.0.1', resolve);
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
+    // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6. The name
+    // "controls" is reserved for that page's output files.
+    const pages = selected.map((name) => ({
+      name,
+      url: pageUrl(origin, name),
+      check: (dom) => renderFindings(name, fixtures.get(name), dom),
+    }));
+    if (options.fixtures.length === 0)
+      pages.push({ name: 'controls', url: controlsUrl(origin), check: controlsFindings });
     let run = 0;
-    for (const name of selected) {
+    for (const { name, url, check } of pages) {
       for (const kind of ['dom', 'light', 'dark']) {
         const scheme = kind === 'dark' ? 'dark' : 'light';
         const label = `${name}/${scheme}/${kind}`;
         try {
           const profile = path.join(temp, `profile-${run++}`);
           const screenshot = kind === 'dom' ? null : path.join(temp, `${name}-${scheme}.png`);
-          const dom = await runEdge(
-            browser,
-            edgeArgs({ profile, url: pageUrl(origin, name), scheme, screenshot }),
-            label,
-          );
-          if (kind === 'dom') findings.push(...renderFindings(name, fixtures.get(name), dom));
+          const dom = await runEdge(browser, edgeArgs({ profile, url, scheme, screenshot }), label);
+          if (kind === 'dom') findings.push(...check(dom));
           else {
             if (!(await stat(screenshot)).isFile() || (await stat(screenshot)).size === 0)
               throw new Error('fresh screenshot is missing or empty');

@@ -485,6 +485,8 @@ maintainer at the PC, run one file at a time:
 The visual check runs `node scripts/screenshots.mjs --out <folder outside the repository>`. It builds browser
 mode, serves it on 127.0.0.1 with the app's CSP, checks in headless Edge that each fixture shows its status and
 problem texts, and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
+A run without `--fixture` also checks that the controls page (§9.6) renders and saves it as `controls-light.png`
+and `controls-dark.png`.
 The screenshots never go into the repository (§8).
 
 | Rule | Check | Where |
@@ -1204,6 +1206,43 @@ With two or more displays, each theme column ends with a **Displays** list:
 
 With one display there is no list, and the window is the single-display one.
 
+### 9.6 Style and controls
+
+The window's look is a style layer in `ui/src/style/`, so other platforms can get their own later. Windows 11 is
+the first:
+
+- **Colors:** the mockup's tokens, each with a light and a dark value. The window follows the Windows app theme
+  through the webview's color scheme, so it switches along with the desktop. A preview can force one theme on its
+  part of the window.
+- **Type and spacing:** Segoe UI Variable (Text for body text, Display for headings), 14 px body text, and the
+  mockup's sizes, spacing and corners. Buttons, switches, segmented controls and dropdowns show a focus ring when
+  used from the keyboard; number fields show an accent bottom border. There is no animation when Windows asks for
+  reduced motion.
+- **Window background:** the page paints Mica's solid color (#F3F3F3 light, #202020 dark). The Mica effect itself
+  comes with the settings window, which then makes the page background transparent.
+- **No inline styles:** the CSP allows only YAW's own style sheets (§4.6), so state shows through classes and
+  attributes.
+- **Columns:** Light and Dark stand side by side; in a window narrower than 960 px they stack.
+
+The base controls in `ui/src/controls/` are YAW's own: button, toggle switch, segmented control, dropdown (YAW's
+own list, not the browser's) and number input. Each shows the value it is given, which comes from the snapshot,
+and reports what the user chose; only a dropdown's open list and a number input's draft are their own.
+
+- **Segmented control:** a group of radio buttons; the arrow keys move the choice.
+- **Dropdown:** Enter, Space, Alt+Down or an arrow key opens the list at the selected option; the arrow keys, Home
+  and End move over the options that can be chosen; Enter or Space chooses; Esc, Tab or a click outside closes the
+  list without a change.
+- **Number input** (the editing feel of §4.3): while the user types, the field keeps the typed text as a draft,
+  and snapshots don't overwrite it. 300 ms after typing stops, or on release (Enter, or focus leaving the field),
+  a valid changed value is sent once, compared with the value shown at the start of the edit until the first
+  send, and with the last value sent afterwards. Returning to the starting value after sending another value
+  sends it too. Text that isn't a whole number in range is marked and never sent. Release or Esc drops the typed
+  draft; a value already sent stays sent. While its latest reply is pending the field shows the last value sent,
+  then shows the current snapshot value. Repeated release or Esc while waiting changes nothing. Up and Down step
+  by 1 within the range.
+
+Browser mode shows every control on one page, `browser.html?page=controls`, for the visual check (§4.7).
+
 ## 10. User flows
 
 1. **First run:** install, and settings opens with the defaults (§7). The user sets times
@@ -1406,3 +1445,4 @@ v0.1 (M4).
 | 2026-11-14 | System events use a hidden top-level window on their own thread and a nonblocking shell sink. Startup requires a known initial lock state; existing engine messages map wake, lock, unlock/logon, clock and display notifications. An owned event stops the worker independently of message posting. The shell retries failed startup and restarts ended workers. Repeats are harmless; the minute check does not reconstruct lock state or bypass jiff's system-zone cache. |
 | 2026-11-15 | Read the Windows build through RtlGetVersion and report HDR wallpaper support from build 26100 (Windows 11 24H2). All six fits are available on every supported Windows build, so the capability report has no fit field. |
 | 2026-11-15 | Browser mode is a second page built only on request. Its fake backend records commands and answers with the fixture unchanged. The screenshot script serves it with the app's CSP, checks each fixture's texts and screenshots every fixture in light and dark with headless Edge. |
+| 2026-11-15 | The Windows 11 style layer keeps the mockup's color tokens as light and dark pairs that follow the system theme, with no inline styles under the CSP. The base controls are YAW's own, the dropdown included. A number input sends a valid value 300 ms after typing stops or on release, and never an invalid one. |

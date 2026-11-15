@@ -518,8 +518,8 @@ function trayStatus() {
 }
 function switchTo(x) {
   if (!S.running) return;
-  if (S.paused) { S.frozen = x; S.applyOnce = true; return; } // an explicit switch applies even while paused
-  S.override = x === scheduled() ? null : { theme: x, seg: scheduled() };
+  S.override = x === scheduled() ? null : { theme: x, seg: scheduled() }; // stored the same way while paused, so it stays after Resume
+  if (S.paused) { S.frozen = x; S.applyOnce = true; } // while paused: applied once, the pause stays
 }
 function pause(kind) {
   S.frozen = eff();

@@ -2,6 +2,7 @@
 target/
 node_modules/
 ui/dist/
+ui/dist-browser/
 src-tauri/gen/
 
 # Test and coverage output

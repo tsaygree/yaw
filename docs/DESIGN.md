@@ -298,7 +298,12 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   UTC, a fixed date and synthetic forward-slash paths make the output deterministic on every OS.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
-- **Deferred:** displays and per-display commands/previews (M4), thumbnails, browser backend, Tauri wiring,
+- **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
+  of Rust; `?fixture=<name>` picks one of the fixtures above (default `normal`). The fake answers every command
+  with its current snapshot, unchanged, and records the command; it doesn't imitate the engine, because the UI
+  never works out state. Only `vite build --mode browser` builds it (into `ui/dist-browser/`); the app's build
+  contains neither the fake nor the fixtures.
+- **Deferred:** displays and per-display commands/previews (M4), thumbnails, Tauri wiring,
   dialogs, autostart, clipboard and recent-color bookkeeping. v1 exposes only shared per-theme previews
   and the existing HDR capability.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
@@ -469,13 +474,18 @@ YAW writes no logs. A problem is state, not a log line.
 | UI unit (Vitest) | Color math, timeline math, input drafts, state from snapshots | UI tasks, CI | seconds |
 | Windows layer | Registry code against a scratch key (`HKCU\Software\YawTest\…`), never the real theme key; folder scan on temp folders; WIC decoding of generated images | Release gate, CI (Windows) | ~1 min |
 | Desktop tests (opt-in) | Real theme switch and real wallpaper per display; they save and restore the desktop | Only on request, with the maintainer at the PC: milestones and Windows-layer tasks | minutes |
-| Visual check | Headless Edge screenshots of the UI's browser mode for each fixture state, compared with the mockup by the Tester agent (no pixel diff) | UI tasks | minutes |
+| Visual check | Headless Edge screenshots of the UI's browser mode for each fixture state, in light and dark, compared with the mockup by the Tester agent (no pixel diff) | UI tasks | minutes |
 | Manual acceptance | Taskbar and Explorer refresh, flicker, notifications, HDR, zero network connections | Each milestone | ~15 min |
 
 Desktop tests are the tests in `crates/yaw-windows/tests/desktop_<area>.rs`; each is marked
 `#[ignore]`, so `cargo test` and `scripts/check.mjs` skip them. Only on request, with the
 maintainer at the PC, run one file at a time:
 `cargo test -p yaw-windows --test desktop_<area> -- --ignored --test-threads=1`.
+
+The visual check runs `node scripts/screenshots.mjs --out <folder outside the repository>`. It builds browser
+mode, serves it on 127.0.0.1 with the app's CSP, checks in headless Edge that each fixture shows its status and
+problem texts, and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
+The screenshots never go into the repository (§8).
 
 | Rule | Check | Where |
 |---|---|---|
@@ -1395,3 +1405,4 @@ v0.1 (M4).
 | 2026-11-14 | Windows wallpaper calls confirm native read-back for up to five seconds. Slideshow snapshots retain every selected shell item. Own restores use pictures throughout the connected group or color throughout; missing pictures recover together, user changes defer destructive work, and every group target is persisted unfinished until all calls succeed. |
 | 2026-11-14 | System events use a hidden top-level window on their own thread and a nonblocking shell sink. Startup requires a known initial lock state; existing engine messages map wake, lock, unlock/logon, clock and display notifications. An owned event stops the worker independently of message posting. The shell retries failed startup and restarts ended workers. Repeats are harmless; the minute check does not reconstruct lock state or bypass jiff's system-zone cache. |
 | 2026-11-15 | Read the Windows build through RtlGetVersion and report HDR wallpaper support from build 26100 (Windows 11 24H2). All six fits are available on every supported Windows build, so the capability report has no fit field. |
+| 2026-11-15 | Browser mode is a second page built only on request. Its fake backend records commands and answers with the fixture unchanged. The screenshot script serves it with the app's CSP, checks each fixture's texts and screenshots every fixture in light and dark with headless Edge. |

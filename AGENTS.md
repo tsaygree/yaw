@@ -15,7 +15,7 @@ limits" list in the same PR, with what YAW does about it.
 | `crates/yaw-windows` | Windows implementations of the core's interfaces; `examples/` = risk tests | Thin: behaviour belongs in the core. Never depends on Tauri. |
 | `src-tauri` (crate `yaw`) | App shell: tray, engine thread, settings window, the one Tauri command | The only crate that uses Tauri. |
 | `ui` | SolidJS + TypeScript + Vite settings window | Displays state only; never calculates status or sends file paths. |
-| `scripts` | Checks (`check.mjs` and the guardrails), icon generator | Node only, no dependencies. |
+| `scripts` | Checks (`check.mjs` and the guardrails), icon generator, screenshot tool for the visual check (`screenshots.mjs`) | Node only, no dependencies. |
 
 ## Architecture rules
 

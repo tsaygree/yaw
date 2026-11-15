@@ -545,13 +545,19 @@ restores what it found, and attempts restoration on panic too.
 
 ### 5.2 Background
 
-Uses the `IDesktopWallpaper` COM interface with a per-call COM apartment guard compatible with
-an existing caller apartment. Every mutation confirms its native read-back immediately, then at
-50 ms intervals for at most 101 reads (5 seconds); a read error returns immediately. Timeout and
-Explorer/RPC unavailability are short-lived NotReady failures. Unknown displays are lasting NotFound.
-Monitor keys are the first eight SHA-256 bytes of the ASCII-lowercased UTF-8 monitor path, as sixteen
-lower-case hex digits. Enumeration includes positive monitor rectangles; empty rectangles and invalid
-monitor IDs mean disconnected, while other monitor-query errors fail the entire enumeration.
+Uses the `IDesktopWallpaper` COM interface. Each call sets up COM for itself, and also works
+on a thread that has already set COM up in another way.
+
+A change counts as done only once Windows reports it back: YAW reads the setting at once,
+then every 50 ms, up to 101 readings (5 seconds). A reading that fails ends the call with its
+error. A change that doesn't show in time, or Explorer not running or not answering, is a
+short-lived failure ("not ready", §4.5); a display that isn't connected is a lasting one
+("not found").
+
+YAW lists the displays with their rectangles: a rectangle of positive size means connected,
+an empty one or an unknown monitor ID means not connected, and any other error fails the
+whole list. A display's key (§6.7) is a SHA-256 hash of its monitor path, in UTF-8 with ASCII
+letters in lower case: the first eight bytes of the hash, as sixteen lower-case hex digits.
 
 | YAW fit | `DESKTOP_WALLPAPER_POSITION` |
 |---|---|
@@ -562,9 +568,10 @@ monitor IDs mean disconnected, while other monitor-query errors fail the entire 
 | Center | `DWPOS_CENTER` |
 | Span | `DWPOS_SPAN` |
 
-- **Picture:** validate the picture with WIC, then set the shared fit and empty-space color.
-  Set the picture per display; use a null monitor target when every other attached display already
-  reads the exact same path. Preserve the path's UTF-16 spelling without normalization.
+- **Picture:** YAW sets Windows' shared fit and empty-space color, then the picture on each
+  display; each picture call first checks the file with WIC. When every other connected
+  display already shows exactly that path, YAW sets it on all displays at once (a null
+  monitor ID). The path is passed exactly as spelled, with no normalising.
 - **Empty space color (F9):** with Fit or Center, `SetBackgroundColor(color)` fills the
   space around the picture. Defaults: white for Light, black for Dark.
 - **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`. The
@@ -995,7 +1002,8 @@ shown.)
   instants; a timed pause stores its end instant, while a manual switch and a next-switch
   pause store a `since` anchor and the rules recalculate their next scheduled switch;
 - the snapshot of the user's own background (§5.4): an optional picture per display,
-  Windows' shared fit and color, and its optional rotation: Windows' slideshow of a folder or of chosen pictures, or Spotlight;
+  Windows' shared fit and color, and an optional rotation: Windows' slideshow of a folder
+  or of chosen pictures, or Spotlight;
 - what YAW last applied: theme and background per display (§6.2), with `own` marking a
   restored snapshot rather than duplicating it. `lastApplied.unfinished` lists displays
   whose change has been prepared but not finished; `lastApplied.ownMissing` maps a display

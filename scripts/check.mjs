@@ -65,7 +65,8 @@ export const STEPS = {
   },
   'rust-test': {
     what: `Rust tests (${WINDOWS ? 'workspace' : 'portable crates'})`,
-    run: () => [cargo('test', ...crates, '--locked')],
+    // Run every test target after a failure; Cargo still returns a failing status.
+    run: () => [cargo('test', ...crates, '--locked', '--no-fail-fast')],
   },
   'core-coverage': {
     what: 'yaw-core line coverage of at least 90%',

@@ -161,7 +161,11 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 ```
 
 - **One engine thread owns everything:** config, state, problems and the Windows calls. COM
-  is initialized there once. Everything else only sends it messages, so there are no locks.
+  is initialized there once, in an explicit multithreaded apartment, before the clock, factory,
+  engine or event source runs. Startup waits for apartment entry and returns an error if it fails.
+  The apartment remains until the source and engine objects have been disposed of on that thread.
+  The `yaw_shell` library owns the worker; its factory creates fresh adapters and randomness there,
+  so platform objects never cross threads. Everything else only sends it messages, so there are no locks.
 
   ```
   loop {
@@ -176,7 +180,11 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 - **Crash-safe:** config and state are written the moment they change; nothing is saved on
   exit. Killing the process, a power cut or signing out loses nothing.
 - **Safety check:** the engine wakes at least once a minute, even with no messages. Because
-  of the rule in §6.2, a check that finds nothing new does nothing.
+  of the rule in §6.2, a check that finds nothing new does nothing. The unbounded inbox carries
+  all engine messages and an explicit stop request. A timeout becomes Tick. Waits preserve
+  subsecond deadlines and clamp past deadlines to zero and distant deadlines to 60 seconds.
+  After initialization and each handled message, the runner reports a full snapshot through a
+  callback; wiring that callback to the tray and window follows separately. Stop joins the worker.
 - **Messages:** tick, wake, lock, unlock, clock or time-zone change, displays changed, manual
   control, Next background and new settings all enter the same engine; start runs the sign-in
   check. After each message it returns the earliest future scheduled switch or active slideshow
@@ -201,6 +209,15 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   unavailable the engine retains its prior lock state (initially unlocked). The worker handles
   `WM_TIMECHANGE` as Windows' time-zone signal; real time-zone broadcasts remain part of
   manual acceptance.
+
+  The shell starts the source only after the first engine report. Before every wait, including
+  after inbox traffic, it checks the held source's health and drops an ended source on the engine
+  thread. Failed or ended sources retry at most once per 60 seconds since the last actual start
+  attempt; inbox traffic never postpones that deadline. An absent source bounds the idle wait by
+  its retry deadline too. Clock rollback permits one new attempt at the new time. Checked timestamp
+  arithmetic leaves no forward retry deadline when it cannot be represented. Healthy sources stay
+  held; even an immediately ended source waits for the cadence before another attempt. Source
+  callbacks only enqueue, including their initial lock report, and never reenter the engine.
 
 ### 4.3 UI↔Rust contract
 
@@ -332,8 +349,17 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   of a second folder named after the app id), and the webview runs in InPrivate mode
   (`incognito`), so browsing data stays in memory. WebView2 still creates a few files of its
   own there.
-- **Writing:** only the engine thread writes. Writes are atomic: write `*.tmp`, flush, rename
-  over the old file. A file is written only when its content changed.
+- **Writing:** only the engine thread writes. The store creates the folder on write, truncates
+  `config.json.tmp` or `state.json.tmp`, writes all bytes, calls `sync_all`, closes the handle,
+  then renames over the destination without deleting it first. A failed operation closes the
+  temporary handle and best-effort removes the temporary file, preserving the original error.
+  Stale temporary files are overwritten and never loaded. Setting config aside renames it over
+  `config.broken.json`; a missing source leaves an existing broken file alone. Missing reads and
+  modification times return no value; modification times come directly from filesystem metadata.
+  Only permission-denied at the final rename is additionally treated as short-lived/not-ready:
+  Windows uses it both for read-only destinations and files held without delete sharing. Other
+  operations use the ordinary Windows failure mapper. The core retains pending values and retries.
+  The core suppresses equal writes; the store always replaces all supplied bytes.
 - **Times** are stored as absolute moments (UTC). "Until the next switch" is stored as a rule
   and recalculated, so schedule edits and time-zone changes move it correctly.
 
@@ -423,9 +449,19 @@ YAW writes no logs. A problem is state, not a log line.
   - If a panic still happens on the engine thread, YAW drops that message, rebuilds the
     engine from `config.json` and `state.json`, and shows "YAW hit an internal error and
     recovered." The rebuilt engine records InternalErrorRecovered once, in memory only.
+    The unwind boundary includes the factory, engine initialization, message handling, recovery,
+    lock restoration, snapshot construction and report callback. Each rebuild uses fresh factory
+    products and reloads both models from disk; the failed input is never replayed. Panic payloads
+    are forgotten so their destructors cannot panic during recovery. Lock reports are remembered
+    before handling: a rebuild performs the ordinary restart check, which may step an already-due
+    slideshow once, then restores Locked before reporting. Later ticks retain the lock.
   - A panic counts for less than 10 minutes; the third that counts stops changes. Future
     instants still count if the clock moved backward. The tray says "YAW
     stopped because of an internal error" and offers **Restart YAW**.
+    Rebuild panics count too, including repeated failures during the first initialization. On Stop
+    the runner marks itself stopped, disposes of the engine and reports Stopped once; a panic in
+    that final reporter is contained. Later inputs do nothing. Tray stopped text and Restart YAW
+    remain requirements for the subsequent tray wiring.
   - This needs unwinding panics: CI checks that the release profile never sets
     `panic = "abort"`.
 - **Copy details (F11):** About copies the version, Windows build, current problems and the
@@ -1446,3 +1482,4 @@ v0.1 (M4).
 | 2026-11-15 | Read the Windows build through RtlGetVersion and report HDR wallpaper support from build 26100 (Windows 11 24H2). All six fits are available on every supported Windows build, so the capability report has no fit field. |
 | 2026-11-15 | Browser mode is a second page built only on request. Its fake backend records commands and answers with the fixture unchanged. The screenshot script serves it with the app's CSP, checks each fixture's texts and screenshots every fixture in light and dark with headless Edge. |
 | 2026-11-15 | The Windows 11 style layer keeps the mockup's color tokens as light and dark pairs that follow the system theme, with no inline styles under the CSP. The base controls are YAW's own, the dropdown included. A number input sends a valid value 300 ms after typing stops or on release, and never an invalid one. |
+| 2026-11-15 | The shell owns the engine on an explicit COM worker with one inbox, bounded timer and independent event-source retry cadence. File replacements flush and close a named temporary file before rename. Panic recovery rebuilds from disk, restores remembered lock state after the restart check and stops after the third retained panic; reporting is inside the unwind boundary. |

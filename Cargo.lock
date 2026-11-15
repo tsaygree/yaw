@@ -4459,8 +4459,12 @@ dependencies = [
 name = "yaw"
 version = "0.1.0"
 dependencies = [
+ "jiff",
  "tauri",
  "tauri-build",
+ "windows",
+ "yaw-core",
+ "yaw-windows",
 ]
 
 [[package]]

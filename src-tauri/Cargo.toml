@@ -11,6 +11,10 @@ publish.workspace = true
 # scripts/check.mjs (step app-build) turns it on; debug builds, tests and clippy leave it off.
 custom-protocol = ["tauri/custom-protocol"]
 
+[lib]
+name = "yaw_shell"
+path = "src/lib.rs"
+
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
 
@@ -18,7 +22,15 @@ tauri-build = { version = "2.7.4", features = [] }
 # Only this crate uses Tauri (scripts/check-architecture.mjs). Plugins are called from Rust only;
 # the webview gets no permissions of its own (DESIGN.md §4.6).
 tauri = { version = "2.12.5", features = ["tray-icon"] }
-# yaw-core and yaw-windows are added with the engine thread (ROADMAP.md phase 4).
+jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform"] }
+yaw-core = { path = "../crates/yaw-core" }
+yaw-windows = { path = "../crates/yaw-windows" }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_System_Com"] }
+
+[dev-dependencies]
+yaw-core = { path = "../crates/yaw-core", features = ["testing"] }
 
 [lints]
 workspace = true

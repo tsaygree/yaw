@@ -1,4 +1,4 @@
-//! YAW's app shell: the tray icon now; later the engine thread, the settings window and the one
+//! YAW's app shell: the tray icon and engine thread; later the settings window and the one
 //! Tauri command (DESIGN.md §4.1-4.3).
 
 // No console window in release builds.
@@ -6,7 +6,7 @@
 
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{App, AppHandle};
+use tauri::{App, AppHandle, Manager};
 
 const TRAY_ID: &str = "yaw";
 const MENU_EXIT: &str = "exit";
@@ -15,6 +15,8 @@ fn main() {
     let result = tauri::Builder::default()
         .setup(|app| {
             create_tray(app)?;
+            let worker = yaw_shell::start(app.path().local_data_dir()?.join("Yaw"))?;
+            app.manage(worker);
             Ok(())
         })
         .run(tauri::generate_context!());

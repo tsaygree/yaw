@@ -40,7 +40,7 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
-    DESKTOP_SLIDESHOW_OPTIONS, DESKTOP_WALLPAPER_POSITION, DSS_SLIDESHOW, DesktopWallpaper,
+    DESKTOP_SLIDESHOW_OPTIONS, DESKTOP_WALLPAPER_POSITION, DSD_FORWARD, DSS_SLIDESHOW, DesktopWallpaper,
     IDesktopWallpaper, ILFree, IShellItem, IShellItemArray, SHCreateItemFromParsingName,
     SHCreateShellItemArrayFromIDLists, SHCreateShellItemArrayFromShellItem, SHParseDisplayName,
     SIGDN_DESKTOPABSOLUTEPARSING,
@@ -247,6 +247,23 @@ fn parses(name: &OsString) -> bool {
     parsed.is_ok()
 }
 
+/// Whether a picture Windows reports lies in one of the tests' temporary folders (any of them, also
+/// a deleted one): below the canonical long temporary folder `temp_root`, followed by `\yaw-test-`,
+/// compared without regard to case. Only the reported text is compared; the picture need not exist.
+fn is_test_picture(picture: &std::ffi::OsStr, temp_root: &std::ffi::OsStr) -> bool {
+    let prefix = format!(r"{}\yaw-test-", temp_root.to_string_lossy()).to_lowercase();
+    picture.to_string_lossy().to_lowercase().starts_with(&prefix)
+}
+
+/// Advance Windows' slideshow once on each of these monitors (by raw ID); errors are collected.
+fn advance(desktop: &IDesktopWallpaper, monitors: &[OsString], errors: &mut Vec<String>) {
+    for monitor in monitors {
+        if let Err(error) = unsafe { desktop.AdvanceSlideshow(&wide(monitor), DSD_FORWARD) } {
+            errors.push(format!("AdvanceSlideshow({monitor:?}): {error:?}"));
+        }
+    }
+}
+
 /// The shell item array of saved parsing names: one item from its name, several from ID lists.
 fn rebuild(names: &[OsString]) -> Result<IShellItemArray, String> {
     if let [only] = names {
@@ -364,6 +381,14 @@ impl RawDesktop {
             if empty > 0 && empty < self.attached().count() {
                 return Some("a color next to a picture can't be set again".to_owned());
             }
+            // Without a slideshow each saved picture is set again, so it must still exist. (With one,
+            // the current frame isn't set again: the restarted slideshow picks its own.)
+            if self
+                .attached()
+                .any(|monitor| !monitor.picture.is_empty() && !Path::new(&monitor.picture).is_file())
+            {
+                return Some("a saved picture no longer exists".to_owned());
+            }
         }
         if let Some(slideshow) = &self.slideshow {
             let com = match GuardCom::enter() {
@@ -379,9 +404,11 @@ impl RawDesktop {
         None
     }
 
-    /// Whether `now` shows this saved desktop again: fit, color, the slideshow, each attached
-    /// monitor's picture (only without a slideshow, which picks its own) and the recent pictures.
-    fn shown_again(&self, now: &Self) -> bool {
+    /// Whether `now` shows this saved desktop again: fit, color, the slideshow, the recent pictures,
+    /// and each attached monitor's picture. Without a slideshow the pictures are the saved ones; with
+    /// one, the slideshow picks its own frames, but every attached monitor must show a picture that
+    /// is not one of the tests' (`temp_root` is the canonical long temporary folder).
+    fn shown_again(&self, now: &Self, temp_root: &std::ffi::OsStr) -> bool {
         let slideshow_bit = |status: i32| status & DSS_SLIDESHOW.0 != 0;
         let pictures = |desktop: &Self| -> Vec<(OsString, OsString)> {
             desktop
@@ -389,11 +416,19 @@ impl RawDesktop {
                 .map(|monitor| (monitor.path.clone(), monitor.picture.clone()))
                 .collect()
         };
+        let frames_clean = || {
+            now.attached()
+                .all(|monitor| !monitor.picture.is_empty() && !is_test_picture(&monitor.picture, temp_root))
+        };
         now.position == self.position
             && now.color == self.color
             && slideshow_bit(now.status) == slideshow_bit(self.status)
             && now.slideshow == self.slideshow
-            && (self.slideshow.is_some() || pictures(now) == pictures(self))
+            && if self.slideshow.is_some() {
+                frames_clean()
+            } else {
+                pictures(now) == pictures(self)
+            }
             && now.history == self.history
     }
 
@@ -416,6 +451,9 @@ impl RawDesktop {
 /// Saves the desktop when armed and puts it back; restores once more when dropped still armed.
 struct Guard {
     saved: RawDesktop,
+    /// The canonical long temporary folder, found once when armed (where a failure may panic), so
+    /// that restoring never panics.
+    temp_root: OsString,
     armed: bool,
 }
 
@@ -429,15 +467,23 @@ impl Guard {
         if let Some(reason) = saved.unrestorable() {
             panic!("refusing to change the desktop: {reason}");
         }
-        Self { saved, armed: true }
+        let temp_root = long(&std::env::temp_dir()).into_os_string();
+        Self {
+            saved,
+            temp_root,
+            armed: true,
+        }
     }
 
     /// Attempt every restore step, then verify with raw reads; disarm only when all succeeded.
+    /// Errors of a required step fail the restore; errors of advancing a slideshow are only advisory:
+    /// they are reported when the verification fails and dropped when it succeeds.
     fn restore(&mut self) -> Result<(), Vec<String>> {
         let mut errors = Vec::new();
+        let mut advisory = Vec::new();
         match GuardCom::enter() {
             Ok(com) => {
-                self.restore_desktop(&mut errors);
+                self.restore_desktop(&mut errors, &mut advisory);
                 drop(com);
             }
             Err(error) => errors.push(error),
@@ -448,9 +494,25 @@ impl Guard {
             }
         }
         let start = Instant::now();
+        let mut retried = false;
         let verified = loop {
-            if RawDesktop::read().is_ok_and(|now| self.saved.shown_again(&now)) {
-                break true;
+            if let Ok(now) = RawDesktop::read() {
+                if self.saved.shown_again(&now, &self.temp_root) {
+                    break true;
+                }
+                // Halfway, once: advance the slideshow again on the monitors still showing a test
+                // picture (never a clean one, never all at once, no restart of the slideshow).
+                if self.saved.slideshow.is_some() && !retried && start.elapsed() >= RESTORE_WAIT / 2 {
+                    retried = true;
+                    let left: Vec<OsString> = now
+                        .attached()
+                        .filter(|monitor| is_test_picture(&monitor.picture, &self.temp_root))
+                        .map(|monitor| monitor.path.clone())
+                        .collect();
+                    if !left.is_empty() {
+                        Self::advance_again(&left, &mut advisory);
+                    }
+                }
             }
             if start.elapsed() >= RESTORE_WAIT {
                 break false;
@@ -458,6 +520,7 @@ impl Guard {
             std::thread::sleep(Duration::from_millis(100));
         };
         if !verified {
+            errors.append(&mut advisory);
             errors.push("the restored desktop did not read back as saved".to_owned());
         }
         if errors.is_empty() {
@@ -468,7 +531,21 @@ impl Guard {
         }
     }
 
-    fn restore_desktop(&self, errors: &mut Vec<String>) {
+    /// The halfway retry's advance, with the guard's own COM and desktop object.
+    fn advance_again(monitors: &[OsString], advisory: &mut Vec<String>) {
+        match GuardCom::enter() {
+            Ok(com) => {
+                match desktop_wallpaper() {
+                    Ok(desktop) => advance(&desktop, monitors, advisory),
+                    Err(error) => advisory.push(error),
+                }
+                drop(com);
+            }
+            Err(error) => advisory.push(error),
+        }
+    }
+
+    fn restore_desktop(&self, errors: &mut Vec<String>, advisory: &mut Vec<String>) {
         let desktop = match desktop_wallpaper() {
             Ok(desktop) => desktop,
             Err(error) => {
@@ -483,16 +560,20 @@ impl Guard {
         if let Err(error) = unsafe { desktop.SetBackgroundColor(COLORREF(saved.color)) } {
             errors.push(format!("SetBackgroundColor: {error:?}"));
         }
-        if saved.attached().all(|monitor| monitor.picture.is_empty()) {
-            if let Err(error) = unsafe { desktop.SetWallpaper(PCWSTR::null(), w!("")) } {
-                errors.push(format!("SetWallpaper(null): {error:?}"));
-            }
-        } else {
-            for monitor in saved.attached() {
-                if let Err(error) =
-                    unsafe { desktop.SetWallpaper(&wide(&monitor.path), &wide(&monitor.picture)) }
-                {
-                    errors.push(format!("SetWallpaper({:?}): {error:?}", monitor.path));
+        // A saved slideshow's frames are not set again: the restarted slideshow picks its own, and a
+        // frame may be a test picture that no longer exists.
+        if saved.slideshow.is_none() {
+            if saved.attached().all(|monitor| monitor.picture.is_empty()) {
+                if let Err(error) = unsafe { desktop.SetWallpaper(PCWSTR::null(), w!("")) } {
+                    errors.push(format!("SetWallpaper(null): {error:?}"));
+                }
+            } else {
+                for monitor in saved.attached() {
+                    if let Err(error) =
+                        unsafe { desktop.SetWallpaper(&wide(&monitor.path), &wide(&monitor.picture)) }
+                    {
+                        errors.push(format!("SetWallpaper({:?}): {error:?}", monitor.path));
+                    }
                 }
             }
         }
@@ -510,6 +591,9 @@ impl Guard {
             } {
                 errors.push(format!("SetSlideshowOptions: {error:?}"));
             }
+            // Show a slideshow picture on every monitor now rather than at the next tick.
+            let monitors: Vec<OsString> = saved.attached().map(|monitor| monitor.path.clone()).collect();
+            advance(&desktop, &monitors, advisory);
         }
     }
 }

@@ -150,3 +150,10 @@ pub trait Store {
     /// A missing config is Lasting/NotFound.
     fn set_aside_config(&mut self) -> Result<(), Failure>;
 }
+
+/// The per-user entry that starts YAW when the user signs in.
+pub trait Autostart {
+    /// Register YAW (`true`), replacing an earlier entry's command, or remove the entry (`false`).
+    /// Removing an absent entry succeeds.
+    fn set(&mut self, on: bool) -> Result<(), Failure>;
+}

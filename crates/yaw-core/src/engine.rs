@@ -7,12 +7,13 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
-use crate::interfaces::{PictureFolder, Store, SystemTheme, Wallpaper};
+use crate::interfaces::{Autostart, PictureFolder, Store, SystemTheme, Wallpaper};
 use crate::manual_control::{self, Apply};
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
 use crate::slideshow::{self, Random};
 use crate::state::{State, ThemeSlideshows};
 
+mod autostart;
 mod backgrounds;
 mod files;
 mod playback;
@@ -28,6 +29,8 @@ pub struct Platform<T, W, F, S> {
     pub folder: F,
     /// Named file storage.
     pub store: S,
+    /// The per-user start-with-Windows entry.
+    pub autostart: Box<dyn Autostart>,
 }
 
 /// Capabilities discovered by the shell.
@@ -76,6 +79,8 @@ pub struct Engine<T, W, F, S, R> {
     config: Config,
     state: State,
     problems: Problems,
+    /// The start-with-Windows value last set successfully in this run; None at start and after a failure.
+    autostart_set: Option<bool>,
     files: files::Files,
     light: Playback,
     dark: Playback,
@@ -93,6 +98,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             config: Config::default(),
             state: State::default(),
             problems: Problems::default(),
+            autostart_set: None,
             files: files::Files::default(),
             light: Playback::default(),
             dark: Playback::default(),
@@ -135,6 +141,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             _ => {}
         }
         self.save_config();
+        self.apply_autostart();
         let control = manual_control::control_at(
             &self.config.schedule,
             self.state.manual_switch,

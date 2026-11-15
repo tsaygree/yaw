@@ -13,6 +13,7 @@ const MENU_EXIT: &str = "exit";
 
 fn main() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|_app, _args, _cwd| {}))
         .setup(|app| {
             create_tray(app)?;
             let worker = yaw_shell::start(app.path().local_data_dir()?.join("Yaw"))?;

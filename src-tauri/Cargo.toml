@@ -22,6 +22,7 @@ tauri-build = { version = "2.7.4", features = [] }
 # Only this crate uses Tauri (scripts/check-architecture.mjs). Plugins are called from Rust only;
 # the webview gets no permissions of its own (DESIGN.md §4.6).
 tauri = { version = "2.12.5", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2.5.5"
 jiff = { version = "0.2.43", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform"] }
 yaw-core = { path = "../crates/yaw-core" }
 yaw-windows = { path = "../crates/yaw-windows" }

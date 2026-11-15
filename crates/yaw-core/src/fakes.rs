@@ -9,7 +9,7 @@ use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
 use crate::interfaces::{
-    Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile, SystemTheme, Wallpaper,
+    Autostart, Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile, SystemTheme, Wallpaper,
 };
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
@@ -472,6 +472,58 @@ impl Store for FakeStore {
             .remove(&StoreFile::Config)
             .ok_or(Failure::lasting(FailureCause::NotFound))?;
         state.broken = Some(bytes);
+        Ok(())
+    }
+}
+
+/// Shared start-with-Windows entry, initially absent. It keeps its own call record and FIFO one-shot failure
+/// script, outside the cross-interface [`CallLog`], so the engine's call at every start leaves call-log assertions
+/// unchanged. Every call is recorded before failure/model handling; a scripted failure leaves the entry unchanged.
+#[derive(Debug, Clone, Default)]
+pub struct FakeAutostart(Rc<RefCell<AutostartModel>>);
+
+#[derive(Debug, Default)]
+struct AutostartModel {
+    registered: bool,
+    calls: Vec<bool>,
+    failures: VecDeque<Failure>,
+}
+
+impl FakeAutostart {
+    /// Create an absent entry with no calls and no scripted failures.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Whether the entry is registered now.
+    pub fn registered(&self) -> bool {
+        self.0.borrow().registered
+    }
+
+    /// Every `set` argument in call order, failed calls included.
+    pub fn calls(&self) -> Vec<bool> {
+        self.0.borrow().calls.clone()
+    }
+
+    /// Queue one failure for the next `set`, after earlier queued failures.
+    pub fn fail_next(&self, failure: Failure) {
+        self.0.borrow_mut().failures.push_back(failure);
+    }
+
+    /// Unlogged helper: an entry left by an earlier run (`true`) or none (`false`).
+    pub fn put(&self, on: bool) {
+        self.0.borrow_mut().registered = on;
+    }
+}
+
+impl Autostart for FakeAutostart {
+    fn set(&mut self, on: bool) -> Result<(), Failure> {
+        let mut model = self.0.borrow_mut();
+        model.calls.push(on);
+        if let Some(failure) = model.failures.pop_front() {
+            return Err(failure);
+        }
+        model.registered = on;
         Ok(())
     }
 }

@@ -228,7 +228,7 @@ impl Problem {
             Self::HdrNeedsNewerWindows(_, n) => format!("{n} HDR pictures need Windows 11 24H2"),
             Self::SpotlightWasOn(_) => "Windows spotlight was on. Turn it back on in Settings.".into(),
             Self::OwnPictureMissing(_) => "Your own background picture no longer exists, so YAW shows your saved color.".into(),
-            Self::StartWithWindowsFailed => "YAW couldn't set itself to start with Windows.".into(),
+            Self::StartWithWindowsFailed => "YAW couldn't change whether it starts with Windows.".into(),
             Self::InvalidValue(pointer) => format!("The value at {pointer} in config.json isn't valid, so YAW uses its default."),
             Self::SameStartTimes => "In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00.".into(),
             Self::ConfigUnreadable => r"YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json.".into(),

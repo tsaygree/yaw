@@ -481,6 +481,7 @@ impl Fakes {
                         inner: store.clone(),
                         trigger: trigger.clone(),
                     },
+                    autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
                 },
                 TestRandom,
             )
@@ -761,6 +762,7 @@ pub fn probe_platform<S: Store>(
             },
             folder: fake_folder(log),
             store,
+            autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
         },
         TestRandom,
     )

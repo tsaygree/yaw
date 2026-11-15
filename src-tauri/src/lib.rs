@@ -22,6 +22,7 @@ pub fn start(folder: std::path::PathBuf) -> std::io::Result<engine_thread::Engin
                     wallpaper: WindowsWallpaper,
                     folder: WindowsPictureFolder,
                     store: store::FileStore::new(folder.clone()),
+                    autostart: Box::new(yaw_windows::autostart::WindowsAutostart::default()),
                 },
                 random::ShellRandom::new(),
             )

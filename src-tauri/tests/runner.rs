@@ -176,6 +176,7 @@ fn recovery_from_file_store_reads_persisted_models() {
                         inner: FileStore::new(folder.clone()),
                         trigger: trigger.clone(),
                     },
+                    autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
                 },
                 TestRandom,
             )

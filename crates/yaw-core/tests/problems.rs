@@ -140,7 +140,7 @@ fn every_problem_has_its_text_setting_check_and_action() {
             Problem::StartWithWindowsFailed,
             Check::StartWithWindows,
             Setting::StartWithWindows,
-            "YAW couldn't set itself to start with Windows.",
+            "YAW couldn't change whether it starts with Windows.",
             None,
         ),
         (

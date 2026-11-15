@@ -63,7 +63,7 @@ displays change pictures every 30 minutes.
 | App shell | Tauri 2 (crate `yaw`) | One small process with a tray icon; a settings window uses the system WebView2, which Windows 11 already includes. Tiny download. |
 | UI | SolidJS + TypeScript + Vite | Small and fast, proven inside Tauri (Zerus). Our own components (not the browser's built-in controls) with a per-platform style layer: Windows 11 colors, spacing, Mica and controls now; other platforms later. |
 | UI↔Rust types | [ts-rs](https://crates.io/crates/ts-rs) | TypeScript generated from the Rust contract types (§4.3). |
-| Tauri plugins | `autostart`, `single-instance`, `dialog`, `notification` (tray icon is built in) | Each is called from Rust only (§4.6). |
+| Tauri plugins | `single-instance`, `dialog` (tray icon is built in); notifications through the `tauri-winrt-notification` crate, which Tauri's `notification` plugin uses on Windows; start with Windows through YAW's own `HKCU\…\Run` entry (§4.4) | Each is called from Rust only (§4.6). The notification plugin would add some 46 crates for other platforms; the autostart plugin can write a machine-wide entry and doesn't quote the program path. |
 | Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read, diff and edit by hand. |
 | Lint and format | rustfmt, clippy (`-D warnings`); [Biome](https://biomejs.dev) for TypeScript | One tool per language. |
 | Tests | `cargo test` with property tests for `yaw-core`; Vitest for UI logic; cargo-llvm-cov (coverage floor) and cargo-mutants (milestones) | §4.7 |
@@ -81,9 +81,9 @@ no-network rule).
 ui/                      SolidJS: display only; talks to Rust through the generated contract
   │  commands ▲ events
 src-tauri/   crate yaw   app shell: engine thread, timer, tray, window, Tauri commands,
-  │                      config file read/write, autostart
+  │                      config file read/write
   ▼
-crates/yaw-windows       Windows code: registry theme, IDesktopWallpaper, folder scan,
+crates/yaw-windows       Windows code: registry theme and Run entry, IDesktopWallpaper, folder scan,
   │                      system events (sleep/wake, unlock, time change, displays), thumbnails
   ▼  implements the interfaces defined in
 crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
@@ -96,11 +96,11 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
 | **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
 | UI contract: path-free commands, pure routing and read-only snapshots | `yaw-core::contract` and `Engine::snapshot` |
-| **Interfaces:** `SystemTheme`, `Wallpaper`, `PictureFolder`, `Store` | `yaw-core` (traits) |
+| **Interfaces:** `SystemTheme`, `Wallpaper`, `PictureFolder`, `Store`, `Autostart` | `yaw-core` (traits) |
 | Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
 | Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
 | Risk-test commands (ROADMAP phase 1) | `yaw-windows/examples/` |
-| Engine thread, Tauri, tray, file-based `Store`, autostart | `yaw` (`src-tauri`) |
+| Engine thread, Tauri, tray, file-based `Store` | `yaw` (`src-tauri`) |
 
 - **All behaviour lives in the core,** including the engine's ordering (background before
   theme, snapshot before the first change, apply-once while paused). It is tested first,
@@ -116,7 +116,8 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   owns call order; there is no whole-desktop restore operation. Successful changes are confirmed by
   read-after-write: current reflects them unless the user or Windows changed the desktop again.
   The Windows layer waits a bounded time for that confirmation and otherwise returns a short-lived
-  failure; an OS error does not promise rollback.
+  failure; an OS error does not promise rollback. `Autostart` registers or removes the per-user
+  entry that starts YAW at sign-in; removing an absent entry succeeds.
 - **Folder and storage boundaries:** `PictureFolder` scans without extension filtering (the core
   filters), includes descendants only on request, and queries picture existence. Real scans skip
   descendant links/junctions, hidden/system entries and unreadable subfolders, with a depth limit of
@@ -131,9 +132,10 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 - **Model fakes** live in `fakes` behind the non-default `testing` feature. Cloned handles share
   synchronous in-memory models, a cross-interface call log with owned arguments and per-operation
   FIFO one-shot failure scripts. Every call is logged before failure/model handling; a scripted
-  failure leaves the model unchanged. Helpers are unlogged. Store stamps advance deterministically
-  from epoch + 1 second using a checked counter. The core's self dev-dependency enables this feature
-  for integration tests only; normal workspace dependencies do not enable it.
+  failure leaves the model unchanged. Helpers are unlogged. The autostart fake keeps its own record
+  of calls and its own failure script, outside the shared call log. Store stamps advance
+  deterministically from epoch + 1 second using a checked counter. The core's self dev-dependency
+  enables this feature for integration tests only; normal workspace dependencies do not enable it.
 - **The Windows layer stays thin:** the code that can only be checked on a real desktop is
   a few small functions.
 - **Deterministic time:** the core never reads the clock. The shell passes "now" as a local
@@ -320,8 +322,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   with its current snapshot, unchanged, and records the command; it doesn't imitate the engine, because the UI
   never works out state. Only `vite build --mode browser` builds it (into `ui/dist-browser/`); the app's build
   contains neither the fake nor the fixtures.
-- **Deferred:** displays and per-display commands/previews (M4), thumbnails, Tauri wiring,
-  dialogs, autostart, clipboard and recent-color bookkeeping. v1 exposes only shared per-theme previews
+- **Deferred:** displays and per-display commands/previews (M4), thumbnails, dialogs, clipboard,
+  opening Windows Settings and recent-color bookkeeping. v1 exposes only shared per-theme previews
   and the existing HDR capability.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
@@ -343,8 +345,15 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 └─ WebView2\            the settings window's browser engine folder
 ```
 
-- **One folder.** Outside it there is only the autostart entry in `HKCU\…\Run`. The
+- **One folder.** Outside it there is only the start-with-Windows entry: the value `YAW` in
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of `yaw.exe`. The
   uninstaller removes both.
+- **Start with Windows:** once both files are read, the engine sets the entry whenever `startWithWindows`
+  differs from what it last set successfully in this run. So every start registers YAW again (a moved
+  `yaw.exe` is found) or removes the entry, and the toggle or a hand edit takes effect with the next message.
+  A failure shows at the toggle (§4.5) and is retried with the next message. YAW writes only this per-user
+  value: never `HKLM`, and never Windows' own startup switch for the entry (Task Manager, Settings > Apps >
+  Startup), which stays the user's.
 - **WebView2:** Tauri's `data_directory` points it to `%LocalAppData%\Yaw\WebView2` (instead
   of a second folder named after the app id), and the webview runs in InPrivate mode
   (`incognito`), so browsing data stays in memory. WebView2 still creates a few files of its
@@ -412,7 +421,7 @@ YAW writes no logs. A problem is state, not a log line.
 | `.jxr` on Windows before 24H2 | "3 HDR pictures need Windows 11 24H2" | Skips them |
 | Theme switch failed | Schedule status line | Retries at the next check |
 | Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
-| Start with Windows couldn't be registered | Next to the toggle | — |
+| Start with Windows couldn't be set or removed | Next to the toggle | Tries again with the next message |
 | Windows Spotlight was on in the user's own background | That theme's background setting: "Windows spotlight was on. Turn it back on in Settings." with **Open Settings** | Shows the saved color; clears when the "Don't change" period ends (§5.4) |
 | A saved picture of the user's own background is missing | That theme's background setting | Shows the saved color instead (§5.4); clears when the picture is back or the "Don't change" period ends |
 | Broken config, reset state | Notice at the top of the window | §4.4 |
@@ -493,8 +502,9 @@ YAW writes no logs. A problem is state, not a log line.
   that YAW and its WebView2 processes open no connections. (The WebView2 runtime itself is
   updated by Microsoft's Edge updater, outside YAW.)
 - **Process and install:** per-user install, no admin rights, no service, no scheduled task.
-  The app manifest is `asInvoker`. Single instance is per user session. Code signing comes
-  with the public release (§13).
+  The app manifest is `asInvoker`. Single instance is per user session: a second start hands
+  over to the running YAW and exits before it starts a tray icon or an engine; the running YAW
+  opens or focuses its settings window. Code signing comes with the public release (§13).
 - **Supply chain:** committed lockfiles used as is (`--locked`, `npm ci`); cargo-deny
   (advisories, licenses, bans, crates.io only); npm audit; a short npm list (solid-js,
   @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome), and a new dependency
@@ -930,7 +940,7 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 | HdrNeedsNewerWindows | 1 HDR picture needs Windows 11 24H2, or {n} HDR pictures need Windows 11 24H2 | Background | No unsupported HDR picture remains, or that selection ends |
 | SpotlightWasOn | Windows spotlight was on. Turn it back on in Settings. | Background | The "Don't change" period ends |
 | OwnPictureMissing | Your own background picture no longer exists, so YAW shows your saved color. | Background | The picture is back, or the "Don't change" period ends |
-| StartWithWindowsFailed | YAW couldn't set itself to start with Windows. | Start with Windows | Registering succeeds |
+| StartWithWindowsFailed | YAW couldn't change whether it starts with Windows. | Start with Windows | Setting or removing the entry succeeds |
 | InvalidValue | The value at {pointer} in config.json isn't valid, so YAW uses its default. | The value's setting (below) | `config.json` loads with the value fixed or removed |
 | SameStartTimes | In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00. | Schedule | `config.json` loads with different start times |
 | ConfigUnreadable | YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
@@ -1483,3 +1493,4 @@ v0.1 (M4).
 | 2026-11-15 | Browser mode is a second page built only on request. Its fake backend records commands and answers with the fixture unchanged. The screenshot script serves it with the app's CSP, checks each fixture's texts and screenshots every fixture in light and dark with headless Edge. |
 | 2026-11-15 | The Windows 11 style layer keeps the mockup's color tokens as light and dark pairs that follow the system theme, with no inline styles under the CSP. The base controls are YAW's own, the dropdown included. A number input sends a valid value 300 ms after typing stops or on release, and never an invalid one. |
 | 2026-11-15 | The shell owns the engine on an explicit COM worker with one inbox, bounded timer and independent event-source retry cadence. File replacements flush and close a named temporary file before rename. Panic recovery rebuilds from disk, restores remembered lock state after the restart check and stops after the third retained panic; reporting is inside the unwind boundary. |
+| 2026-11-15 | Start with Windows is YAW's own value `YAW` in `HKCU\…\Run` (the quoted path of `yaw.exe`), which the engine sets through the `Autostart` interface at every start and on every change, instead of `tauri-plugin-autostart`: the plugin can write a machine-wide entry when elevated, doesn't quote the path and turns Windows' own startup switch back on. Single instance uses `tauri-plugin-single-instance`: a second start hands over to the running YAW and exits before the setup. |

@@ -37,6 +37,7 @@ macro_rules! start {
                 wallpaper: $world.wallpaper.clone(),
                 folder: $world.folder.clone(),
                 store: $world.store.clone(),
+                autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
             },
             $world.random.clone(),
             Capabilities { hdr: $world.hdr },

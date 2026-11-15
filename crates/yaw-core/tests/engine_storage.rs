@@ -283,6 +283,7 @@ fn post_write_modified_failure_is_reported() {
             wallpaper: world.wallpaper.clone(),
             folder: world.folder.clone(),
             store,
+            autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
         },
         world.random.clone(),
         Capabilities { hdr: false },

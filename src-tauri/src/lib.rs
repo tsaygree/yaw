@@ -1,5 +1,7 @@
 //! App-shell engine ownership, persistence and recovery.
 #[cfg(windows)]
+pub mod bridge;
+#[cfg(windows)]
 pub mod engine_thread;
 pub mod random;
 pub mod runner;
@@ -14,7 +16,7 @@ pub fn start(
     report: impl runner::Report + Send + 'static,
 ) -> std::io::Result<engine_thread::EngineThread> {
     use engine_thread::{ComApartment, Setup, SystemClock};
-    use yaw_core::engine::{Capabilities, Platform};
+    use yaw_core::engine::Platform;
     use yaw_windows::{
         folder::WindowsPictureFolder, system_events::SystemEvents, theme::WindowsSystemTheme,
         wallpaper::WindowsWallpaper,
@@ -32,7 +34,7 @@ pub fn start(
                 random::ShellRandom::new(),
             )
         },
-        capabilities: Capabilities::default(),
+        capabilities: yaw_windows::capability::report().unwrap_or_default(),
         report,
         clock: SystemClock,
         events: |inbox: engine_thread::Inbox| {

@@ -1,0 +1,6 @@
+{
+  "identifier": "settings",
+  "description": "The settings window: YAW's one command and listening for its events.",
+  "windows": ["settings"],
+  "permissions": ["allow-send", "core:event:allow-listen", "core:event:allow-unlisten"]
+}

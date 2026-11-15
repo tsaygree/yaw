@@ -1,0 +1,159 @@
+//! The webview bridge (DESIGN.md §4.3, §4.6): the one `send` command, the `snapshot` event, and
+//! the settings window, which exists only while it is open.
+use crate::engine_thread::Inbox;
+use crate::runner::Update;
+use std::path::{Path, PathBuf};
+use tauri::ipc::Invoke;
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
+use yaw_core::contract::{Command, Snapshot};
+
+/// The settings window's label; the capability in `capabilities/settings.json` names it.
+pub const SETTINGS: &str = "settings";
+
+/// The only error `send` returns: the engine can't answer.
+pub const UNAVAILABLE: &str = "unavailable";
+
+/// YAW's own origin in release builds: Tauri's Windows app URL (`useHttpsScheme` stays off).
+const APP_ORIGIN: (&str, &str, u16) = ("http", "tauri.localhost", 80);
+
+/// The Vite dev server in debug builds: `devUrl` and `DEV_CSP` in `tauri.conf.json`.
+const DEV_ORIGIN: (&str, &str, u16) = ("http", "localhost", 1420);
+
+/// The window's one command: hand a command to the engine and reply with the snapshot after it.
+/// It is async, so it never runs or waits on the main thread (Tauri runs synchronous commands
+/// there); the engine's answer is awaited on a blocking task. The inbox is read from the app
+/// handle because an async command may take owned arguments only.
+#[tauri::command]
+async fn send<R: Runtime>(command: Command, app: AppHandle<R>) -> Result<Snapshot, &'static str> {
+    let Some(inbox) = app.try_state::<Inbox>().map(|state| state.inner().clone()) else {
+        return Err(UNAVAILABLE);
+    };
+    match tauri::async_runtime::spawn_blocking(move || inbox.command(command)).await {
+        Ok(Ok(snapshot)) => Ok(snapshot),
+        _ => Err(UNAVAILABLE),
+    }
+}
+
+/// The invoke handler: only `send`.
+pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![send]
+}
+
+/// What the settings window needs to be created: WebView2's data folder.
+pub struct Bridge {
+    webview_folder: PathBuf,
+}
+
+impl Bridge {
+    /// The bridge for YAW's folder; WebView2 keeps its data in its `WebView2` subfolder (§4.4).
+    pub fn new(folder: &Path) -> Self {
+        Self {
+            webview_folder: folder.join("WebView2"),
+        }
+    }
+
+    pub fn webview_folder(&self) -> &Path {
+        &self.webview_folder
+    }
+}
+
+/// The settings window with all its options, set in one place:
+/// - WebView2's data folder and InPrivate mode (§4.4);
+/// - native file drop off: dropped files are ignored, and HTML drag and drop works on Windows;
+/// - navigation only to YAW's own page, and new windows denied (§4.6);
+/// - DevTools only in debug builds;
+/// - 1080 x 800, the mockup's window.
+pub fn window<'a, R: Runtime, M: Manager<R>>(
+    manager: &'a M,
+    webview_folder: PathBuf,
+) -> WebviewWindowBuilder<'a, R, M> {
+    WebviewWindowBuilder::new(manager, SETTINGS, WebviewUrl::App("index.html".into()))
+        .title("YAW")
+        .inner_size(1080.0, 800.0)
+        .center()
+        .data_directory(webview_folder)
+        .incognito(true)
+        .disable_drag_drop_handler()
+        .devtools(cfg!(debug_assertions))
+        .on_navigation(|url| is_own_page(url, tauri::is_dev()))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+}
+
+/// Open the settings window, or show and focus it when it is open already. Call it on the main
+/// thread only (a tray or menu event); never from a synchronous command or a webview callback.
+/// There is no close handler: closing destroys the window, and its WebView2 processes end.
+pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(SETTINGS) {
+        window.unminimize()?;
+        window.show()?;
+        window.set_focus()?;
+        return Ok(());
+    }
+    match app.try_state::<Bridge>() {
+        None => Err(tauri::Error::Io(std::io::Error::other(
+            "the settings window's state is not managed",
+        ))),
+        Some(bridge) => {
+            window(app, bridge.webview_folder().to_path_buf()).build()?;
+            Ok(())
+        }
+    }
+}
+
+/// Open the settings window from a callback that runs inside a message sent from another process:
+/// the single-instance hand-over (its WM_COPYDATA handler on the main thread). An open window is
+/// shown and focused at once, while the focus right the second start granted still holds; no
+/// webview starts inside that message. Otherwise the main thread opens it once the message has
+/// been answered. Errors are ignored, as every caller of `open` does (no logs).
+pub fn open_soon<R: Runtime>(app: &AppHandle<R>) {
+    if is_open(app) {
+        let _ = open(app);
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let handle = app.clone();
+        // `run_on_main_thread` called on the main thread runs the task at once. From a runtime
+        // worker it posts the task to the event loop, which runs it after the hand-over message
+        // returns.
+        let _ = app.run_on_main_thread(move || {
+            let _ = open(&handle);
+        });
+    });
+}
+
+/// Whether the settings window is open. Safe on the engine thread: it never waits for the main
+/// thread.
+pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.get_webview_window(SETTINGS).is_some()
+}
+
+/// Send a reported snapshot to the open settings window as the `snapshot` event. Nothing is sent
+/// while the window is closed or when the engine has stopped.
+pub fn report<R: Runtime>(app: &AppHandle<R>, update: &Update) {
+    if let Update::Snapshot(snapshot) = update
+        && is_open(app)
+    {
+        let _ = app.emit_to(SETTINGS, "snapshot", snapshot);
+    }
+}
+
+/// Keep YAW running when its last window closes: closing the settings window must not end YAW.
+/// `exit(0)` and restarts carry an exit code and go through.
+pub fn keep_running(event: &RunEvent) {
+    if let RunEvent::ExitRequested { code: None, api, .. } = event {
+        api.prevent_exit();
+    }
+}
+
+/// Whether `url` is YAW's own page: its origin exactly, with no user name or password. Path,
+/// query and fragment are free. `dev` selects the Vite dev server's origin.
+pub fn is_own_page(url: &Url, dev: bool) -> bool {
+    let (scheme, host, port) = if dev { DEV_ORIGIN } else { APP_ORIGIN };
+    url.scheme() == scheme
+        && url.host_str() == Some(host)
+        && url.port_or_known_default() == Some(port)
+        && url.username().is_empty()
+        && url.password().is_none()
+}

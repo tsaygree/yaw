@@ -33,7 +33,13 @@ tauri-winrt-notification = "0.8.1"
 windows = { version = "0.62.2", features = ["Win32_System_Com"] }
 
 [dev-dependencies]
+# Tauri's mock runtime for the IPC and capability tests.
+tauri = { version = "2.12.5", features = ["test"] }
 yaw-core = { path = "../crates/yaw-core", features = ["testing"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# Lists the test program's WebView2 processes (tests/webview_process.rs).
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp"] }
 
 [lints]
 workspace = true

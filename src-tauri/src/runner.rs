@@ -1,7 +1,7 @@
 //! Engine unwind boundary and disk-backed recovery.
 use jiff::{Timestamp, Zoned};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use yaw_core::contract::Snapshot;
+use yaw_core::contract::{Command, Request, Snapshot, request};
 use yaw_core::engine::{Capabilities, Engine, Message, Platform};
 use yaw_core::interfaces::{PictureFolder, Store, SystemTheme, Wallpaper};
 use yaw_core::problems::Problem;
@@ -132,6 +132,39 @@ impl<
             }
         }));
         self.finish(result, now);
+    }
+
+    /// Handle one window command at `now` and return the snapshot to reply with, or None once the
+    /// runner has stopped. The command is routed with the current config; an engine message is
+    /// handled exactly like an inbox message. Snapshot reads and the Rust-only requests change
+    /// nothing for now. A panic is recovered like any other (§4.5).
+    pub fn command(&mut self, command: Command, now: &Zoned) -> Option<Snapshot> {
+        if self.stopped {
+            return None;
+        }
+        let routed = catch_unwind(AssertUnwindSafe(|| {
+            self.engine
+                .as_ref()
+                .map(|engine| request(command, engine.config()))
+        }));
+        match routed {
+            Ok(Some(Request::Engine(message))) => self.handle(message, now),
+            // A later change routes the native dialogs, clipboard and Windows Settings.
+            Ok(Some(_)) => {}
+            Ok(None) => return None,
+            Err(payload) => self.finish(Err(payload), now),
+        }
+        loop {
+            if self.stopped {
+                return None;
+            }
+            match catch_unwind(AssertUnwindSafe(|| {
+                self.engine.as_ref().map(|engine| engine.snapshot(now))
+            })) {
+                Ok(snapshot) => return snapshot,
+                Err(payload) => self.finish(Err(payload), now),
+            }
+        }
     }
 
     fn finish(&mut self, mut result: std::thread::Result<()>, now: &Zoned) {

@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+use yaw_core::contract::{Command, Snapshot};
 use yaw_core::engine::{Capabilities, Message, Platform};
 use yaw_core::interfaces::{Failure, PictureFolder, Store, SystemTheme, Wallpaper};
 use yaw_core::slideshow::Random;
@@ -88,8 +89,22 @@ pub struct Setup<M, P, C, E, A> {
 #[allow(clippy::large_enum_variant)]
 enum Input {
     Message(Message),
+    Command(Command, Sender<Option<Snapshot>>),
     Stop,
 }
+
+/// The engine thread can't answer a command: it has ended, or its runner stopped after repeated
+/// internal errors (DESIGN.md §4.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unavailable;
+
+impl std::fmt::Display for Unavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the engine is not running")
+    }
+}
+
+impl std::error::Error for Unavailable {}
 
 #[derive(Clone)]
 pub struct Inbox {
@@ -99,6 +114,18 @@ pub struct Inbox {
 impl Inbox {
     pub fn send(&self, message: Message) -> bool {
         self.sender.send(Input::Message(message)).is_ok()
+    }
+
+    /// Send a window command and wait for the engine's reply: the full snapshot after it. Blocks
+    /// until the engine thread has handled everything queued before it, so never call it on
+    /// Tauri's main thread.
+    pub fn command(&self, command: Command) -> Result<Snapshot, Unavailable> {
+        let (reply, answer) = mpsc::channel();
+        self.sender
+            .send(Input::Command(command, reply))
+            .map_err(|_| Unavailable)?;
+        // A receive error means the worker ended before answering and dropped the queued input.
+        answer.recv().map_err(|_| Unavailable)?.ok_or(Unavailable)
     }
 }
 
@@ -190,6 +217,9 @@ where
                         clock.zone_changed();
                     }
                     runner.handle(message, &clock.now());
+                }
+                Ok(Input::Command(command, reply)) => {
+                    let _ = reply.send(runner.command(command, &clock.now()));
                 }
                 Err(RecvTimeoutError::Timeout) => runner.handle(Message::Tick, &clock.now()),
                 Ok(Input::Stop) | Err(RecvTimeoutError::Disconnected) => break,

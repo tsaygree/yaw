@@ -1,5 +1,5 @@
 //! The single engine owner, inbox, bounded timer and event-source lifecycle.
-use crate::runner::{Runner, Update};
+use crate::runner::{Report, Runner};
 use jiff::{SignedDuration, Timestamp, Zoned};
 use std::io;
 use std::marker::PhantomData;
@@ -135,7 +135,7 @@ where
     S: Store + 'static,
     R: Random + 'static,
     M: FnMut() -> (Platform<T, W, F, S>, R) + Send + 'static,
-    P: FnMut(Update) + Send + 'static,
+    P: Report + Send + 'static,
     C: Clock + Send + 'static,
     E: FnMut(Inbox) -> Result<H, Failure> + Send + 'static,
     H: EventSource + 'static,

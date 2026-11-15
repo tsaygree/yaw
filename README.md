@@ -42,6 +42,7 @@ ones turn up.
 | Windows' wallpaper interface doesn't say whether it can show HDR (`.jxr`) pictures. | Uses Windows 11 24H2 (build 26100) or later for HDR pictures; skips them with a message on older builds. |
 | Replacing a read-only file and replacing a file another program holds without delete sharing can both report access denied. | Treats access denied during the final file rename as short-lived, retains pending settings and state, and retries the replacement. |
 | Windows keeps its own on/off switch for each startup entry (Task Manager, Settings > Apps > Startup), separate from the entry itself. | Writes only its own entry and never changes that switch: if YAW is turned off there, it stays off until the user turns it back on there. |
+| Windows shows a desktop app's notifications only under an app identity it knows, which YAW's installer will register. | A build run from Cargo's `target\debug` or `target\release` folder notifies under PowerShell's identity, so its notifications say "Windows PowerShell"; until the installer exists, a `yaw.exe` run from anywhere else may show none. |
 
 ## Requirements
 

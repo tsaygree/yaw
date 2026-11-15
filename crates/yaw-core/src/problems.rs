@@ -270,6 +270,15 @@ struct Entry {
     pending: bool,
 }
 
+/// The tray's count words: "1 problem", "{n} problems", or None for no problems (DESIGN.md §9.4).
+pub fn count_text(count: usize) -> Option<String> {
+    match count {
+        0 => None,
+        1 => Some("1 problem".into()),
+        n => Some(format!("{n} problems")),
+    }
+}
+
 /// The current problems, kept in memory by the engine and never saved (§4.5, §8).
 ///
 /// Problems are listed in the order their checks started failing: a check's place is set by its
@@ -375,11 +384,7 @@ impl Problems {
 
     /// The tray's count text: "1 problem", "{n} problems", or None with no problems (§9.4).
     pub fn summary(&self) -> Option<String> {
-        match self.len() {
-            0 => None,
-            1 => Some("1 problem".into()),
-            n => Some(format!("{n} problems")),
-        }
+        count_text(self.len())
     }
 
     /// The problems to notify about now, each once per appearance (§4.5).

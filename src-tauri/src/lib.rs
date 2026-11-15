@@ -5,9 +5,14 @@ pub mod random;
 pub mod runner;
 #[cfg(windows)]
 pub mod store;
+#[cfg(windows)]
+pub mod tray;
 
 #[cfg(windows)]
-pub fn start(folder: std::path::PathBuf) -> std::io::Result<engine_thread::EngineThread> {
+pub fn start(
+    folder: std::path::PathBuf,
+    report: impl runner::Report + Send + 'static,
+) -> std::io::Result<engine_thread::EngineThread> {
     use engine_thread::{ComApartment, Setup, SystemClock};
     use yaw_core::engine::{Capabilities, Platform};
     use yaw_windows::{
@@ -28,7 +33,7 @@ pub fn start(folder: std::path::PathBuf) -> std::io::Result<engine_thread::Engin
             )
         },
         capabilities: Capabilities::default(),
-        report: |_| {},
+        report,
         clock: SystemClock,
         events: |inbox: engine_thread::Inbox| {
             SystemEvents::start(move |message| {

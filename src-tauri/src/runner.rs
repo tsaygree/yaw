@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use yaw_core::contract::Snapshot;
 use yaw_core::engine::{Capabilities, Engine, Message, Platform};
 use yaw_core::interfaces::{PictureFolder, Store, SystemTheme, Wallpaper};
+use yaw_core::problems::Problem;
 use yaw_core::recovery::{Panics, Verdict};
 use yaw_core::slideshow::Random;
 
@@ -12,6 +13,50 @@ use yaw_core::slideshow::Random;
 pub enum Update {
     Snapshot(Snapshot),
     Stopped,
+}
+
+/// Where the runner sends its reports (DESIGN.md §4.2, §4.5). Every `FnMut(Update)` closure is one.
+pub trait Report {
+    /// Every snapshot and the one Stopped update.
+    fn update(&mut self, update: Update);
+    /// Whether the settings window is open, asked when notifications are taken.
+    fn window_open(&mut self) -> bool {
+        false
+    }
+    /// New problems to notify about; never called with an empty list.
+    fn notify(&mut self, _problems: Vec<Problem>) {}
+    /// A report that gives `first` each update, then passes it to this one.
+    fn and<F: FnMut(&Update)>(self, first: F) -> And<Self, F>
+    where
+        Self: Sized,
+    {
+        And { inner: self, first }
+    }
+}
+
+impl<F: FnMut(Update)> Report for F {
+    fn update(&mut self, update: Update) {
+        self(update)
+    }
+}
+
+/// A report that gives `first` each update before `inner` (see [`Report::and`]).
+pub struct And<R, F> {
+    inner: R,
+    first: F,
+}
+
+impl<R: Report, F: FnMut(&Update)> Report for And<R, F> {
+    fn update(&mut self, update: Update) {
+        (self.first)(&update);
+        self.inner.update(update);
+    }
+    fn window_open(&mut self) -> bool {
+        self.inner.window_open()
+    }
+    fn notify(&mut self, problems: Vec<Problem>) {
+        self.inner.notify(problems);
+    }
 }
 
 pub struct Runner<T, W, F, S, R, M, P> {
@@ -31,7 +76,7 @@ impl<
     S: Store,
     R: Random,
     M: FnMut() -> (Platform<T, W, F, S>, R),
-    P: FnMut(Update),
+    P: Report,
 > Runner<T, W, F, S, R, M, P>
 {
     pub fn start(make: M, capabilities: Capabilities, report: P, now: &Zoned) -> Self {
@@ -59,7 +104,11 @@ impl<
                     engine.handle(Message::Locked, now);
                 }
             }
-            (self.report)(Update::Snapshot(engine.snapshot(now)));
+            self.report.update(Update::Snapshot(engine.snapshot(now)));
+            let problems = engine.take_notifications(self.report.window_open());
+            if !problems.is_empty() {
+                self.report.notify(problems);
+            }
         }
     }
 
@@ -75,7 +124,11 @@ impl<
         let result = catch_unwind(AssertUnwindSafe(|| {
             if let Some(engine) = &mut self.engine {
                 engine.handle(message, now);
-                (self.report)(Update::Snapshot(engine.snapshot(now)));
+                self.report.update(Update::Snapshot(engine.snapshot(now)));
+                let problems = engine.take_notifications(self.report.window_open());
+                if !problems.is_empty() {
+                    self.report.notify(problems);
+                }
             }
         }));
         self.finish(result, now);
@@ -94,7 +147,7 @@ impl<
                     std::mem::forget(payload);
                 }
                 if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
-                    (self.report)(Update::Stopped);
+                    self.report.update(Update::Stopped);
                 })) {
                     std::mem::forget(payload);
                 }

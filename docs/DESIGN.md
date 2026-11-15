@@ -185,8 +185,9 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   of the rule in §6.2, a check that finds nothing new does nothing. The unbounded inbox carries
   all engine messages and an explicit stop request. A timeout becomes Tick. Waits preserve
   subsecond deadlines and clamp past deadlines to zero and distant deadlines to 60 seconds.
-  After initialization and each handled message, the runner reports a full snapshot through a
-  callback; wiring that callback to the tray and window follows separately. Stop joins the worker.
+  After initialization and each handled message, the runner reports a full snapshot, then hands
+  over the problems to notify (§4.5); the tray shows the snapshot (§9.4) and the bridge sends it
+  to the open settings window (§4.3). Stop joins the worker.
 - **Messages:** tick, wake, lock, unlock, clock or time-zone change, displays changed, manual
   control, Next background and new settings all enter the same engine; start runs the sign-in
   check. After each message it returns the earliest future scheduled switch or active slideshow
@@ -442,6 +443,9 @@ YAW writes no logs. A problem is state, not a log line.
   notify again; one that clears and comes back later does. One that appears while the window
   is open is shown there and never notified. A lasting condition notifies once however often
   it is checked; each check publishes only its final outcome within one message.
+  The runner takes them after every snapshot it reports, the start and each rebuild included,
+  with the window's state at that moment; problems still present after a rebuild notify again.
+  A notification is titled YAW, carries the problem's text and opens settings when clicked (§9.4).
 - **Short-lived vs lasting failures:** the platform labels each failure with `interfaces::Failure`:
   `FailureKind::{ShortLived, Lasting}` and
   `FailureCause::{NotFound, AccessDenied, Unsupported, NotReady, Other}`. Labels contain no text, paths
@@ -469,8 +473,8 @@ YAW writes no logs. A problem is state, not a log line.
     stopped because of an internal error" and offers **Restart YAW**.
     Rebuild panics count too, including repeated failures during the first initialization. On Stop
     the runner marks itself stopped, disposes of the engine and reports Stopped once; a panic in
-    that final reporter is contained. Later inputs do nothing. Tray stopped text and Restart YAW
-    remain requirements for the subsequent tray wiring.
+    that final reporter is contained. Later inputs do nothing. Restart YAW starts YAW
+    again as a new process (§9.4).
   - This needs unwinding panics: CI checks that the release profile never sets
     `panic = "abort"`.
 - **Copy details (F11):** About copies the version, Windows build, current problems and the
@@ -1215,9 +1219,13 @@ Other platforms get a picker in their own style when they're added; the logic st
 
 ### 9.4 Tray
 
-- The tooltip shows the status, such as "YAW: Dark until 08:00", plus "· 1 problem" when
-  there are problems; the icon then gets a warning dot.
-- **Click** opens settings.
+- **Tooltip:** "YAW: " and the status, such as "YAW: Dark until 08:00", plus " · 1 problem" or
+  " · {n} problems" when there are problems (the count words come from the core). Before the
+  engine's first report it says "YAW"; after the panic limit, "YAW stopped because of an internal
+  error".
+- **Icon:** YAW's icon; while there is a problem, or after YAW stopped, it gets a red warning dot
+  in its lower-right corner.
+- **Click** opens settings; after YAW stopped it opens the menu instead.
 - **Right-click** opens the menu:
 
 ```
@@ -1233,7 +1241,18 @@ Open settings…
 Exit
 ```
 
-After 3 internal errors in 10 minutes the menu offers **Restart YAW** (§4.5).
+- "Switch to … now" names the theme that isn't shown. **Next background** is available only when
+  the shown theme's background is a picture or color slideshow.
+- The menu sends the window's commands (§4.3): each becomes the same engine message through
+  `contract::request` and goes into the engine's inbox without waiting for a reply.
+- After 3 internal errors in 10 minutes (§4.5) the menu shows only the stopped text, **Restart
+  YAW** and **Exit**. Restart YAW starts YAW again as a new process, with a fresh count.
+- **Notifications** (§4.5): one Windows notification per new problem, titled "YAW", with the
+  problem's text; clicking it opens settings. Windows shows them under YAW's app identity, which
+  the installer registers; a build run from Cargo's `target\debug` or `target\release` folder
+  uses PowerShell's instead (README, "Windows limits").
+- The engine thread never waits for the tray: it posts each change to the main thread, which
+  updates the tooltip, icon and menu only where they differ from what is shown.
 
 ### 9.5 Displays list (M4)
 
@@ -1494,3 +1513,4 @@ v0.1 (M4).
 | 2026-11-15 | The Windows 11 style layer keeps the mockup's color tokens as light and dark pairs that follow the system theme, with no inline styles under the CSP. The base controls are YAW's own, the dropdown included. A number input sends a valid value 300 ms after typing stops or on release, and never an invalid one. |
 | 2026-11-15 | The shell owns the engine on an explicit COM worker with one inbox, bounded timer and independent event-source retry cadence. File replacements flush and close a named temporary file before rename. Panic recovery rebuilds from disk, restores remembered lock state after the restart check and stops after the third retained panic; reporting is inside the unwind boundary. |
 | 2026-11-15 | Start with Windows is YAW's own value `YAW` in `HKCU\…\Run` (the quoted path of `yaw.exe`), which the engine sets through the `Autostart` interface at every start and on every change, instead of `tauri-plugin-autostart`: the plugin can write a machine-wide entry when elevated, doesn't quote the path and turns Windows' own startup switch back on. Single instance uses `tauri-plugin-single-instance`: a second start hands over to the running YAW and exits before the setup. |
+| 2026-11-15 | The tray is built from each engine report: tooltip, warning dot and menu come from the snapshot, and its commands are the window's, routed through `contract::request` into the inbox. The engine thread only posts tray changes and notifications to the main thread. The runner takes notifications after each report with the window's state at that moment. Notifications use `tauri-winrt-notification`, the crate Tauri's notification plugin uses on Windows, instead of the plugin and its 46 crates; a build in Cargo's target folder notifies as PowerShell, as the plugin does. Restart YAW restarts the process. |

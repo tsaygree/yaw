@@ -28,6 +28,8 @@ yaw-core = { path = "../crates/yaw-core" }
 yaw-windows = { path = "../crates/yaw-windows" }
 
 [target.'cfg(windows)'.dependencies]
+# Windows notifications: the crate Tauri's notification plugin uses on Windows, without the plugin (DESIGN.md §3).
+tauri-winrt-notification = "0.8.1"
 windows = { version = "0.62.2", features = ["Win32_System_Com"] }
 
 [dev-dependencies]

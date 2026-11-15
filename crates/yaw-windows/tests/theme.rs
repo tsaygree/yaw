@@ -289,20 +289,29 @@ impl ScratchKey {
 
     /// Deny `SetValue` to Everyone on this key only, with PowerShell, then prove that a raw write
     /// is refused with `ERROR_ACCESS_DENIED` and creates nothing.
+    ///
+    /// The script calls .NET directly instead of cmdlets, and the child gets no inherited
+    /// `PSModulePath`: on CI, PowerShell 7 puts its own module folders there, and Windows
+    /// PowerShell cannot autoload those modules.
     fn deny_set_value(&self) {
         let script = format!(
             "$ErrorActionPreference = 'Stop'; \
-             $path = 'HKCU:\\{}'; \
-             $acl = Get-Acl -Path $path; \
-             $sid = New-Object System.Security.Principal.SecurityIdentifier('S-1-1-0'); \
-             $rule = New-Object System.Security.AccessControl.RegistryAccessRule($sid, \
+             $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('{}', \
+             [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree, \
+             [System.Security.AccessControl.RegistryRights]'ChangePermissions, ReadPermissions'); \
+             if ($null -eq $key) {{ throw 'the scratch key does not exist' }}; \
+             try {{ \
+             $acl = $key.GetAccessControl(); \
+             $sid = [System.Security.Principal.SecurityIdentifier]::new('S-1-1-0'); \
+             $acl.AddAccessRule([System.Security.AccessControl.RegistryAccessRule]::new($sid, \
              [System.Security.AccessControl.RegistryRights]::SetValue, \
-             [System.Security.AccessControl.AccessControlType]::Deny); \
-             $acl.AddAccessRule($rule); \
-             Set-Acl -Path $path -AclObject $acl | Out-Null",
+             [System.Security.AccessControl.AccessControlType]::Deny)); \
+             $key.SetAccessControl($acl) \
+             }} finally {{ $key.Close() }}",
             self.path
         );
         let output = Command::new("powershell.exe")
+            .env_remove("PSModulePath")
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
             .expect("PowerShell starts");

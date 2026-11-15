@@ -9,7 +9,10 @@
 //! `system_events` turns Windows' wake, lock, unlock, clock and display messages into engine messages.
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 //! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.
+//! `capability` provides a read-only report derived from the Windows build.
 
+#[cfg(windows)]
+pub mod capability;
 #[cfg(windows)]
 mod com;
 #[cfg(windows)]

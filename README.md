@@ -39,6 +39,7 @@ ones turn up.
 | HDR pictures (`.jxr`) can't be redrawn without losing HDR. | HDR pictures always use Windows' shared fit and color. |
 | Switching virtual desktops shows one picture on every display, replacing per-display pictures. | A known limitation from v0.2: YAW's per-display backgrounds come back the next time it changes the background. |
 | Windows reads WebP pictures only with a working WebP decoder, and not every Windows 11 installation has one (some have one that fails to start). | Skips WebP pictures Windows can't read and counts them with the other skipped pictures. |
+| Windows' wallpaper interface doesn't say whether it can show HDR (`.jxr`) pictures. | Uses Windows 11 24H2 (build 26100) or later for HDR pictures; skips them with a message on older builds. |
 
 ## Requirements
 

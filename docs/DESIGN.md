@@ -246,7 +246,7 @@ Every reply and update carries a full `Snapshot`:
 | `status` | Effective `theme`, evaluated `manual`/`paused` flags, ready-made `text` and `tray`. |
 | `light`, `dark` | `current` preview and nullable `pictures` count for each theme. |
 | `problems` | Ordered kind/text/place/action views from the existing problem methods. |
-| `capabilities` | The engine's HDR support boolean. |
+| `capabilities` | Whether Windows shows HDR (`.jxr`) pictures: true from build 26100 (Windows 11 24H2). |
 
 Current is a `kind` union: `own`, `picture` (path/fit/fill), `color` (value), or
 `nothing`. It describes the selected preview, not confirmation of desktop application.
@@ -303,6 +303,12 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   and the existing HDR capability.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
+- **Capabilities:** `yaw_windows::capability` reads the Windows build through `RtlGetVersion`;
+  `GetVersionEx` depends on the calling application's compatibility manifest. HDR (`.jxr`) wallpaper
+  is supported from build 26100 (Windows 11 24H2). This reports Windows support, not a display's HDR
+  state or decoder availability. All six fits are supported on every supported Windows build:
+  [the Windows fit modes](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position)
+  require Windows 8 or later, so fits are not a field in the report.
 
 ### 4.4 Storage
 
@@ -1388,3 +1394,4 @@ v0.1 (M4).
 | 2026-11-14 | The theme adapter leaves completed writes in place on failure and lets the engine retry; its scratch constructor stays beneath HKCU\Software\YawTest without broadcasting. Desktop tests use ignored per-area targets and run only on request with the maintainer present. |
 | 2026-11-14 | Windows wallpaper calls confirm native read-back for up to five seconds. Slideshow snapshots retain every selected shell item. Own restores use pictures throughout the connected group or color throughout; missing pictures recover together, user changes defer destructive work, and every group target is persisted unfinished until all calls succeed. |
 | 2026-11-14 | System events use a hidden top-level window on their own thread and a nonblocking shell sink. Startup requires a known initial lock state; existing engine messages map wake, lock, unlock/logon, clock and display notifications. An owned event stops the worker independently of message posting. The shell retries failed startup and restarts ended workers. Repeats are harmless; the minute check does not reconstruct lock state or bypass jiff's system-zone cache. |
+| 2026-11-15 | Read the Windows build through RtlGetVersion and report HDR wallpaper support from build 26100 (Windows 11 24H2). All six fits are available on every supported Windows build, so the capability report has no fit field. |

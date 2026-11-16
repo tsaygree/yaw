@@ -223,7 +223,7 @@ describe('schedule edit: fields', () => {
 });
 
 describe('schedule edit: drags', () => {
-  test('sends a drag once on release and ignores collision and null moves', async () => {
+  test('sends a drag once on release, stops before the other start and ignores null moves', async () => {
     const { createScheduleEdit } = await import('../src/schedule/edit');
     const { edit, spy } = setup(createScheduleEdit);
     edit.beginDrag('light');
@@ -232,15 +232,15 @@ describe('schedule edit: drags', () => {
     expect(edit.dragging()).toBe('light');
     expect(spy.sent).toStrictEqual([]);
     edit.drag(1020);
-    expect(shown(edit, 'light')).toStrictEqual({ text: '09:00', at: 540 });
+    expect(shown(edit, 'light')).toStrictEqual({ text: '16:55', at: 1015 });
     edit.drag(null);
-    expect(shown(edit, 'light')).toStrictEqual({ text: '09:00', at: 540 });
+    expect(shown(edit, 'light')).toStrictEqual({ text: '16:55', at: 1015 });
     expect(spy.sent).toStrictEqual([]);
     edit.endDrag();
-    expect(spy.sent).toStrictEqual([schedule('09:00', '17:00')]);
+    expect(spy.sent).toStrictEqual([schedule('16:55', '17:00')]);
     expect(edit.dragging()).toBeNull();
     edit.endDrag();
-    expect(spy.sent).toStrictEqual([schedule('09:00', '17:00')]);
+    expect(spy.sent).toStrictEqual([schedule('16:55', '17:00')]);
   });
 
   test('finishes the other field before a drag', async () => {

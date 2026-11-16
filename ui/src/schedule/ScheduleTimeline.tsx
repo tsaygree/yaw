@@ -1,9 +1,9 @@
-import { createUniqueId, For, onCleanup, Show } from 'solid-js';
+import { createSignal, createUniqueId, For, onCleanup, onMount, Show } from 'solid-js';
 import type { Theme } from '../contract/generated/Theme';
 import { Moon, Sun } from '../controls/icons';
 import type { ScheduleEdit } from './edit';
 import { formatTime, parseTime } from './time';
-import { lightSegments, percentOf, pointerMinutes, TICKS } from './timeline';
+import { dragGap, labelOffsets, lightSegments, percentOf, pointerMinutes, TICKS } from './timeline';
 
 export function Timeline(props: {
   edit: ScheduleEdit;
@@ -24,6 +24,16 @@ export function Timeline(props: {
     active = null;
     props.edit.cancelDrag();
   };
+  const [width, setWidth] = createSignal(0);
+  const measure = () => root?.getBoundingClientRect().width ?? 0;
+  onMount(() => {
+    setWidth(measure());
+    if (typeof ResizeObserver !== 'function' || !root) return;
+    const observer = new ResizeObserver(() => setWidth(measure()));
+    observer.observe(root);
+    onCleanup(() => observer.disconnect());
+  });
+  const offsets = () => labelOffsets(at('light'), at('dark'), width());
   onCleanup(() => {
     active = null;
     props.edit.cancelDrag();
@@ -70,7 +80,7 @@ export function Timeline(props: {
             onPointerDown={(event) => {
               if (!event.isPrimary || event.button !== 0 || active !== null) return;
               props.finishTyping();
-              props.edit.beginDrag(theme);
+              props.edit.beginDrag(theme, dragGap(measure()));
               active = event.pointerId;
               try {
                 event.currentTarget.setPointerCapture(event.pointerId);
@@ -100,7 +110,7 @@ export function Timeline(props: {
                 <Sun />
               </Show>
             </g>
-            <text class="lbl" y="16" text-anchor="middle">
+            <text class="lbl" x={offsets()[theme]} y="16" text-anchor="middle">
               {formatTime(at(theme))}
             </text>
           </svg>

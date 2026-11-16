@@ -11,6 +11,7 @@ export function createScheduleEdit(options: {
 }) {
   const snapshot = { light: options.light, dark: options.dark };
   let active: Theme | null = null;
+  let dragGapMinutes = 5;
   let disposed = false;
   const notify = () => {
     if (!disposed) options.onChange?.();
@@ -41,6 +42,22 @@ export function createScheduleEdit(options: {
     const checked = checkStart(drafts[theme].text(), displayed(other(theme)));
     return 'minutes' in checked ? checked.minutes : snapshot[theme];
   };
+  const floorStep = (minutes: number) => Math.floor(minutes / 5) * 5;
+  const ceilStep = (minutes: number) => Math.ceil(minutes / 5) * 5;
+  /**
+   * The time a drag of `theme` to `minutes` would set: never past the other start, and never closer to it than the
+   * gap (a handle that is already closer may only move away).
+   */
+  const target = (theme: Theme, minutes: number): number => {
+    const cur = at(theme);
+    const otherStart = displayed(other(theme));
+    return cur < otherStart
+      ? Math.min(minutes, Math.max(cur, floorStep(otherStart - dragGapMinutes)))
+      : Math.max(minutes, Math.min(cur, ceilStep(otherStart + dragGapMinutes)));
+  };
+  /** A handle can move when the pointer at either end of the bar (0 or the last step, 1435) would move it. */
+  const canMove = (theme: Theme): boolean =>
+    target(theme, 0) !== at(theme) || target(theme, 1435) !== at(theme);
   return {
     text: (theme: Theme) => drafts[theme].text(),
     problem(theme: Theme) {
@@ -66,24 +83,24 @@ export function createScheduleEdit(options: {
         notify();
       }
     },
-    beginDrag(theme: Theme) {
+    /** Starts a drag; `gap` is the least distance in minutes from the other start, usually `dragGap(width)`. */
+    beginDrag(theme: Theme, gap = 5) {
       if (disposed || active !== null) return;
       drafts.light.release();
       drafts.dark.release();
-      active = theme;
-      drafts[theme].input(formatTime(at(theme)));
+      dragGapMinutes = Number.isFinite(gap) && gap > 5 ? gap : 5;
+      // The pressed handle is dragged unless it can't move and the other one can, as with two typed starts close
+      // together at an end.
+      const chosen = canMove(theme) || !canMove(other(theme)) ? theme : other(theme);
+      active = chosen;
+      drafts[chosen].input(formatTime(at(chosen)));
       notify();
     },
     drag(minutes: number | null) {
-      if (
-        disposed ||
-        active === null ||
-        minutes === null ||
-        minutes === displayed(other(active)) ||
-        minutes === at(active)
-      )
-        return;
-      drafts[active].input(formatTime(minutes));
+      if (disposed || active === null || minutes === null) return;
+      const next = target(active, minutes);
+      if (next === at(active)) return;
+      drafts[active].input(formatTime(next));
       notify();
     },
     endDrag() {

@@ -1301,10 +1301,14 @@ One window, no navigation, no tabs:
   - **Pause ▾** opens a flyout: *For 1 hour*, *Until the next switch*, *Until I resume* (§6.4). The arrow keys,
     Home and End move in it; Esc closes it. While paused the button is **Resume**.
   - The timeline shows the Light period on the night-blue bar, the hours every 3 h, the now marker at the
-    snapshot's time (it moves with each snapshot, at least once a minute) and the handles with their times.
-    Dragging a handle moves in 5-minute steps and never onto the other start; its field follows, and one
-    `setSchedule` is sent on release. Pressing a handle first finishes a typed time as leaving its field would;
-    one pointer drags at a time. Cancellation sends no drag change; a time already sent by that handoff stays sent.
+    snapshot's time (it moves with each snapshot, at least once a minute) and the handles with their times; when
+    the two times would overlap they move apart, and at the ends they reach no further past the bar than a handle.
+    Dragging a handle moves in 5-minute steps and stops a handle's width before the other one, so the handles never
+    cross or cover each other: a drag keeps their order on the bar (either order can be typed, §6.1). If the pressed
+    handle can't move at all (for example two typed times close together at an end), the other one moves. Its field
+    follows, and one `setSchedule` is sent on release. Pressing a handle first finishes a typed time as leaving its
+    field would; one pointer drags at a time. Cancellation sends no drag change; a time already sent by that handoff
+    stays sent.
   - The fields take HH:MM, H:MM, HHMM or HMM, with a colon or a dot. A time is sent on Enter or when the field
     loses focus, not while typing: a half-typed time such as 1:21 on the way to 12:15 is a valid time, and a
     schedule change may switch the theme at once. Text that isn't a time, or equals the other start, is marked
@@ -1678,3 +1682,4 @@ v0.1 (M4).
 | 2026-11-16 | The settings window's WebView2 opens no connection of its own: its browser arguments turn off Edge's experimentation service, component updates, proxy auto-detection and the OneAuth sign-in library, and make every host name but localhost unknown; they replace wry's defaults and keep its three disabled features. A test opens the window twice in one WebView2 folder and fails on any TCP connection or lasting UDP socket; a milestone check covers minutes. What remains: a sub-millisecond IPv6 reachability socket that sends nothing, and WebView2's crash reports under Windows' diagnostic data settings. |
 | 2026-11-16 | Native requests use owned STA dialogs outside the engine, one per app, and chosen paths reconcile hand edits. Handler-time enqueueing and per-request replies preserve command order; unique exact-integer snapshot revisions prevent backend rollback. Report-owned thumbnail demand uses bounded workers, current-call reservations and window-lifetime invalidation. |
 | 2026-11-16 | Theme columns (§9.2): all background changes of the window, colors included, go through one write queue. The preview shows a picture only from the folder thumbnails, with a placeholder until a preview of the current picture exists. Back to schedule is offered while paused. |
+| 2026-11-16 | Schedule timeline: a dragged handle stops a handle's width (32 px, in whole 5-minute steps) before the other one, so the handles never cross or cover each other; any order can still be typed (§6.1). If the pressed handle can't move, the other one is dragged. The two time labels move apart when they would overlap, and at the ends they reach no further past the bar than a handle. |

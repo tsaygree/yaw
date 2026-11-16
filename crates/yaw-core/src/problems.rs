@@ -11,7 +11,7 @@ use std::num::NonZeroU32;
 
 use crate::appearance::Theme;
 use crate::config::{ConfigProblemKind, LoadOutcome, LoadedConfig, SetAsideReason};
-use crate::interfaces::{FailureCause, FailureKind};
+use crate::interfaces::{FailureCause, FailureKind, WebpDecoder};
 use crate::state::DisplayKey;
 
 /// Short-lived failures of one check show at this many in a row (§4.5).
@@ -61,6 +61,8 @@ pub enum Check {
     Picture(BackgroundSetting),
     /// This background's HDR (.jxr) pictures on Windows before 11 24H2.
     Hdr(BackgroundSetting),
+    /// This background's WebP pictures while Windows' WebP decoder doesn't work.
+    Webp(BackgroundSetting),
     /// Restoring the user's own background in this theme's "Don't change" period (§5.4).
     /// Clear it when that period ends.
     OwnBackground(BackgroundSetting),
@@ -99,6 +101,10 @@ pub enum Problem {
     PicturesSkipped(BackgroundSetting, NonZeroU32),
     /// This many HDR pictures need Windows 11 24H2.
     HdrNeedsNewerWindows(BackgroundSetting, NonZeroU32),
+    /// This many WebP pictures need Windows' WebP decoder, which isn't installed.
+    WebpDecoderMissing(BackgroundSetting, NonZeroU32),
+    /// This many WebP pictures can't be shown because Windows' WebP decoder fails to start.
+    WebpDecoderFailsToStart(BackgroundSetting, NonZeroU32),
     /// The restored background had Windows Spotlight on, which only Settings can turn back on.
     SpotlightWasOn(BackgroundSetting),
     /// A saved picture of the user's own background is gone; the saved color shows instead.
@@ -140,9 +146,9 @@ impl Action {
 impl Problem {
     /// The check this problem comes from. Kinds of one check are alternatives: a folder is missing,
     /// unreadable or empty; a single picture is missing or can't be shown, or a slideshow skipped
-    /// pictures; Spotlight and a missing own picture share the own-background check, because with
-    /// Spotlight on no picture is restored (§5.4). SameStartTimes and an invalid `/schedule` share the
-    /// `/schedule` value check.
+    /// pictures; Windows' WebP decoder is missing or fails to start; Spotlight and a missing own
+    /// picture share the own-background check, because with Spotlight on no picture is restored (§5.4).
+    /// SameStartTimes and an invalid `/schedule` share the `/schedule` value check.
     pub fn check(&self) -> Check {
         match self {
             Self::ThemeNotApplied => Check::Theme,
@@ -154,6 +160,7 @@ impl Problem {
                 Check::Picture(at.clone())
             }
             Self::HdrNeedsNewerWindows(at, _) => Check::Hdr(at.clone()),
+            Self::WebpDecoderMissing(at, _) | Self::WebpDecoderFailsToStart(at, _) => Check::Webp(at.clone()),
             Self::SpotlightWasOn(at) | Self::OwnPictureMissing(at) => Check::OwnBackground(at.clone()),
             Self::StartWithWindowsFailed => Check::StartWithWindows,
             Self::InvalidValue(pointer) => Check::ConfigValue(pointer.clone()),
@@ -180,6 +187,8 @@ impl Problem {
             | Self::PictureNotApplied(at)
             | Self::PicturesSkipped(at, _)
             | Self::HdrNeedsNewerWindows(at, _)
+            | Self::WebpDecoderMissing(at, _)
+            | Self::WebpDecoderFailsToStart(at, _)
             | Self::SpotlightWasOn(at)
             | Self::OwnPictureMissing(at) => Setting::Background(at.clone()),
             Self::StartWithWindowsFailed => Setting::StartWithWindows,
@@ -226,6 +235,10 @@ impl Problem {
             Self::PicturesSkipped(_, n) => format!("{n} pictures skipped"),
             Self::HdrNeedsNewerWindows(_, n) if n.get() == 1 => "1 HDR picture needs Windows 11 24H2".into(),
             Self::HdrNeedsNewerWindows(_, n) => format!("{n} HDR pictures need Windows 11 24H2"),
+            Self::WebpDecoderMissing(_, n) if n.get() == 1 => "1 WebP picture needs Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store.".into(),
+            Self::WebpDecoderMissing(_, n) => format!("{n} WebP pictures need Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store."),
+            Self::WebpDecoderFailsToStart(_, n) if n.get() == 1 => "1 WebP picture can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store.".into(),
+            Self::WebpDecoderFailsToStart(_, n) => format!("{n} WebP pictures can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store."),
             Self::SpotlightWasOn(_) => "Windows spotlight was on. Turn it back on in Settings.".into(),
             Self::OwnPictureMissing(_) => "Your own background picture no longer exists, so YAW shows your saved color.".into(),
             Self::StartWithWindowsFailed => "YAW couldn't change whether it starts with Windows.".into(),
@@ -258,6 +271,15 @@ impl Problem {
         match cause {
             FailureCause::NotFound => Self::PictureMissing(at),
             _ => Self::PictureNotApplied(at),
+        }
+    }
+
+    /// The problem for WebP pictures left out while the decoder is in this state: none when it works.
+    pub fn webp_decoder(at: BackgroundSetting, decoder: WebpDecoder, count: NonZeroU32) -> Option<Self> {
+        match decoder {
+            WebpDecoder::Works => None,
+            WebpDecoder::Missing => Some(Self::WebpDecoderMissing(at, count)),
+            WebpDecoder::FailsToStart => Some(Self::WebpDecoderFailsToStart(at, count)),
         }
     }
 }
@@ -295,7 +317,7 @@ impl Problems {
     /// The problem shows at once when `kind` is Lasting, and for ShortLived failures at the
     /// [`SHORT_LIVED_LIMIT`]th failure since the check last cleared. Once shown it stays until the check
     /// is cleared: a later failure of the same check, of either kind, replaces it (a new text or count)
-    /// without notifying again. Conditions the rules find (an empty folder, skipped or HDR pictures,
+    /// without notifying again. Conditions the rules find (an empty folder, skipped, HDR or WebP pictures,
     /// Spotlight, a missing own picture, a state reset) are recorded as Lasting.
     pub fn record(&mut self, problem: Problem, kind: FailureKind) {
         let check = problem.check();

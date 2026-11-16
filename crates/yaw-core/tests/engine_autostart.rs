@@ -37,7 +37,10 @@ fn start(world: &World, autostart: &FakeAutostart, now: &Zoned) -> TestEngine {
             autostart: Box::new(autostart.clone()),
         },
         world.random.clone(),
-        Capabilities { hdr: world.hdr },
+        Capabilities {
+            hdr: world.hdr,
+            ..Capabilities::default()
+        },
         now,
     )
 }

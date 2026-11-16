@@ -115,6 +115,9 @@ pub trait PictureFolder {
     /// invalid/empty headers, missing decoders and decoders that fail to start are
     /// Lasting/Unsupported. Other IO/temporary failures retain their labels.
     fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure>;
+    /// Ask whether Windows' WebP decoder works now. A decoder that is installed but fails to start is
+    /// FailsToStart, not a failure; a failure means Windows couldn't be asked.
+    fn webp_decoder(&mut self) -> Result<WebpDecoder, Failure>;
 }
 
 /// Container recognized by content, independently of the filename suffix.
@@ -136,6 +139,20 @@ pub enum PictureFormat {
     JpegXr,
     /// Another decoded container; this does not make it a supported picture format.
     Other,
+}
+
+/// Whether Windows' WebP decoder works (DESIGN.md §6.3). Works is also the value when YAW couldn't ask,
+/// so each WebP picture is then tried like any other picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum WebpDecoder {
+    /// A WebP decoder is installed and starts.
+    #[default]
+    Works,
+    /// No WebP decoder is installed.
+    Missing,
+    /// A WebP decoder is installed but fails to start.
+    FailsToStart,
 }
 
 /// Raw named-file storage, without parsing JSON or skipping equal writes.

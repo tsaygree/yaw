@@ -108,6 +108,8 @@ fn kind_index(problem: &yaw_core::problems::Problem) -> usize {
         Problem::StateReset => 16,
         Problem::InternalErrorRecovered => 17,
         Problem::FilesNotAccessible => 18,
+        Problem::WebpDecoderMissing(_, _) => 19,
+        Problem::WebpDecoderFailsToStart(_, _) => 20,
     }
 }
 
@@ -271,6 +273,34 @@ fn every_problem_has_its_text_setting_check_and_action() {
                 None,
             ),
             (
+                Problem::WebpDecoderMissing(at.clone(), count(1)),
+                Check::Webp(at.clone()),
+                s(),
+                "1 WebP picture needs Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store.",
+                None,
+            ),
+            (
+                Problem::WebpDecoderMissing(at.clone(), count(3)),
+                Check::Webp(at.clone()),
+                s(),
+                "3 WebP pictures need Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store.",
+                None,
+            ),
+            (
+                Problem::WebpDecoderFailsToStart(at.clone(), count(1)),
+                Check::Webp(at.clone()),
+                s(),
+                "1 WebP picture can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store.",
+                None,
+            ),
+            (
+                Problem::WebpDecoderFailsToStart(at.clone(), count(3)),
+                Check::Webp(at.clone()),
+                s(),
+                "3 WebP pictures can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store.",
+                None,
+            ),
+            (
                 Problem::SpotlightWasOn(at.clone()),
                 Check::OwnBackground(at.clone()),
                 s(),
@@ -287,7 +317,7 @@ fn every_problem_has_its_text_setting_check_and_action() {
         ]);
     }
 
-    let mut covered = [false; 19];
+    let mut covered = [false; 21];
     for (problem, check, setting, text, action) in &rows {
         assert_eq!(problem.check(), *check, "check of {problem:?}");
         assert_eq!(problem.setting(), *setting, "setting of {problem:?}");

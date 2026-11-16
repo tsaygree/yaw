@@ -195,7 +195,7 @@ fn snapshot_wire_shape_includes_config_and_capabilities() {
     assert_eq!(wire["config"], to_json(&cfg));
     assert_eq!(wire["config"], to_json(engine.config()));
     assert!(wire["config"].get("version").is_none(), "no file version");
-    assert_eq!(wire["capabilities"], json!({ "hdr": true }));
+    assert_eq!(wire["capabilities"], json!({ "hdr": true, "webp": "works" }));
     assert_eq!(
         keys(&wire["status"]),
         names(&["theme", "manual", "paused", "text", "tray"])
@@ -263,7 +263,7 @@ fn snapshot_wire_shape_includes_config_and_capabilities() {
     let engine = start!(world, now);
     assert_eq!(
         to_json(&engine.snapshot(&now))["capabilities"],
-        json!({ "hdr": false })
+        json!({ "hdr": false, "webp": "works" })
     );
 }
 

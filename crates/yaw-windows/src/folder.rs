@@ -3,7 +3,7 @@ use crate::{failure::from_io, picture};
 use std::fs;
 use std::os::windows::{ffi::OsStrExt, fs::MetadataExt};
 use std::path::{Path, PathBuf};
-use yaw_core::interfaces::{Failure, FailureCause, PictureFolder, PictureFormat};
+use yaw_core::interfaces::{Failure, FailureCause, PictureFolder, PictureFormat, WebpDecoder};
 
 /// Maximum descendant directory level (root files are level zero).
 pub const MAX_DEPTH: usize = 8;
@@ -73,5 +73,8 @@ impl PictureFolder for WindowsPictureFolder {
     }
     fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure> {
         picture::format(picture)
+    }
+    fn webp_decoder(&mut self) -> Result<WebpDecoder, Failure> {
+        crate::capability::webp_decoder()
     }
 }

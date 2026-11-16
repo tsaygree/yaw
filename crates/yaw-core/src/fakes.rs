@@ -10,6 +10,7 @@ use jiff::Timestamp;
 use crate::appearance::{Color, Fit, Theme};
 use crate::interfaces::{
     Autostart, Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile, SystemTheme, Wallpaper,
+    WebpDecoder,
 };
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
@@ -46,6 +47,8 @@ pub enum Op {
     Modified,
     /// Move config into broken content.
     SetAsideConfig,
+    /// Ask about the WebP decoder.
+    WebpDecoder,
 }
 
 /// An owned snapshot of one interface call's arguments.
@@ -94,6 +97,8 @@ pub enum Call {
     Modified(StoreFile),
     /// Config set-aside request.
     SetAsideConfig,
+    /// WebP decoder query.
+    WebpDecoder,
 }
 
 impl Call {
@@ -115,6 +120,7 @@ impl Call {
             Self::Write(_) => Op::Write,
             Self::Modified(_) => Op::Modified,
             Self::SetAsideConfig => Op::SetAsideConfig,
+            Self::WebpDecoder => Op::WebpDecoder,
         }
     }
 }
@@ -300,6 +306,7 @@ pub struct FakePictureFolder {
     folders: Rc<RefCell<BTreeMap<PathBuf, Vec<PathBuf>>>>,
     checks: Rc<RefCell<BTreeMap<PathBuf, Result<PictureFormat, Failure>>>>,
     existence: Rc<RefCell<BTreeMap<PathBuf, bool>>>,
+    webp: Rc<RefCell<Result<WebpDecoder, Failure>>>,
 }
 
 impl FakePictureFolder {
@@ -310,7 +317,13 @@ impl FakePictureFolder {
             folders: Rc::new(RefCell::new(BTreeMap::new())),
             checks: Rc::new(RefCell::new(BTreeMap::new())),
             existence: Rc::new(RefCell::new(BTreeMap::new())),
+            webp: Rc::new(RefCell::new(Ok(WebpDecoder::Works))),
         }
+    }
+
+    /// Set the WebP decoder answer without logging; every clone sees it.
+    pub fn set_webp_decoder(&self, answer: Result<WebpDecoder, Failure>) {
+        *self.webp.borrow_mut() = answer;
     }
 
     /// Set a header result without logging, scripting failures or adding a file to a folder.
@@ -342,6 +355,11 @@ impl FakePictureFolder {
 }
 
 impl PictureFolder for FakePictureFolder {
+    fn webp_decoder(&mut self) -> Result<WebpDecoder, Failure> {
+        self.log.record(Call::WebpDecoder)?;
+        *self.webp.borrow()
+    }
+
     fn check(&mut self, picture: &Path) -> Result<PictureFormat, Failure> {
         self.log.record(Call::Check(picture.to_path_buf()))?;
         if let Some(result) = self.checks.borrow().get(picture) {

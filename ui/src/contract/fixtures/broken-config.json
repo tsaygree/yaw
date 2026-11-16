@@ -93,6 +93,7 @@
     }
   ],
   "capabilities": {
-    "hdr": true
+    "hdr": true,
+    "webp": "works"
   }
 }

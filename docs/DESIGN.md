@@ -125,6 +125,8 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   `PictureFolder::check` reads the container header and frame-0 size without decoding pixels: success does not
   guarantee complete decoding or wallpaper application. Container recognition is independent of the
   filename suffix; JPEG XR/WMP is conservatively treated as HDR without measuring pixel dynamic range.
+  `PictureFolder::webp_decoder` asks whether Windows' WebP decoder works now: it works, is missing, or
+  is installed but fails to start; a question Windows can't answer is a failure.
   `StoreFile` names Config or State without exposing locations.
   Missing reads/modification times return None; writes atomically replace all bytes, with crash
   safety supplied by the platform/shell. Setting config aside replaces config.broken.json and removes
@@ -266,7 +268,7 @@ Every reply and update carries a full `Snapshot`:
 | `status` | Effective `theme`, evaluated `manual`/`paused` flags, ready-made `text` and `tray`. |
 | `light`, `dark` | `current` preview and nullable `pictures` count for each theme. |
 | `problems` | Ordered kind/text/place/action views from the existing problem methods. |
-| `capabilities` | Whether Windows shows HDR (`.jxr`) pictures: true from build 26100 (Windows 11 24H2). |
+| `capabilities` | `hdr`: whether Windows shows HDR (`.jxr`) pictures, true from build 26100 (Windows 11 24H2). `webp`: Windows' WebP decoder, `works`, `missing` or `failsToStart`; the engine keeps it current. |
 
 Current is a `kind` union: `own`, `picture` (path/fit/fill), `color` (value), or
 `nothing`. It describes the selected preview, not confirmation of desktop application.
@@ -274,8 +276,8 @@ Single backgrounds use config. Saved slideshow pictures must be lexically under 
 folder (direct children unless subfolders are enabled); saved colors must remain in the list.
 A stale selection becomes Nothing without altering saved state or querying the filesystem.
 
-Picture counts come only from existing successful engine scans, after deduplication and extension/HDR
-filtering, before application skip filtering. They contain total `pictures` and `hdr` as u32,
+Picture counts come only from existing successful engine scans, after deduplication and extension, HDR
+and WebP filtering, before application skip filtering. They contain total `pictures` and `hdr` as u32,
 saturating at the numeric limit. Empty scans report zero; failed scans and unscanned selections report
 null. Source, mode, path, folder or subfolder changes invalidate the count, including inactive and
 paused themes. Fit, fill, interval and shuffle alone preserve it. Other background views show null.
@@ -302,7 +304,7 @@ schedule then differs, otherwise the next switch after expiry. Thus switching to
 Light period can promise Light at 08:00 next day rather than at the 17:00 expiry.
 
 Problem places are schedule, background (theme and nullable opaque display key), startWithWindows,
-or window. All 19 problem kinds are payload-free; text and location reuse the core's problem methods.
+or window. All 21 problem kinds are payload-free; text and location reuse the core's problem methods.
 Only Spotlight offers an action: `openBackgroundSettings`, label `Open Settings`. Nullable fields
 are present as null. Runtime timestamps, shuffle bags and Rust-only requests never enter the wire model.
 
@@ -325,13 +327,15 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   contains neither the fake nor the fixtures.
 - **Deferred:** displays and per-display commands/previews (M4), thumbnails, dialogs, clipboard,
   opening Windows Settings and recent-color bookkeeping. v1 exposes only shared per-theme previews
-  and the existing HDR capability.
+  and the HDR and WebP capabilities.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
 - **Capabilities:** `yaw_windows::capability` reads the Windows build through `RtlGetVersion`;
   `GetVersionEx` depends on the calling application's compatibility manifest. HDR (`.jxr`) wallpaper
   is supported from build 26100 (Windows 11 24H2). This reports Windows support, not a display's HDR
-  state or decoder availability. All six fits are supported on every supported Windows build:
+  state. It also asks WIC for a WebP decoder: it works, is missing, or is installed but fails to start
+  (WINCODEC_ERR_COMPONENTINITIALIZEFAILURE); YAW installs nothing. All six fits are supported on every
+  supported Windows build:
   [the Windows fit modes](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position)
   require Windows 8 or later, so fits are not a field in the report.
 - **Bridge:** the window calls Rust only through the one Tauri command `send`. It is async and waits
@@ -431,6 +435,7 @@ YAW writes no logs. A problem is state, not a log line.
 | Folder missing, empty or unreadable | That Folder field; a collapsed display row shows ⚠ | Keeps the current background, checks again at the next step |
 | Picture can't be applied, including Windows refusing it after a successful header check | Slideshow: "2 pictures skipped" on the folder line. Single: at the field | Skips it, or keeps the current background |
 | `.jxr` on Windows before 24H2 | "3 HDR pictures need Windows 11 24H2" | Skips them |
+| `.webp` while Windows' WebP decoder is missing or fails to start | "2 WebP pictures need Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store." at the folder line or the picture's field | Leaves them out and installs nothing; asks Windows again while WebP pictures are involved and shows them once the decoder works |
 | Theme switch failed | Schedule status line | Retries at the next check |
 | Wallpaper call failed (e.g. Explorer not ready after sign-in) | Only if it keeps failing | Retries quietly; reported after 3 failures in a row |
 | Start with Windows couldn't be set or removed | Next to the toggle | Tries again with the next message |
@@ -497,7 +502,7 @@ YAW writes no logs. A problem is state, not a log line.
 | Untrusted input | Risk | Defence |
 |---|---|---|
 | Webview | A bug or injected script uses the bridge to Rust | Exactly one command and two events; strict CSP; no navigation |
-| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs a working WebP decoder in Windows; one that is installed but fails to start counts as missing. |
+| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs a working WebP decoder in Windows: while it is missing or fails to start, YAW leaves WebP pictures out and says how to get it (§6.6); YAW never installs it. |
 | Folders | Link loops, huge trees | The scan skips links and junctions, hidden and system files and folders (such as the Recycle Bin) and subfolders it can't read, and goes at most 8 subfolders deep. The folder the user chose is read even if it is a link, hidden or system. The number of files isn't capped. |
 | `config.json` | Bad values from hand edits | The same validation as commands, with property tests |
 | Dependencies | A compromised crate or npm package | Few dependencies, lockfiles, automated checks |
@@ -891,6 +896,14 @@ saves the position.
   missing file confirmed absent) move to the next picture immediately. Skips are remembered for
   the run until the file leaves the folder or the selection changes. Temporary failures retry the
   same item; a not-found call for a still-existing picture is treated as a temporary platform failure.
+- **WebP** pictures are recognized by their extension, like `.jxr`. While Windows' WebP decoder is
+  missing or fails to start, a folder's `.webp` files are left out before any header check and
+  counted in their own problem (not with the skipped pictures), and a `.webp` single picture isn't
+  applied; its problem shows even while that picture is still on the desktop from before. YAW asks
+  Windows at most once per message: at each rescan that lists `.webp` files, on every message while
+  a `.webp` single picture is the active background, and on every unlocked message while the active
+  slideshow's WebP problem shows; nothing is asked while paused. Once the decoder works, that
+  slideshow rescans without moving on, so its WebP pictures rejoin within about a minute.
 - If a selected folder is missing or has no supported picture, the current background stays
   and a problem appears (§4.5). With nothing chosen yet (no picture, no folder, or an empty
   color list), the current background stays without a problem.
@@ -965,6 +978,8 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 | PictureNotApplied | Windows can't show this picture. The current background stays. | Background | The picture applies |
 | PicturesSkipped | 1 picture skipped, or {n} pictures skipped | Background | No picture is skipped, or that selection ends |
 | HdrNeedsNewerWindows | 1 HDR picture needs Windows 11 24H2, or {n} HDR pictures need Windows 11 24H2 | Background | No unsupported HDR picture remains, or that selection ends |
+| WebpDecoderMissing | 1 WebP picture needs Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store. With {n}: {n} WebP pictures need Windows' WebP decoder. Install WebP Image Extensions from the Microsoft Store. | Background | Windows' WebP decoder works (asked about every minute while the problem shows), no WebP picture remains, or that selection ends |
+| WebpDecoderFailsToStart | 1 WebP picture can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store. With {n}: {n} WebP pictures can't be shown because Windows' WebP decoder doesn't start. Update or reinstall WebP Image Extensions from the Microsoft Store. | Background | Windows' WebP decoder works (asked about every minute while the problem shows), no WebP picture remains, or that selection ends |
 | SpotlightWasOn | Windows spotlight was on. Turn it back on in Settings. | Background | The "Don't change" period ends |
 | OwnPictureMissing | Your own background picture no longer exists, so YAW shows your saved color. | Background | The picture is back, or the "Don't change" period ends |
 | StartWithWindowsFailed | YAW couldn't change whether it starts with Windows. | Start with Windows | Setting or removing the entry succeeds |
@@ -976,12 +991,16 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 | InternalErrorRecovered | YAW hit an internal error and recovered. | Notice at the top | YAW next starts |
 | FilesNotAccessible | YAW can't read or save its files in %LocalAppData%\Yaw. It keeps trying. | Notice at the top | A message has no storage error, both files have been read, no set-aside is pending, and current config/state match their loaded or saved values |
 
-FolderMissing, FolderUnreadable, FolderEmpty, PictureMissing, PictureNotApplied, PicturesSkipped
-and HdrNeedsNewerWindows also clear when that setting's picture, folder, subfolder inclusion,
-source or type changes, including for an inactive theme. StateReset is not shown on a first run.
+FolderMissing, FolderUnreadable, FolderEmpty, PictureMissing, PictureNotApplied, PicturesSkipped,
+HdrNeedsNewerWindows, WebpDecoderMissing and WebpDecoderFailsToStart also clear when that setting's
+picture, folder, subfolder inclusion, source or type changes, including for an inactive theme.
+StateReset is not shown on a first run.
 InvalidValue and SameStartTimes also clear after YAW successfully writes the corrected config.
 
 SpotlightWasOn also offers **Open Settings**, which opens Windows' background settings (§5.4).
+WebpDecoderMissing and WebpDecoderFailsToStart have no button: their text says where to get WebP Image
+Extensions, and YAW installs nothing. A `.webp` single picture's problem also shows while that picture
+is still on the desktop from before, because YAW couldn't apply it again.
 A state-reset notice lasts for the run; it can appear again if saved state still cannot be read
 at the next startup.
 
@@ -989,8 +1008,8 @@ An invalid value in `config.json` is shown at its setting: schedule values at th
 `startWithWindows` at its toggle, a theme's values at that theme's background, and anything else,
 such as a recent color, in the notice at the top. Some problems replace each other because only one
 can be true at a time: a folder is missing, unreadable or empty; a picture is missing or can't be
-shown, or some slideshow pictures are skipped; and with Windows Spotlight on, the Spotlight problem
-replaces a missing own picture (§5.4).
+shown, or some slideshow pictures are skipped; Windows' WebP decoder is missing or fails to start;
+and with Windows Spotlight on, the Spotlight problem replaces a missing own picture (§5.4).
 
 ### 6.7 Several displays (M4)
 
@@ -1538,3 +1557,4 @@ v0.1 (M4).
 | 2026-11-15 | Start with Windows is YAW's own value `YAW` in `HKCU\…\Run` (the quoted path of `yaw.exe`), which the engine sets through the `Autostart` interface at every start and on every change, instead of `tauri-plugin-autostart`: the plugin can write a machine-wide entry when elevated, doesn't quote the path and turns Windows' own startup switch back on. Single instance uses `tauri-plugin-single-instance`: a second start hands over to the running YAW and exits before the setup. |
 | 2026-11-15 | The tray is built from each engine report: tooltip, warning dot and menu come from the snapshot, and its commands are the window's, routed through `contract::request` into the inbox. The engine thread only posts tray changes and notifications to the main thread. The runner takes notifications after each report with the window's state at that moment. Notifications use `tauri-winrt-notification`, the crate Tauri's notification plugin uses on Windows, instead of the plugin and its 46 crates; a build in Cargo's target folder notifies as PowerShell, as the plugin does. Restart YAW restarts the process. |
 | 2026-11-15 | The window reaches Rust through one async `send` command, routed on the engine thread against the current config, whose reply is the full snapshot after it. The `snapshot` event goes only to the open settings window. The window is created on open and destroyed on close, so no WebView2 process runs while it is closed. The Rust-only requests (dialogs, clipboard, Windows Settings) and the thumbnails payload are deferred. |
+| 2026-11-16 | Windows' WebP decoder has three states (works, missing, installed but failing to start), asked through WIC and kept in the snapshot's capabilities. While it doesn't work, YAW leaves WebP pictures out by extension, counts them in their own problem whose text says how to get WebP Image Extensions from the Microsoft Store (no button for now), and doesn't apply a WebP single picture; it installs nothing and opens no connection. It asks Windows again while WebP pictures are involved, so the problem clears within about a minute after the user installs or repairs the decoder (maintainer decision). |

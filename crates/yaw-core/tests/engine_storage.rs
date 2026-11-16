@@ -286,7 +286,10 @@ fn post_write_modified_failure_is_reported() {
             autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
         },
         world.random.clone(),
-        Capabilities { hdr: false },
+        Capabilities {
+            hdr: false,
+            ..Capabilities::default()
+        },
         &at("12:00"),
     );
     let invalid = Problem::InvalidValue("/light/background/color/value".to_string());

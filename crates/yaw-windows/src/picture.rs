@@ -23,7 +23,7 @@ fn validate_path(path: &Path) -> Result<(), Failure> {
         Ok(())
     }
 }
-fn factory() -> Result<IWICImagingFactory, Failure> {
+pub(crate) fn factory() -> Result<IWICImagingFactory, Failure> {
     // The caller holds its apartment guard for this factory's entire lifetime.
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }.map_err(map)
 }

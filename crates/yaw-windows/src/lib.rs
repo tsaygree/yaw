@@ -9,7 +9,7 @@
 //! `system_events` turns Windows' wake, lock, unlock, clock and display messages into engine messages.
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 //! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.
-//! `capability` provides a read-only report derived from the Windows build.
+//! `capability` provides a read-only report: HDR support from the Windows build, and whether WIC's WebP decoder works.
 //! `autostart` keeps YAW's per-user start-with-Windows entry in the `Run` key (DESIGN.md §4.4).
 
 #[cfg(windows)]

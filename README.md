@@ -38,7 +38,7 @@ ones turn up.
 | A display can't show a solid color while another display shows a picture. | From v0.2, draws a solid-color picture for that display. |
 | HDR pictures (`.jxr`) can't be redrawn without losing HDR. | HDR pictures always use Windows' shared fit and color. |
 | Switching virtual desktops shows one picture on every display, replacing per-display pictures. | A known limitation from v0.2: YAW's per-display backgrounds come back the next time it changes the background. |
-| Windows reads WebP pictures only with a working WebP decoder, and not every Windows 11 installation has one (some have one that fails to start). | Skips WebP pictures Windows can't read and counts them with the other skipped pictures. |
+| Windows reads WebP pictures only with a working WebP decoder, and not every Windows 11 installation has one (some have one that fails to start). | Leaves WebP pictures out while Windows' WebP decoder is missing or fails to start, and says how to get it (Microsoft Store); YAW installs nothing. |
 | Windows' wallpaper interface doesn't say whether it can show HDR (`.jxr`) pictures. | Uses Windows 11 24H2 (build 26100) or later for HDR pictures; skips them with a message on older builds. |
 | Replacing a read-only file and replacing a file another program holds without delete sharing can both report access denied. | Treats access denied during the final file rename as short-lived, retains pending settings and state, and retries the replacement. |
 | Windows keeps its own on/off switch for each startup entry (Task Manager, Settings > Apps > Startup), separate from the entry itself. | Writes only its own entry and never changes that switch: if YAW is turned off there, it stays off until the user turns it back on there. |

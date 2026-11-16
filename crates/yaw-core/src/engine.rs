@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
-use crate::interfaces::{Autostart, PictureFolder, Store, SystemTheme, Wallpaper};
+use crate::interfaces::{Autostart, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder};
 use crate::manual_control::{self, Apply};
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
 use crate::slideshow::{self, Random};
@@ -38,6 +38,8 @@ pub struct Platform<T, W, F, S> {
 pub struct Capabilities {
     /// Windows can show JPEG XR pictures.
     pub hdr: bool,
+    /// Whether Windows' WebP decoder works; the engine keeps it current (DESIGN.md §6.3).
+    pub webp: WebpDecoder,
 }
 
 /// A single event, evaluated with the shell's current local time and zone.
@@ -289,7 +291,8 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                 for check in [
                     Check::Folder(at.clone()),
                     Check::Picture(at.clone()),
-                    Check::Hdr(at),
+                    Check::Hdr(at.clone()),
+                    Check::Webp(at),
                 ] {
                     self.problems.clear(&check);
                 }

@@ -40,7 +40,10 @@ macro_rules! start {
                 autostart: Box::new(yaw_core::fakes::FakeAutostart::new()),
             },
             $world.random.clone(),
-            Capabilities { hdr: $world.hdr },
+            Capabilities {
+                hdr: $world.hdr,
+                ..Capabilities::default()
+            },
             &$now,
         )
     }};

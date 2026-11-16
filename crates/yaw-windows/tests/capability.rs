@@ -5,10 +5,10 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-//! The Windows capability report (DESIGN.md §4.3): it comes from the Windows build alone. HDR
-//! (`.jxr`) pictures need Windows 11 24H2, build 26100 or later; the build is the real one, not the
-//! answer a compatibility manifest shapes. Nothing here writes anything, and no test assumes which
-//! build runs it.
+//! The Windows capability report (DESIGN.md §4.3): its HDR part comes from the Windows build alone
+//! (the WebP part: `capability_webp.rs`). HDR (`.jxr`) pictures need Windows 11 24H2, build 26100
+//! or later; the build is the real one, not the answer a compatibility manifest shapes. Nothing here
+//! writes anything, and no test assumes which build runs it.
 
 use std::ffi::c_void;
 
@@ -82,7 +82,10 @@ fn hdr_needs_windows_11_24h2() {
     for (build, expected_hdr) in table {
         assert_eq!(
             for_build(build),
-            Capabilities { hdr: expected_hdr },
+            Capabilities {
+                hdr: expected_hdr,
+                ..Capabilities::default()
+            },
             "capabilities of Windows build {build}"
         );
     }
@@ -106,8 +109,8 @@ fn report_is_derived_from_this_pc_build() {
 
     let actual_build = build().unwrap();
     assert_eq!(
-        report(),
-        Ok(for_build(actual_build)),
+        report().map(|capabilities| capabilities.hdr),
+        Ok(for_build(actual_build).hdr),
         "the report of this PC's Windows build {actual_build}"
     );
 }

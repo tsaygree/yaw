@@ -11,7 +11,7 @@
 //!
 //! The engine omits a picture Windows cannot apply and retries `step` from the returned position;
 //! counting and persisting exclusions belongs there. `NoItems` leaves the real background and
-//! becomes a problem; `hdr_skipped > 0` also becomes a problem (§4.5). These functions perform no
+//! becomes a problem; `hdr_skipped > 0` also becomes a problem (§4.5); so does `webp_skipped > 0`. These functions perform no
 //! application, capability detection, pause/lock gating or several-display dealing.
 
 use std::cmp::Ordering;
@@ -31,6 +31,16 @@ type Set<T> = HashSet<T, BuildHasherDefault<DefaultHasher>>;
 pub const PICTURE_EXTENSIONS: [&str; 9] = ["jpg", "jpeg", "jfif", "png", "bmp", "gif", "tif", "tiff", "webp"];
 /// HDR extension, accepted only when the caller reports support (DESIGN.md §6.3).
 pub const HDR_EXTENSION: &str = "jxr";
+
+/// WebP extension, left out while Windows' WebP decoder doesn't work (DESIGN.md §6.3).
+pub const WEBP_EXTENSION: &str = "webp";
+
+/// Whether the path's extension is `webp`, in any case. A file is recognized by its extension only.
+pub fn is_webp(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(WEBP_EXTENSION))
+}
 
 /// Caller-supplied randomness; the core never seeds a generator (DESIGN.md §4.1, §6.3).
 pub trait Random {
@@ -97,6 +107,26 @@ pub struct Pictures {
     pub items: Vec<PathBuf>,
     /// Distinct unsupported JXR paths; other ignored extensions do not count.
     pub hdr_skipped: usize,
+    /// Distinct WebP paths left out by [`Pictures::without_webp`].
+    pub webp_skipped: usize,
+}
+
+impl Pictures {
+    /// Move every WebP item out of `items`, keeping the order of the rest, and add their number to
+    /// `webp_skipped` (saturating). Items are unique, so the count is of distinct paths.
+    pub fn without_webp(self) -> Pictures {
+        let Pictures {
+            items,
+            hdr_skipped,
+            webp_skipped,
+        } = self;
+        let (webp, items): (Vec<_>, Vec<_>) = items.into_iter().partition(|path| is_webp(path));
+        Pictures {
+            items,
+            hdr_skipped,
+            webp_skipped: webp_skipped.saturating_add(webp.len()),
+        }
+    }
 }
 
 /// No playable values; the engine retains the background and reports a problem (§6.3, §4.5).
@@ -130,7 +160,11 @@ pub fn pictures(files: Vec<PathBuf>, jxr_supported: bool) -> Pictures {
     keyed.sort_by(|(a_key, a), (b_key, b)| compare_keys(a_key, b_key).then_with(|| a.cmp(b)));
     let mut items: Vec<_> = keyed.into_iter().map(|(_, path)| path).collect();
     items.dedup();
-    Pictures { items, hdr_skipped }
+    Pictures {
+        items,
+        hdr_skipped,
+        webp_skipped: 0,
+    }
 }
 
 fn path_key(path: &Path) -> Vec<String> {

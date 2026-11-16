@@ -1,7 +1,7 @@
 //! Slideshow refreshes reuse one scan and probe each candidate at most once per message.
 
 use super::*;
-use crate::interfaces::{FailureKind, PictureFormat};
+use crate::interfaces::{FailureKind, PictureFormat, WebpDecoder};
 use crate::state::AppliedBackground;
 use std::num::NonZeroU32;
 
@@ -10,6 +10,7 @@ pub(super) struct Round {
     pub scan: Option<Vec<PathBuf>>,
     pub checked: BTreeSet<PathBuf>,
     pub restored: BTreeSet<crate::state::DisplayKey>,
+    pub webp: Option<WebpDecoder>,
 }
 
 pub(super) fn count(n: usize) -> Option<NonZeroU32> {
@@ -21,6 +22,23 @@ pub(super) fn supported(format: PictureFormat, hdr: bool) -> bool {
 }
 
 impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine<T, W, F, S, R> {
+    /// Windows' WebP decoder, asked at most once per message: a failed ask keeps the last answer (§6.3).
+    pub(super) fn webp_answer(&mut self, round: &mut Round) -> WebpDecoder {
+        if let Some(answer) = round.webp {
+            return answer;
+        }
+        if let Ok(answer) = self.platform.folder.webp_decoder() {
+            self.capabilities.webp = answer;
+        }
+        round.webp = Some(self.capabilities.webp);
+        self.capabilities.webp
+    }
+
+    fn webp_problem_shown(&self, at: &BackgroundSetting) -> bool {
+        let check = Check::Webp(at.clone());
+        self.problems.current().any(|problem| problem.check() == check)
+    }
+
     pub(super) fn desired_background(
         &mut self,
         theme: Theme,
@@ -36,12 +54,28 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             (Source::Color, Mode::Single) => Some(AppliedBackground::Color {
                 value: bg.color.value,
             }),
-            (Source::Picture, Mode::Single) => bg.picture.path.map(|path| AppliedBackground::Picture {
-                path,
-                fit: bg.picture.fit,
-                fill: bg.picture.fill,
-            }),
+            (Source::Picture, Mode::Single) => {
+                let path = bg.picture.path?;
+                let at = BackgroundSetting::shared(theme);
+                if slideshow::is_webp(&path) {
+                    let answer = self.webp_answer(round);
+                    if let Some(problem) = Problem::webp_decoder(at.clone(), answer, NonZeroU32::MIN) {
+                        outcomes.record(problem, FailureKind::Lasting);
+                        return None;
+                    }
+                }
+                outcomes.clear(Check::Webp(at));
+                Some(AppliedBackground::Picture {
+                    path,
+                    fit: bg.picture.fit,
+                    fill: bg.picture.fill,
+                })
+            }
             (_, Mode::Slideshow) => {
+                let webp_back = bg.source == Source::Picture
+                    && !self.locked
+                    && self.webp_problem_shown(&BackgroundSetting::shared(theme))
+                    && self.webp_answer(round) == WebpDecoder::Works;
                 let pos = self.position(theme);
                 let due = match bg.source {
                     Source::Picture => {
@@ -58,7 +92,8 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                     || activation
                     || next
                     || (due && !self.locked)
-                    || (bg.source == Source::Picture && skipped);
+                    || (bg.source == Source::Picture && skipped)
+                    || webp_back;
                 if refresh {
                     self.refresh(theme, next || skipped, now, round, outcomes)
                 } else {
@@ -116,10 +151,18 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                     return None;
                 }
                 Ok(files) => {
+                    let mut pictures = slideshow::pictures(files, self.capabilities.hdr);
+                    let answer = if pictures.items.iter().any(|path| slideshow::is_webp(path)) {
+                        self.webp_answer(round)
+                    } else {
+                        WebpDecoder::Works
+                    };
+                    if answer != WebpDecoder::Works {
+                        pictures = pictures.without_webp();
+                    }
                     self.playback_mut(theme)
                         .skipped
-                        .retain(|path| files.contains(path));
-                    let pictures = slideshow::pictures(files, self.capabilities.hdr);
+                        .retain(|path| pictures.items.contains(path));
                     self.playback_mut(theme).pictures = Some(crate::contract::PictureCount {
                         pictures: u32::try_from(pictures.items.len()).unwrap_or(u32::MAX),
                         hdr: u32::try_from(
@@ -138,6 +181,12 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                         Some(n) => outcomes
                             .record(Problem::HdrNeedsNewerWindows(at.clone(), n), FailureKind::Lasting),
                         None => outcomes.clear(Check::Hdr(at.clone())),
+                    }
+                    match count(pictures.webp_skipped)
+                        .and_then(|n| Problem::webp_decoder(at.clone(), answer, n))
+                    {
+                        Some(problem) => outcomes.record(problem, FailureKind::Lasting),
+                        None => outcomes.clear(Check::Webp(at.clone())),
                     }
                     round.scan = Some(pictures.items);
                 }

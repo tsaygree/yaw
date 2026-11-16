@@ -4,6 +4,7 @@
 @import "./style/controls.css";
 @import "./schedule/schedule.css";
 @import "./colors/colors.css";
+@import "./theme/theme.css";
 
 .placeholder {
   margin: 48px;

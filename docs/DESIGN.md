@@ -605,8 +605,9 @@ maintainer at the PC, run one file at a time:
 The visual check runs `node scripts/screenshots.mjs --out <folder outside the repository>`. It builds browser
 mode, serves it on 127.0.0.1 with the app's CSP, checks in headless Edge that each fixture shows its status and
 problem texts, and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
-A run without `--fixture` also checks that the controls page (§9.6) and the colors pages (§9.3) render, and
-saves them as `controls-light.png`, `controls-dark.png`, `colors-*.png` and `color-picker-*.png`.
+A run without `--fixture` also checks that the controls page (§9.6), the colors pages (§9.3) and the theme page
+(§9.2) render, and saves them as `controls-light.png`, `controls-dark.png`, `colors-*.png`, `color-picker-*.png`,
+`theme-light.png` and `theme-dark.png`.
 The screenshots never go into the repository (§8).
 
 | Rule | Check | Where |
@@ -1320,22 +1321,32 @@ One window, no navigation, no tabs:
 
 ### 9.2 Theme settings
 
-- A live preview: a mini desktop with the chosen background and fit, a mini window and
-  taskbar in that theme's colors. Slideshows cycle in the preview.
+- A live preview: a mini desktop with a mini window and taskbar in that theme's colors, drawing the current
+  background of the snapshot (what YAW shows or would show) with its fit and empty-space color. A picture
+  slideshow shows the current picture's thumbnail when it is among the folder thumbnails; otherwise, and for a
+  single picture, a placeholder: a preview of the current picture comes later. Center and Tile are drawn
+  approximately (the thumbnail doesn't carry the picture's size). The caption names the picture (HDR tagged) or
+  the color, or says why there is nothing to show. The time range runs from the theme's start to a minute before
+  the other start.
 - **Background:** Don't change | Picture | Color. **Type:** Single | Slideshow (hidden for
   Don't change). Don't change explains that the user's own background comes back (§5.4).
 - **Picture + Single:** file, Fit. **Picture + Slideshow:** folder, picture count (and HDR
   count), include subfolders, thumbnails (HDR ones badged), change every N minutes, shuffle,
-  Fit.
-- **Empty space** (with Fit or Center): quick color choices and Custom…
+  Fit. The field shows the path; Browse… asks Rust to open the dialog (`choosePicture`/`chooseFolder`).
+  Thumbnails come from the `thumbnails` event, are kept per theme, and are shown while the saved folder and
+  subfolder choice match them: the first six, with "+N" for the rest.
+- **Empty space** (with Fit or Center): quick color choices and Custom…; Custom… also makes the color the newest
+  recent color.
 - **Color + Single:** palette (24 presets), recent colors and **Custom color…**; the chosen color is marked.
   **Color + Slideshow:** the list of colors (drag a color, or Ctrl+Left/Right on it, to move it; × or Delete
   removes it; keyboard focus stays on the moved color, or goes to the next one after a removal; the color on
   screen is outlined; with fewer than two it says "Add at least 2 colors"); the palette, recent colors and
   Custom color… add or remove colors (listed ones show a check); change every N minutes, shuffle.
-- Color changes are sent one at a time, in order. Until the last reply arrives the colors show what was sent,
-  so quick clicks build on each other.
-- **Switch to Light/Dark now**, or **Back to schedule** during a manual override.
+- The window's background changes (both columns, colors included) are sent one at a time, in order, each built
+  from the newest snapshot. Until the last reply arrives each column shows what was sent, so quick changes build
+  on each other.
+- **Switch to Light/Dark now** on the other column; **Back to schedule** on the shown theme's column during a
+  manual switch, also while paused (§6.4); otherwise "On the desktop now" (disabled).
 
 ### 9.3 Custom color picker
 
@@ -1666,3 +1677,4 @@ v0.1 (M4).
 | 2026-11-16 | Colors (§9.2, §9.3): a color chosen in the custom picker becomes the newest recent color through a new command, `addRecentColor`; the core keeps 8, newest first, each once. Palette clicks don't count. Color changes go out one at a time, in order. Swatches and the picker draw colors as SVG fills, since the CSP allows no inline styles. |
 | 2026-11-16 | The settings window's WebView2 opens no connection of its own: its browser arguments turn off Edge's experimentation service, component updates, proxy auto-detection and the OneAuth sign-in library, and make every host name but localhost unknown; they replace wry's defaults and keep its three disabled features. A test opens the window twice in one WebView2 folder and fails on any TCP connection or lasting UDP socket; a milestone check covers minutes. What remains: a sub-millisecond IPv6 reachability socket that sends nothing, and WebView2's crash reports under Windows' diagnostic data settings. |
 | 2026-11-16 | Native requests use owned STA dialogs outside the engine, one per app, and chosen paths reconcile hand edits. Handler-time enqueueing and per-request replies preserve command order; unique exact-integer snapshot revisions prevent backend rollback. Report-owned thumbnail demand uses bounded workers, current-call reservations and window-lifetime invalidation. |
+| 2026-11-16 | Theme columns (§9.2): all background changes of the window, colors included, go through one write queue. The preview shows a picture only from the folder thumbnails, with a placeholder until a preview of the current picture exists. Back to schedule is offered while paused. |

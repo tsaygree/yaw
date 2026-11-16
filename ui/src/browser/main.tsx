@@ -6,6 +6,8 @@ import { ColorsPage } from './colors';
 import { ControlsPage } from './controls';
 import { createFakeBackend } from './fake-backend';
 import { fixtureFromSearch } from './fixtures';
+import { ThemePage } from './theme';
+import { thumbnailFixture } from './thumbnail-fixtures';
 
 const root = document.getElementById('root');
 if (root && new URLSearchParams(location.search).get('page') === 'controls')
@@ -17,21 +19,28 @@ else if (
   const page = new URLSearchParams(location.search).get('page') ?? 'colors';
   root.dataset.page = page;
   render(() => <ColorsPage picker={page === 'color-picker'} />, root);
+} else if (root && new URLSearchParams(location.search).get('page') === 'theme') {
+  root.dataset.page = 'theme';
+  render(() => <ThemePage />, root);
 } else {
   const choice = fixtureFromSearch(location.search);
-  if (root)
+  const backend = 'snapshot' in choice ? createFakeBackend(choice.snapshot) : null;
+  if (root) {
     render(
       () =>
-        'snapshot' in choice ? (
-          <App backend={createFakeBackend(choice.snapshot)} />
+        backend !== null ? (
+          <App backend={backend} />
         ) : (
           <main class="placeholder">
-            <p>No fixture named "{choice.unknown}".</p>
+            <p>No fixture named "{'unknown' in choice ? choice.unknown : ''}".</p>
             <ul>
-              <For each={choice.names}>{(name) => <li>{name}</li>}</For>
+              <For each={'names' in choice ? choice.names : []}>{(name) => <li>{name}</li>}</For>
             </ul>
           </main>
         ),
       root,
     );
+    if (backend !== null && 'name' in choice)
+      for (const payload of thumbnailFixture(choice.name)) backend.emitThumbnails(payload);
+  }
 }

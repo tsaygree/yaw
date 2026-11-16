@@ -1,7 +1,21 @@
 /* Windows 11 tokens (DESIGN.md §9.6): the mockup's colors as light and dark pairs. The root follows the system
-   color scheme; .t-light and .t-dark force one scheme on their subtree, which resolves the same tokens. */
+   color scheme; .t-light and .t-dark force one scheme on their subtree. The build lowers each light-dark pair to
+   variables that a custom property resolves where it is declared, so the tokens are declared on :root and again
+   on .t-light and .t-dark, where they resolve with that element's scheme. */
 :root {
   color-scheme: light dark;
+  /* Mica's solid color; the settings window's Mica effect will make the page background transparent. */
+  --window-bg: var(--bg-solid);
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --disp: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --radius-control: 4px;
+  --radius-seg: 6px;
+  --radius-card: 8px;
+}
+
+:root,
+.t-light,
+.t-dark {
   --bg: light-dark(rgba(243, 243, 243, 0.82), rgba(32, 32, 32, 0.84));
   --bg-solid: light-dark(#f3f3f3, #202020);
   --card: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.05));
@@ -28,14 +42,6 @@
   --warn: light-dark(#c42b1c, #ff99a4);
   --info: light-dark(#f6f6f6, rgba(255, 255, 255, 0.04));
   --focus: light-dark(rgba(0, 0, 0, 0.9), #fff);
-
-  /* Mica's solid color; the settings window's Mica effect will make the page background transparent. */
-  --window-bg: var(--bg-solid);
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --disp: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --radius-control: 4px;
-  --radius-seg: 6px;
-  --radius-card: 8px;
 }
 
 .t-light {

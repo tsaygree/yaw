@@ -107,6 +107,32 @@ export function colorPageFindings(name, dom) {
   return findings;
 }
 
+// The tags of a rendered page, each with its lowercased name and attributes.
+function tagsOf(dom) {
+  return [...dom.matchAll(/<([a-z][\w-]*)\b([^<>]*)>/gi)].map((match) => {
+    const attributes = new Map();
+    for (const attr of match[2].matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g))
+      attributes.set(attr[1].toLowerCase(), attr[2] ?? attr[3] ?? attr[4] ?? '');
+    return { name: match[1].toLowerCase(), attributes };
+  });
+}
+
+export const THEME_PAGE = 'theme';
+export function themePageUrl(origin) {
+  return origin + '/browser.html?page=theme';
+}
+export function themePageFindings(dom) {
+  const tags = tagsOf(dom);
+  const hasClass = (name) =>
+    tags.some((tag) => (tag.attributes.get('class') ?? '').split(/\s+/).includes(name));
+  const findings = [];
+  if (!tags.some((tag) => tag.attributes.get('data-page') === THEME_PAGE))
+    findings.push('theme: the theme page is missing from the rendered page');
+  if (!hasClass('pv')) findings.push('theme: the preview is missing from the rendered page');
+  if (!hasClass('path')) findings.push('theme: the picture field is missing from the rendered page');
+  return findings;
+}
+
 export function renderFindings(name, snapshot, dom) {
   const escapeText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const findings = [];
@@ -279,8 +305,9 @@ async function main() {
       server.listen(0, '127.0.0.1', resolve);
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
-    // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6. The name
-    // "controls", "colors" and "color-picker" are reserved for those pages' output files.
+    // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6, the colors pages and
+    // the theme page. The names "controls", "colors", "color-picker" and "theme" are reserved for those pages'
+    // output files.
     const pages = selected.map((name) => ({
       name,
       url: pageUrl(origin, name),
@@ -290,6 +317,7 @@ async function main() {
       pages.push({ name: 'controls', url: controlsUrl(origin), check: controlsFindings });
       for (const name of COLOR_PAGES)
         pages.push({ name, url: colorPageUrl(origin, name), check: (dom) => colorPageFindings(name, dom) });
+      pages.push({ name: THEME_PAGE, url: themePageUrl(origin), check: themePageFindings });
     }
     let run = 0;
     for (const { name, url, check } of pages) {

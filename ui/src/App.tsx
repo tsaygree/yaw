@@ -1,10 +1,9 @@
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import type { Backend } from './backend';
-import { ColorRows } from './colors/ColorRows';
 import type { Snapshot } from './contract/generated/Snapshot';
-import type { Theme } from './contract/generated/Theme';
-import { Moon, Sun } from './controls/icons';
 import { ScheduleCard } from './schedule/ScheduleCard';
+import { ThemeCard } from './theme/ThemeCard';
+import { keep, type Latest, NO_THUMBNAILS } from './theme/thumbnails';
 
 /**
  * The settings window's root: the status line and problems of the current snapshot, and the Light and Dark
@@ -12,12 +11,16 @@ import { ScheduleCard } from './schedule/ScheduleCard';
  * (ROADMAP.md phase 4).
  */
 export function App(props: { backend: Backend }) {
+  // Read once: a prop given as a call (main.tsx) is a getter that would build a new backend on every read.
+  const backend = props.backend;
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
-  onCleanup(props.backend.onSnapshot(setSnapshot));
-  void props.backend.send({ type: 'getSnapshot' }).then(setSnapshot);
+  onCleanup(backend.onSnapshot(setSnapshot));
+  const [thumbnails, setThumbnails] = createSignal<Latest>(NO_THUMBNAILS);
+  onCleanup(backend.onThumbnails((payload) => setThumbnails((latest) => keep(latest, payload))));
+  void backend.send({ type: 'getSnapshot' }).then(setSnapshot);
   // Every reply carries the full snapshot after the command (DESIGN.md §4.3).
   const send: Backend['send'] = (command) =>
-    props.backend.send(command).then((next) => {
+    backend.send(command).then((next) => {
       setSnapshot(next);
       return next;
     });
@@ -34,35 +37,12 @@ export function App(props: { backend: Backend }) {
               </Show>
             </ScheduleCard>
             <div class="cols">
-              <ThemeCard theme="light" snapshot={value()} send={send} />
-              <ThemeCard theme="dark" snapshot={value()} send={send} />
+              <ThemeCard theme="light" snapshot={value()} send={send} thumbnails={thumbnails().light} />
+              <ThemeCard theme="dark" snapshot={value()} send={send} thumbnails={thumbnails().dark} />
             </div>
           </div>
         </main>
       )}
     </Show>
-  );
-}
-
-// One theme's card: active while the snapshot says its theme is on.
-function ThemeCard(props: { theme: Theme; snapshot: Snapshot; send: Backend['send'] }) {
-  const active = () => props.snapshot.status.theme === props.theme;
-  return (
-    <section class="card theme" classList={{ active: active() }}>
-      <h2 class="th-name">
-        {props.theme === 'light' ? <Sun size={20} /> : <Moon size={20} />}
-        {props.theme === 'light' ? 'Light' : 'Dark'}
-        <Show when={active()}>
-          <span class="pill" classList={{ grey: props.snapshot.status.paused }}>
-            {props.snapshot.status.paused ? 'On now, paused' : 'On now'}
-          </span>
-        </Show>
-      </h2>
-      <Show when={props.snapshot.config[props.theme].background.source === 'color'}>
-        <div class="rows">
-          <ColorRows theme={props.theme} snapshot={props.snapshot} send={props.send} />
-        </div>
-      </Show>
-    </section>
   );
 }

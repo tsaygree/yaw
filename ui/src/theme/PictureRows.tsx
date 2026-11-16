@@ -1,0 +1,105 @@
+import { Show } from 'solid-js';
+import type { Backend } from '../backend';
+import type { Background } from '../contract/generated/Background';
+import type { Theme } from '../contract/generated/Theme';
+import type { ThemeView } from '../contract/generated/ThemeView';
+import type { Thumbnails } from '../contract/generated/Thumbnails';
+import { Button } from '../controls/Button';
+import { Dropdown } from '../controls/Dropdown';
+import { Checkbox } from './Checkbox';
+import { EmptySpace } from './EmptySpace';
+import { chooseCommand, setFit, setSubfolders } from './edit';
+import type { BackgroundEditor } from './editor';
+import { ThumbStrip } from './ThumbStrip';
+import { Timing } from './Timing';
+import { strip } from './thumbnails';
+import { countText, FIT_CHOICES, showsEmptySpace } from './view';
+
+// A path field: the chosen path (or "Not chosen") and Browse…, which asks Rust to open the dialog.
+function PathField(props: { path: string | null; onBrowse: () => void }) {
+  return (
+    <div class="path">
+      <span class="path-text" title={props.path ?? undefined}>
+        <Show when={props.path} fallback={<span class="muted">Not chosen</span>}>
+          {(path) => path()}
+        </Show>
+      </span>
+      <Button onClick={props.onBrowse}>Browse…</Button>
+    </div>
+  );
+}
+
+/** The rows of a picture background: the picture or folder, the folder's pictures, timing, fit and empty space. */
+export function PictureRows(props: {
+  theme: Theme;
+  shown: () => Background;
+  editor: BackgroundEditor;
+  view: ThemeView;
+  matched: Thumbnails | null;
+  send: Backend['send'];
+}) {
+  const part = () => (props.shown().mode === 'single' ? 'picture' : 'pictureSlideshow');
+  const browse = (kind: 'picture' | 'folder') => {
+    void props.send(chooseCommand(props.theme, kind)).catch(() => {});
+  };
+  return (
+    <>
+      <Show
+        when={props.shown().mode === 'slideshow'}
+        fallback={
+          <div class="row">
+            <div class="lbl">Picture</div>
+            <PathField path={props.shown().picture.path} onBrowse={() => browse('picture')} />
+          </div>
+        }
+      >
+        <div class="row">
+          <div class="lbl">Folder</div>
+          <PathField path={props.shown().pictureSlideshow.folder} onBrowse={() => browse('folder')} />
+        </div>
+        <div class="row">
+          <div class="lbl" />
+          <div>
+            <div class="folder-meta">
+              <Show when={countText(props.view.pictures)}>
+                {(text) => <span class="muted">{text()}</span>}
+              </Show>
+              <Checkbox
+                label="Include subfolders"
+                checked={props.shown().pictureSlideshow.includeSubfolders}
+                onChange={(on) => props.editor.edit(setSubfolders(on))}
+              />
+            </div>
+            <ThumbStrip strip={strip(props.matched, props.view.pictures, props.view.current)} />
+          </div>
+        </div>
+        <div class="row">
+          <div class="lbl">Change every</div>
+          <Timing
+            part="pictureSlideshow"
+            value={props.shown().pictureSlideshow.intervalMinutes}
+            shuffle={props.shown().pictureSlideshow.shuffle}
+            editor={props.editor}
+          />
+        </div>
+      </Show>
+      <div class="row">
+        <div class="lbl">Fit</div>
+        <div>
+          <Dropdown
+            label="Fit"
+            options={FIT_CHOICES}
+            value={props.shown()[part()].fit}
+            onChange={(v) => props.editor.edit(setFit(part(), v))}
+          />
+        </div>
+      </div>
+      <Show when={showsEmptySpace(props.shown()[part()].fit)}>
+        <div class="row">
+          <div class="lbl">Empty space</div>
+          <EmptySpace part={part()} fill={props.shown()[part()].fill} editor={props.editor} />
+        </div>
+      </Show>
+    </>
+  );
+}

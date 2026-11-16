@@ -1,0 +1,225 @@
+/* The theme columns (DESIGN.md §9.2): preview, caption and the picture rows. Existing tokens only. */
+.th-top {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+.th-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* ---------- preview ---------- */
+.pv {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #000;
+  box-shadow:
+    0 0 0 1px var(--stroke2),
+    0 4px 12px rgba(0, 0, 0, 0.15);
+  user-select: none;
+}
+.pv .bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.mini-win {
+  position: absolute;
+  left: 16%;
+  top: 13%;
+  width: 46%;
+  height: 54%;
+  border-radius: 4px;
+  background: var(--bg-solid);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  padding: 5%;
+  display: flex;
+  flex-direction: column;
+  gap: 7%;
+  transition: background-color 0.4s;
+}
+.mini-win .mt {
+  height: 10%;
+  width: 42%;
+  border-radius: 2px;
+  background: var(--text);
+  opacity: 0.55;
+}
+.mini-win .ml {
+  height: 7%;
+  border-radius: 2px;
+  background: var(--stroke2);
+}
+.mini-win .ml.short {
+  width: 70%;
+}
+.mini-tb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9%;
+  background: var(--tb);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2.4%;
+}
+.mini-tb i {
+  width: 3.4%;
+  aspect-ratio: 1;
+  border-radius: 2px;
+  background: var(--text);
+  opacity: 0.4;
+}
+.mini-tb i:first-child {
+  background: #0a84ff;
+  opacity: 1;
+}
+.pv-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 4px 7px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.pv-cap {
+  font-size: 12px;
+  color: var(--text2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pv-cap .sw {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  cursor: default;
+}
+.pv-cap .sw:hover {
+  transform: none;
+}
+.ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.tag {
+  font: 600 11px / 1.2 var(--font);
+  padding: 2px 7px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke2);
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+/* ---------- rows ---------- */
+.note {
+  margin: 4px 0;
+  color: var(--text2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.path {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+.path-text {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  line-height: 30px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid var(--ctrl-stroke);
+  background: var(--seg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 2px 0 8px;
+}
+.chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text);
+}
+.chk input {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.chk input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.thumbs {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.thumb {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid var(--stroke2);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumb.cur {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.thumb.hdr::after {
+  content: "HDR";
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  font: 700 7.5px / 1 var(--font);
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+}
+.thumb.none {
+  background: var(--seg);
+}
+
+@media (max-width: 420px) {
+  .th-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

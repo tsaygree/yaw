@@ -58,8 +58,30 @@ impl Bridge {
     }
 }
 
+/// WebView2's browser arguments (DESIGN.md §4.6): WebView2 opens no connection of its own. They replace
+/// wry's defaults, so wry's three disabled features lead the one `--disable-features` list (a repeated
+/// switch keeps only its last value):
+/// - `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection`: wry's defaults (the mini menu, the PDF toolbar,
+///   SmartScreen's address checks);
+/// - `msOneAuthWAM`, `msForceOneAuthWAM`: the OneAuth sign-in library the browser process loads, which
+///   connects at every start but the first in a WebView2 folder;
+/// - `--disable-background-networking`: Edge's experimentation service at start;
+/// - `--disable-component-update`: component updates, about a minute after start;
+/// - `--no-proxy-server`: proxy auto-detection (a `wpad` lookup);
+/// - `--host-resolver-rules`: every host name but `localhost` (the dev server in debug builds) is unknown.
+///
+/// wry's `--autoplay-policy` is left out: YAW plays no media.
+const BROWSER_ARGUMENTS: &str = concat!(
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,msOneAuthWAM,msForceOneAuthWAM",
+    " --disable-background-networking",
+    " --disable-component-update",
+    " --no-proxy-server",
+    " --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost\"",
+);
+
 /// The settings window with all its options, set in one place:
 /// - WebView2's data folder and InPrivate mode (§4.4);
+/// - WebView2's browser arguments (`BROWSER_ARGUMENTS`): no connections of its own (§4.6);
 /// - native file drop off: dropped files are ignored, and HTML drag and drop works on Windows;
 /// - navigation only to YAW's own page, and new windows denied (§4.6);
 /// - DevTools only in debug builds;
@@ -74,6 +96,7 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
         .center()
         .data_directory(webview_folder)
         .incognito(true)
+        .additional_browser_args(BROWSER_ARGUMENTS)
         .disable_drag_drop_handler()
         .devtools(cfg!(debug_assertions))
         .on_navigation(|url| is_own_page(url, tauri::is_dev()))

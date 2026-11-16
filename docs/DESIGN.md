@@ -520,18 +520,30 @@ YAW writes no logs. A problem is state, not a log line.
     YAW stays in the tray. A second start (single instance, below) focuses the open window at once,
     or has the main thread open it after the hand-over message is answered, since WebView2 shouldn't
     start inside a message sent from another process. Its options are set in one place in Rust:
-    WebView2's folder (§4.4) and InPrivate mode, a navigation handler that refuses any URL except
-    YAW's own origin (`http://tauri.localhost`; the Vite dev server `http://localhost:1420` in debug
-    builds), new windows denied, and native file drop off (also needed for HTML drag and drop on
-    Windows; dropped files are ignored).
+    WebView2's folder (§4.4) and InPrivate mode, browser arguments that turn off WebView2's own
+    connections (below), a navigation handler that refuses any URL except YAW's own origin
+    (`http://tauri.localhost`; the Vite dev server `http://localhost:1420` in debug builds), new
+    windows denied, and native file drop off (also needed for HTML drag and drop on Windows;
+    dropped files are ignored).
   - DevTools exist only in debug builds.
   - `scripts/check-webview.mjs` verifies the CSP and configuration, the app manifest, the generated
     permissions, the one capability, the Rust command handler, that the app registers it, the
     emitted event names, and the UI's Tauri calls.
 - **No network, enforced:** cargo-deny bans HTTP and network client crates; there is no
-  updater or HTTP plugin; the CSP blocks connections. A milestone acceptance check confirms
-  that YAW and its WebView2 processes open no connections. (The WebView2 runtime itself is
-  updated by Microsoft's Edge updater, outside YAW.)
+  updater or HTTP plugin; the CSP blocks connections. WebView2 also connects to Microsoft on
+  its own, so the settings window starts it with browser arguments that turn this off: Edge's
+  experimentation service (`--disable-background-networking`), component updates
+  (`--disable-component-update`), proxy auto-detection (`--no-proxy-server`), the OneAuth
+  sign-in library its browser process loads (`msOneAuthWAM` and `msForceOneAuthWAM` in
+  `--disable-features`, after wry's three defaults, which the arguments replace) and every host
+  name lookup except `localhost` (`--host-resolver-rules`). These are WebView2's own names, which
+  an update may change: a test opens the window twice in one new WebView2 folder and fails on any
+  TCP connection or lasting UDP socket in the first ten seconds of each start, and a milestone
+  acceptance check confirms over several minutes that YAW and its WebView2 processes open no
+  connections. Two things remain: when it loads YAW's page, WebView2 checks whether IPv6 is
+  reachable with a UDP socket that sends nothing and closes within a millisecond; and its crash
+  reports follow Windows' diagnostic data settings (README "Windows limits"). (The WebView2
+  runtime itself is updated by Microsoft's Edge updater, outside YAW.)
 - **Process and install:** per-user install, no admin rights, no service, no scheduled task.
   The app manifest is `asInvoker`. Single instance is per user session: a second start hands
   over to the running YAW and exits before it starts a tray icon or an engine; the running YAW
@@ -1621,3 +1633,4 @@ v0.1 (M4).
 | 2026-11-16 | The user's own background: once a snapshot exists, a picture YAW's settings can show (either theme's picture, or any file inside either theme's slideshow folder, whatever source the theme uses now) counts as YAW's and is never saved as the user's, so a YAW picture still showing on another virtual desktop doesn't replace the user's saved background. A user who sets one of these pictures by hand isn't noticed. The first snapshot takes the screen as it is, so a wallpaper that lies in the folder chosen for YAW is kept (maintainer decision). |
 | 2026-11-16 | The schedule card sends a typed start time on Enter or when the field loses focus, never while typing, and a dragged one on release; each send carries the other start as the card shows it, and pressing a handle first finishes a typed time. The timeline is SVG with percentage attributes, so it needs no inline styles. |
 | 2026-11-16 | Colors (§9.2, §9.3): a color chosen in the custom picker becomes the newest recent color through a new command, `addRecentColor`; the core keeps 8, newest first, each once. Palette clicks don't count. Color changes go out one at a time, in order. Swatches and the picker draw colors as SVG fills, since the CSP allows no inline styles. |
+| 2026-11-16 | The settings window's WebView2 opens no connection of its own: its browser arguments turn off Edge's experimentation service, component updates, proxy auto-detection and the OneAuth sign-in library, and make every host name but localhost unknown; they replace wry's defaults and keep its three disabled features. A test opens the window twice in one WebView2 folder and fails on any TCP connection or lasting UDP socket; a milestone check covers minutes. What remains: a sub-millisecond IPv6 reachability socket that sends nothing, and WebView2's crash reports under Windows' diagnostic data settings. |

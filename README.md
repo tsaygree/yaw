@@ -45,6 +45,8 @@ ones turn up.
 | Windows shows a desktop app's notifications only under an app identity it knows, which YAW's installer will register. | A build run from Cargo's `target\debug` or `target\release` folder notifies under PowerShell's identity, so its notifications say "Windows PowerShell"; until the installer exists, a `yaw.exe` run from anywhere else may show none. |
 | A program that uses Common Controls 6 (Tauri does) doesn't start without an application manifest naming it, and Tauri adds that manifest to the app only. | Its build script embeds the same manifest into the test programs. |
 | On Windows, module lookup ignores letter case, so TypeScript can select `timeline.ts` for an import intended for `Timeline.tsx`. | Uses distinct module stems (`timeline.ts` and `ScheduleTimeline.tsx`). |
+| WebView2, which shows YAW's settings window, connects to Microsoft on its own (Edge's experiments, component updates, a sign-in library), and only browser arguments turn this off, some of them WebView2's internal feature names. | Starts WebView2 with browser arguments that turn these off. A WebView2 update could change those names; YAW's tests open the window and fail on any connection. |
+| WebView2 sends its crash reports to Microsoft as Windows' diagnostic data settings allow, unless the app turns on WebView2's own crash-reporting option when it creates WebView2, which Tauri doesn't offer. | Accepted for now: if the settings window's WebView2 crashes, Windows' diagnostic data settings decide whether its report goes to Microsoft. |
 
 ## Requirements
 

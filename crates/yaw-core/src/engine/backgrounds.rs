@@ -147,13 +147,15 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             view.color = saved.color;
             view.rotation = saved.rotation.clone();
         }
-        let takeover = own_background::take_over_group(
+        let configured = own_background::ConfiguredPictures::from_config(&self.config);
+        let takeover = own_background::take_over_group_with(
             own_background::GroupInput {
                 changes,
                 screen: &view,
                 last_applied: &self.state.last_applied,
                 saved: self.state.own_background.as_ref(),
             },
+            &configured,
             |p| self.platform.folder.exists(p).unwrap_or(true),
         );
         if takeover.step == own_background::GroupAction::Defer {

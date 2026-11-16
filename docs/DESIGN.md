@@ -723,17 +723,28 @@ the background on screen and applies their result.
 - **Snapshot:** just before YAW changes a background, it reads the one on screen **per
   display** (already in v1, since a user may have set per-display wallpapers in Windows):
   picture path per display, Windows' fit and background color, and whether Windows' own
-  slideshow or Windows Spotlight was on. One slideshow shell item (normally a folder) and
-  multiple individually selected pictures are saved losslessly, with their order, interval and shuffle.
-  Restart skips deleted selected pictures; an entirely missing selection fails as NotFound.
+  slideshow or Windows Spotlight was on. Windows' slideshow is saved exactly as it was: the
+  one item it shows (normally a folder), or the pictures picked one by one in their order,
+  with its interval and shuffle. When YAW starts it again, picked pictures deleted since are
+  left out; if all of them are gone, starting it fails as not found.
   - `IDesktopWallpaper` doesn't report Spotlight (risk test 3, §11), so YAW reads Spotlight's
     own setting (`DesktopSpotlight\Settings\EnabledState`). That value is undocumented, so YAW
-    only reads its DWORD and never writes it; nonzero means on, and a missing key/value or
-    another registry type means off. Other registry failures propagate. BackgroundType is not read.
+    only reads it and never writes it: a nonzero number (DWORD) means on; a missing key or
+    value, or a value of another type, means off. Any other registry error fails the reading.
+    YAW doesn't read `BackgroundType`.
   - YAW recognises its own backgrounds by comparing with what it last applied: a display
     shows YAW's background if it shows one of those pictures, or no picture and one of those
     colors, with Windows' slideshow and Spotlight off. Fit and empty-space color aren't
     compared.
+  - Once there is a snapshot, a display also shows YAW's background if it shows a picture
+    YAW's settings can show: the picture of either theme, or any file inside either theme's
+    slideshow folder, in subfolders too. This holds whichever source a theme uses now, and
+    also while Windows' slideshow or Spotlight is on. YAW changes only the current virtual
+    desktop (§5.2), so after a desktop switch the screen may show a picture YAW applied there
+    earlier; it is never saved as the user's. The cost: a user who sets one of these pictures
+    by hand isn't noticed, and the snapshot keeps the background saved before. The first
+    snapshot takes the screen as it is, since the user's own picture may well be one they
+    also chose for YAW.
   - Every other display shows the user's background, and the snapshot takes it from the
     reading: a display the user changed, a display left in "Don't change", and a display YAW
     hasn't changed yet (for example one connected since), whose own picture is saved before
@@ -751,21 +762,33 @@ the background on screen and applies their result.
   roll back. Until retry finishes, that display's half-changed picture is never saved as the
   user's; while any unfinished display is connected, the snapshot's shared fit, color and rotation
   stay frozen too. Disconnected displays retain their marks and saved pictures until they return.
-- **Restore:** connected displays entering or already in "Don't change" form one group.
-  A display uses its saved picture, or the first nonempty saved picture in display-key order when
-  unknown or saved without a picture. Fit, color and any Windows slideshow are restored too.
-  Windows clears every display to expose its shared color, so if any intended picture is missing,
-  every connected display receives the saved color. Otherwise pictures are restored on entering
-  and fallback displays. There is no mixed picture/color restore.
-- **Group ownership:** classify user changes against the prior snapshot before correcting it and
-  planning calls. Fallback readings retain their saved pictures and shared values, including on
-  leaving the period. Unchanged Spotlight fallbacks retain Spotlight when another display joins.
-  A clear defers quietly on any user change; a picture restore defers on a shared change and skips
-  user-changed restored displays. Deferred work keeps the prior snapshot, makes no calls or marks,
-  reports no wallpaper failure, and retries on the next check. Genuine changes are captured when
-  the period ends. Persist unfinished marks for every affected display before the first call;
-  finish the entire group only after the final call succeeds. Failed restores and recoveries retry
-  from that snapshot after a check or restart, without capturing half-applied readings.
+- **Restore:** the connected displays that enter "Don't change" now and those already in it
+  are restored together, as one group. Each display gets its saved picture; a display the
+  snapshot doesn't know, or saved without a picture, gets the first saved picture in
+  display-key order. Windows' fit, color and slideshow are restored too. Windows can't show
+  the color on one display and a picture on another (risk test 4, §11), so YAW shows the
+  color by clearing the pictures of all displays at once. If any of these pictures is missing,
+  every connected display shows the saved color; otherwise YAW puts the pictures back on the
+  displays entering the period and on those showing the color in place of a missing picture.
+  A restore never mixes pictures and the color.
+- **User changes during the period:** before YAW updates the snapshot or plans a call, it
+  compares the screen with the snapshot as it was saved, to find what the user changed: a
+  restored display that shows another picture than the one YAW put there, or another fit,
+  color or Windows slideshow.
+  - A display that shows the saved color in place of a missing picture is YAW's, not a user
+    change: it keeps its saved picture, and the fit, color and slideshow stay as saved, also
+    when the period ends. A display left with the color because Spotlight was on keeps the
+    saved Spotlight when another display joins.
+  - A restore that would clear pictures to show the color waits while the user has changed
+    anything. A restore of pictures waits while the user has changed the fit, color or
+    slideshow, and leaves out the displays whose picture the user changed.
+  - Waiting keeps the snapshot as saved, makes no call, marks nothing as unfinished and
+    doesn't count as a failed wallpaper change; YAW tries again at the next check. What the
+    user changed is saved when the period ends.
+  - Before the first call of a restore, YAW saves every display it will change as unfinished;
+    the whole group is finished only when its last call has succeeded. A failed restore or
+    recovery is tried again from the same snapshot at the next check or after a restart, and
+    a half-changed screen is never saved as the user's.
 - **Spotlight can't be restored:** no documented call turns Windows Spotlight on; only
   Settings can (risk test 3, §11). The snapshot still records that Spotlight was on. When it
   was, YAW shows the saved color, with no picture, on every display it restores, including
@@ -779,19 +802,25 @@ the background on screen and applies their result.
   on, the next snapshot records it again.
 - **The user's changes win:** if the user changes the background during a "Don't change"
   period, YAW doesn't touch it. The next time YAW takes over, that background becomes the new
-  snapshot.
-- **Missing file:** a missing intended picture makes the whole group use the saved color and
-  carry fallback entries for every intended picture. Show OwnPictureMissing at each affected
-  setting, deduplicated for shared settings. Windows slideshow fallbacks have no missing-picture
-  entries; Spotlight uses only its own problem. At each check, wait quietly until every connected
-  entry's file is known to exist; unknown existence also waits without reading the desktop.
-  Then classify one fresh reading. A shared user change drops connected entries without calls;
-  otherwise restore only unchanged fallback displays, without shared fit/color calls. User-changed
-  displays stay untouched; successful recovery drops every connected entry. Disconnected entries
-  stay for later. Reading or attempted mutation failures defer recovery. Persist all recovery
-  targets as unfinished before mutation; a failure retries them as a complete restore. Preserve
-  an existing missing-picture problem while work is unfinished. Problems derive from persisted
-  state and reappear after restart in the same period.
+  snapshot, unless it is a picture YAW's settings can show (see Snapshot).
+- **Missing file:** when a picture to restore is missing, the group shows the saved color
+  (see Restore), and YAW remembers for each display the picture it should show there and the
+  color it shows instead. Each restored display's background setting shows "Your own
+  background picture no longer exists, so YAW shows your saved color." (§6.6), once per
+  setting. When the snapshot had Windows' slideshow on, YAW starts it again and remembers no
+  pictures; when it had Spotlight on, only the Spotlight problem shows.
+  - At each check YAW waits quietly, without reading the screen, until it knows that every
+    remembered picture of the connected displays exists again; if it can't tell, it waits
+    too. Then it reads the screen once. If the user changed the fit, color or slideshow, YAW
+    forgets the remembered pictures of the connected displays and makes no call. Otherwise it
+    puts the pictures back on the displays that still show the saved color, without setting
+    the fit or color again, and leaves the displays the user changed alone; once that
+    succeeds, it forgets the remembered pictures of every connected display. Displays not
+    connected now keep theirs for later.
+  - If reading the screen or a call fails, YAW tries again later. Before its first call it
+    saves the displays it will change as unfinished, and a failure retries them as a full
+    restore. While work is unfinished, a problem already shown stays. The problem is worked
+    out from the saved state, so after a restart in the same period it shows again.
 - **Readings are current:** Windows applies a background asynchronously (risk test 2, §11). A
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
@@ -1558,3 +1587,4 @@ v0.1 (M4).
 | 2026-11-15 | The tray is built from each engine report: tooltip, warning dot and menu come from the snapshot, and its commands are the window's, routed through `contract::request` into the inbox. The engine thread only posts tray changes and notifications to the main thread. The runner takes notifications after each report with the window's state at that moment. Notifications use `tauri-winrt-notification`, the crate Tauri's notification plugin uses on Windows, instead of the plugin and its 46 crates; a build in Cargo's target folder notifies as PowerShell, as the plugin does. Restart YAW restarts the process. |
 | 2026-11-15 | The window reaches Rust through one async `send` command, routed on the engine thread against the current config, whose reply is the full snapshot after it. The `snapshot` event goes only to the open settings window. The window is created on open and destroyed on close, so no WebView2 process runs while it is closed. The Rust-only requests (dialogs, clipboard, Windows Settings) and the thumbnails payload are deferred. |
 | 2026-11-16 | Windows' WebP decoder has three states (works, missing, installed but failing to start), asked through WIC and kept in the snapshot's capabilities. While it doesn't work, YAW leaves WebP pictures out by extension, counts them in their own problem whose text says how to get WebP Image Extensions from the Microsoft Store (no button for now), and doesn't apply a WebP single picture; it installs nothing and opens no connection. It asks Windows again while WebP pictures are involved, so the problem clears within about a minute after the user installs or repairs the decoder (maintainer decision). |
+| 2026-11-16 | The user's own background: once a snapshot exists, a picture YAW's settings can show (either theme's picture, or any file inside either theme's slideshow folder, whatever source the theme uses now) counts as YAW's and is never saved as the user's, so a YAW picture still showing on another virtual desktop doesn't replace the user's saved background. A user who sets one of these pictures by hand isn't noticed. The first snapshot takes the screen as it is, so a wallpaper that lies in the folder chosen for YAW is kept (maintainer decision). |

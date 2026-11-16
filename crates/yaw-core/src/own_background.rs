@@ -4,11 +4,14 @@
 //! a corrected snapshot before applying a group step. Global clears restore color throughout the
 //! group; pictures recover together when every required file exists. Genuine user changes defer
 //! destructive restores. Every affected display stays unfinished until the whole step succeeds.
+//! Pictures YAW's settings can show count as YAW's once a snapshot exists, so a YAW picture left on
+//! another virtual desktop is never saved as the user's.
 
 use crate::appearance::{Color, Fit};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use crate::config::{Background, Config};
 use crate::interfaces::FailureKind;
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
 use crate::state::{AppliedBackground, DisplayKey, LastApplied, OwnBackground, WindowsRotation};
@@ -136,19 +139,66 @@ pub fn clear_ended_periods(
     }
 }
 
+/// Pictures YAW's settings can show (DESIGN.md §5.4): each theme's picture and every file inside
+/// each theme's picture slideshow folder, at any depth, whatever source and mode the theme uses now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ConfiguredPictures {
+    pictures: BTreeSet<PathBuf>,
+    folders: BTreeSet<PathBuf>,
+}
+
+impl ConfiguredPictures {
+    /// Collects both themes' picture and slideshow folder; unset and empty paths are skipped.
+    pub fn from_config(config: &Config) -> Self {
+        let mut set = Self::default();
+        for background in [&config.light.background, &config.dark.background] {
+            set.add(background);
+        }
+        set
+    }
+
+    fn add(&mut self, background: &Background) {
+        if let Some(path) = &background.picture.path
+            && !path.as_os_str().is_empty()
+        {
+            self.pictures.insert(path.clone());
+        }
+        if let Some(folder) = &background.picture_slideshow.folder
+            && !folder.as_os_str().is_empty()
+        {
+            self.folders.insert(folder.clone());
+        }
+    }
+
+    /// Whether `picture` is a configured picture or lies strictly inside a configured folder,
+    /// compared component by component as written: no normalisation, no case folding.
+    pub fn contains(&self, picture: &Path) -> bool {
+        self.pictures.contains(picture)
+            || self
+                .folders
+                .iter()
+                .any(|folder| picture != folder && picture.starts_with(folder))
+    }
+}
+
 fn shows_yaw(
     picture: &Option<PathBuf>,
     screen: &OwnBackground,
     last_applied: &BTreeMap<DisplayKey, AppliedBackground>,
+    configured: Option<&ConfiguredPictures>,
 ) -> bool {
-    screen.rotation.is_none()
-        && last_applied
-            .values()
-            .any(|background| match (picture, background) {
-                (Some(picture), AppliedBackground::Picture { path, .. }) => picture == path,
-                (None, AppliedBackground::Color { value }) => screen.color == *value,
-                _ => false,
-            })
+    (picture
+        .as_deref()
+        .zip(configured)
+        .is_some_and(|(picture, configured)| configured.contains(picture)))
+        || (screen.rotation.is_none()
+            && last_applied
+                .values()
+                .any(|background| match (picture, background) {
+                    (Some(picture), AppliedBackground::Picture { path, .. }) => picture == path,
+                    (None, AppliedBackground::Color { value }) => screen.color == *value,
+                    _ => false,
+                }))
 }
 
 /// Connected readings and the persisted ownership markers used to classify them.
@@ -231,7 +281,17 @@ fn user_shared(input: &GroupInput<'_>, saved: &OwnBackground, members: &BTreeSet
             || input.screen.rotation.as_ref() != normalized(&saved.rotation))
 }
 /// Preserve the corrected snapshot, then plan a restore against that same basis.
-pub fn take_over_group(input: GroupInput<'_>, mut exists: impl FnMut(&Path) -> bool) -> GroupTakeover {
+pub fn take_over_group(input: GroupInput<'_>, exists: impl FnMut(&Path) -> bool) -> GroupTakeover {
+    take_over_group_with(input, &ConfiguredPictures::default(), exists)
+}
+/// `take_over_group`, also counting the `configured` pictures as YAW's once a snapshot exists
+/// (§5.4); the first snapshot takes the screen as it is.
+pub fn take_over_group_with(
+    input: GroupInput<'_>,
+    configured: &ConfiguredPictures,
+    mut exists: impl FnMut(&Path) -> bool,
+) -> GroupTakeover {
+    let configured = input.saved.map(|_| configured);
     let unchanged = || GroupTakeover {
         snapshot: input.saved.cloned(),
         step: GroupAction::None,
@@ -281,7 +341,7 @@ pub fn take_over_group(input: GroupInput<'_>, mut exists: impl FnMut(&Path) -> b
     }
     let protected = |d: &DisplayKey, picture: &Option<PathBuf>| {
         fallback(&input, d)
-            || shows_yaw(picture, input.screen, &input.last_applied.backgrounds)
+            || shows_yaw(picture, input.screen, &input.last_applied.backgrounds, configured)
             || (input.saved.is_some()
                 && !entering.is_empty()
                 && members.contains(d)

@@ -86,6 +86,27 @@ export function controlsFindings(dom) {
     : ['controls: the controls page is missing from the rendered page'];
 }
 
+export const COLOR_PAGES = ['colors', 'color-picker'];
+export function colorPageUrl(origin, name) {
+  return origin + '/browser.html?page=' + encodeURIComponent(name);
+}
+export function colorPageFindings(name, dom) {
+  const tags = [...dom.matchAll(/<([a-z][\w-]*)\b([^<>]*)>/gi)].map((match) => {
+    const attributes = new Map();
+    for (const attr of match[2].matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g))
+      attributes.set(attr[1].toLowerCase(), attr[2] ?? attr[3] ?? attr[4] ?? '');
+    return { name: match[1].toLowerCase(), attributes };
+  });
+  const findings = [];
+  if (!tags.some((tag) => tag.attributes.get('data-page') === name))
+    findings.push(name + ': the colors page is missing from the rendered page');
+  if (!tags.some((tag) => (tag.attributes.get('class') ?? '').split(/\s+/).includes('pal-grid')))
+    findings.push(name + ': the palette is missing from the rendered page');
+  if (name === 'color-picker' && !tags.some((tag) => tag.name === 'dialog' && tag.attributes.has('open')))
+    findings.push(name + ': an open color picker is missing from the rendered page');
+  return findings;
+}
+
 export function renderFindings(name, snapshot, dom) {
   const escapeText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const findings = [];
@@ -259,14 +280,17 @@ async function main() {
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
     // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6. The name
-    // "controls" is reserved for that page's output files.
+    // "controls", "colors" and "color-picker" are reserved for those pages' output files.
     const pages = selected.map((name) => ({
       name,
       url: pageUrl(origin, name),
       check: (dom) => renderFindings(name, fixtures.get(name), dom),
     }));
-    if (options.fixtures.length === 0)
+    if (options.fixtures.length === 0) {
       pages.push({ name: 'controls', url: controlsUrl(origin), check: controlsFindings });
+      for (const name of COLOR_PAGES)
+        pages.push({ name, url: colorPageUrl(origin, name), check: (dom) => colorPageFindings(name, dom) });
+    }
     let run = 0;
     for (const { name, url, check } of pages) {
       for (const kind of ['dom', 'light', 'dark']) {

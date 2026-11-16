@@ -45,6 +45,9 @@ pub enum Command {
     ResetAll,
     CopyDetails,
     OpenBackgroundSettings,
+    AddRecentColor {
+        color: Color,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -151,6 +154,12 @@ pub fn request(command: Command, config: &Config) -> Request {
             bg.picture_slideshow.fill = settings.picture_slideshow.fill;
             bg.color = settings.color;
             bg.color_slideshow = settings.color_slideshow;
+        }
+        Command::AddRecentColor { color } => {
+            updated.recent_colors = std::iter::once(color)
+                .chain(config.recent_colors.iter().copied().filter(|old| *old != color))
+                .take(8)
+                .collect();
         }
     }
     Request::Engine(Message::Settings(updated))

@@ -1,5 +1,6 @@
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import type { Backend } from './backend';
+import { ColorRows } from './colors/ColorRows';
 import type { Snapshot } from './contract/generated/Snapshot';
 import type { Theme } from './contract/generated/Theme';
 import { Moon, Sun } from './controls/icons';
@@ -33,8 +34,8 @@ export function App(props: { backend: Backend }) {
               </Show>
             </ScheduleCard>
             <div class="cols">
-              <ThemeCard theme="light" snapshot={value()} />
-              <ThemeCard theme="dark" snapshot={value()} />
+              <ThemeCard theme="light" snapshot={value()} send={send} />
+              <ThemeCard theme="dark" snapshot={value()} send={send} />
             </div>
           </div>
         </main>
@@ -44,7 +45,7 @@ export function App(props: { backend: Backend }) {
 }
 
 // One theme's card: active while the snapshot says its theme is on.
-function ThemeCard(props: { theme: Theme; snapshot: Snapshot }) {
+function ThemeCard(props: { theme: Theme; snapshot: Snapshot; send: Backend['send'] }) {
   const active = () => props.snapshot.status.theme === props.theme;
   return (
     <section class="card theme" classList={{ active: active() }}>
@@ -57,6 +58,11 @@ function ThemeCard(props: { theme: Theme; snapshot: Snapshot }) {
           </span>
         </Show>
       </h2>
+      <Show when={props.snapshot.config[props.theme].background.source === 'color'}>
+        <div class="rows">
+          <ColorRows theme={props.theme} snapshot={props.snapshot} send={props.send} />
+        </div>
+      </Show>
     </section>
   );
 }

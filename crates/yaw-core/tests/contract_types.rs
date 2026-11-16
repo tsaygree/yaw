@@ -79,7 +79,7 @@ const PROBLEM_KINDS: [&str; 21] = [
     "filesNotAccessible",
 ];
 
-const COMMAND_TYPES: [&str; 14] = [
+const COMMAND_TYPES: [&str; 15] = [
     "getSnapshot",
     "setSchedule",
     "setBackground",
@@ -94,6 +94,7 @@ const COMMAND_TYPES: [&str; 14] = [
     "resetAll",
     "copyDetails",
     "openBackgroundSettings",
+    "addRecentColor",
 ];
 
 /// The generated folder, derived from this crate's manifest folder only.
@@ -228,6 +229,7 @@ fn export_contract_types_and_check_wire_shapes() {
             "settings:BackgroundSettings",
             "kind:PauseKind",
             "on:boolean",
+            "color:Color",
         ],
     );
     assert_lacks(

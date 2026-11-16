@@ -251,13 +251,13 @@ and camelCase fields. Nested unions use a `kind` tag; the only v1 target is
 | `setStartWithWindows` | `on`: boolean. |
 | `resetAll` | Reset schedule and backgrounds; retain startup, recent colors and runtime rules/positions. |
 | `copyDetails`, `openBackgroundSettings` | Shell requests for clipboard details or Windows Settings. |
+| `addRecentColor` | `color`: puts it first in the recent colors, drops an earlier copy and keeps at most 8. |
 
 `request(command, config)` purely routes to an engine message or a shell request.
 `chosen(config, theme, chosen)` accepts a Rust-only native dialog path and changes only that
 picture path or folder; it does not change source or mode. Cancel sends nothing. Path-free
 settings ignore unknown keys, including injected path/folder keys; all declared fields are
 required. Times, colors and intervals (1..1440) are validated on command deserialization.
-Recent-color bookkeeping and the native shell integration are later work.
 
 Every reply and update carries a full `Snapshot`:
 
@@ -325,9 +325,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   with its current snapshot, unchanged, and records the command; it doesn't imitate the engine, because the UI
   never works out state. Only `vite build --mode browser` builds it (into `ui/dist-browser/`); the app's build
   contains neither the fake nor the fixtures.
-- **Deferred:** displays and per-display commands/previews (M4), thumbnails, dialogs, clipboard,
-  opening Windows Settings and recent-color bookkeeping. v1 exposes only shared per-theme previews
-  and the HDR and WebP capabilities.
+- **Deferred:** displays and per-display commands/previews (M4). v1 exposes only shared per-theme
+  previews and the HDR and WebP capabilities.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
 - **Capabilities:** `yaw_windows::capability` reads the Windows build through `RtlGetVersion`;
@@ -563,8 +562,8 @@ maintainer at the PC, run one file at a time:
 The visual check runs `node scripts/screenshots.mjs --out <folder outside the repository>`. It builds browser
 mode, serves it on 127.0.0.1 with the app's CSP, checks in headless Edge that each fixture shows its status and
 problem texts, and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
-A run without `--fixture` also checks that the controls page (§9.6) renders and saves it as `controls-light.png`
-and `controls-dark.png`.
+A run without `--fixture` also checks that the controls page (§9.6) and the colors pages (§9.3) render, and
+saves them as `controls-light.png`, `controls-dark.png`, `colors-*.png` and `color-picker-*.png`.
 The screenshots never go into the repository (§8).
 
 | Rule | Check | Where |
@@ -1286,9 +1285,13 @@ One window, no navigation, no tabs:
   count), include subfolders, thumbnails (HDR ones badged), change every N minutes, shuffle,
   Fit.
 - **Empty space** (with Fit or Center): quick color choices and Custom…
-- **Color + Single:** palette (24 presets), recent colors, custom color.
-  **Color + Slideshow:** the list of colors (drag to reorder, remove), palette to add or
-  remove colors, change every N minutes, shuffle.
+- **Color + Single:** palette (24 presets), recent colors and **Custom color…**; the chosen color is marked.
+  **Color + Slideshow:** the list of colors (drag a color, or Ctrl+Left/Right on it, to move it; × or Delete
+  removes it; keyboard focus stays on the moved color, or goes to the next one after a removal; the color on
+  screen is outlined; with fewer than two it says "Add at least 2 colors"); the palette, recent colors and
+  Custom color… add or remove colors (listed ones show a check); change every N minutes, shuffle.
+- Color changes are sent one at a time, in order. Until the last reply arrives the colors show what was sent,
+  so quick clicks build on each other.
 - **Switch to Light/Dark now**, or **Back to schedule** during a manual override.
 
 ### 9.3 Custom color picker
@@ -1301,6 +1304,18 @@ one. On Windows 11 it follows the system's "Pick a custom color" dialog:
 - a brightness slider;
 - **More** reveals Hex, Red, Green and Blue fields;
 - **Done** (single color) or **Add** (slideshow), and **Cancel**. Esc cancels.
+
+The picker opens with the theme's color, or for a slideshow with the color on screen (#3A6EA5 when there is
+none). Dragging or clicking moves the thumbs; on the keyboard the arrow keys move them (on the spectrum, left
+and right change the hue, up and down the saturation; Home and End take brightness to its ends). The fields
+take a value 300 ms after typing stops or on release, like the number input (§9.6); Hex takes `#RRGGBB` or
+`RRGGBB` in either case. A gray keeps the hue it had, and black keeps hue and saturation, so the thumbs don't
+jump. Done or Add saves the color (Add appends it unless it's listed) and makes it the newest recent color: the
+core keeps up to 8, newest first, each once (`addRecentColor`, §4.3), and handles it like any settings change.
+Palette and recent clicks don't change the recent colors.
+
+The CSP allows no inline styles (§9.6), so swatches and the picker draw colors with SVG fill and gradient
+attributes.
 
 Other platforms get a picker in their own style when they're added; the logic stays the same.
 
@@ -1605,3 +1620,4 @@ v0.1 (M4).
 | 2026-11-16 | Windows' WebP decoder has three states (works, missing, installed but failing to start), asked through WIC and kept in the snapshot's capabilities. While it doesn't work, YAW leaves WebP pictures out by extension, counts them in their own problem whose text says how to get WebP Image Extensions from the Microsoft Store (no button for now), and doesn't apply a WebP single picture; it installs nothing and opens no connection. It asks Windows again while WebP pictures are involved, so the problem clears within about a minute after the user installs or repairs the decoder (maintainer decision). |
 | 2026-11-16 | The user's own background: once a snapshot exists, a picture YAW's settings can show (either theme's picture, or any file inside either theme's slideshow folder, whatever source the theme uses now) counts as YAW's and is never saved as the user's, so a YAW picture still showing on another virtual desktop doesn't replace the user's saved background. A user who sets one of these pictures by hand isn't noticed. The first snapshot takes the screen as it is, so a wallpaper that lies in the folder chosen for YAW is kept (maintainer decision). |
 | 2026-11-16 | The schedule card sends a typed start time on Enter or when the field loses focus, never while typing, and a dragged one on release; each send carries the other start as the card shows it, and pressing a handle first finishes a typed time. The timeline is SVG with percentage attributes, so it needs no inline styles. |
+| 2026-11-16 | Colors (§9.2, §9.3): a color chosen in the custom picker becomes the newest recent color through a new command, `addRecentColor`; the core keeps 8, newest first, each once. Palette clicks don't count. Color changes go out one at a time, in order. Swatches and the picker draw colors as SVG fills, since the CSP allows no inline styles. |

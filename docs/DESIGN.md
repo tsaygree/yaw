@@ -1254,6 +1254,22 @@ One window, no navigation, no tabs:
 
 - **Schedule** (top): the status line, a **Pause ▾ / Resume** button, a 24-hour timeline with
   draggable ☼ and ☾ handles and a red "now" marker, and the two start times as text fields.
+  - The status line is the snapshot's text; while paused it starts with a pause icon and the timeline is dimmed.
+  - **Pause ▾** opens a flyout: *For 1 hour*, *Until the next switch*, *Until I resume* (§6.4). The arrow keys,
+    Home and End move in it; Esc closes it. While paused the button is **Resume**.
+  - The timeline shows the Light period on the night-blue bar, the hours every 3 h, the now marker at the
+    snapshot's time (it moves with each snapshot, at least once a minute) and the handles with their times.
+    Dragging a handle moves in 5-minute steps and never onto the other start; its field follows, and one
+    `setSchedule` is sent on release. Pressing a handle first finishes a typed time as leaving its field would;
+    one pointer drags at a time. Cancellation sends no drag change; a time already sent by that handoff stays sent.
+  - The fields take HH:MM, H:MM, HHMM or HMM, with a colon or a dot. A time is sent on Enter or when the field
+    loses focus, not while typing: a half-typed time such as 1:21 on the way to 12:15 is a valid time, and a
+    schedule change may switch the theme at once. Text that isn't a time, or equals the other start, is marked
+    and never sent; Esc restores the shown time. A sent time shows until its reply, and the other start in the
+    command is the one the card shows, so two quick edits don't undo each other.
+  - The timeline is for the pointer; the two fields are the keyboard and screen-reader way to set the times.
+  - The timeline is drawn as SVG with its positions as percentage attributes, so it needs no inline style under
+    the CSP (§9.6).
 - **Light** and **Dark** (side by side below): each theme's settings, so the two setups can be
   compared at a glance. The active theme is outlined and marked "On now".
 - **Footer:** Start with Windows, "Changes are saved automatically", Identify displays (M4,
@@ -1588,3 +1604,4 @@ v0.1 (M4).
 | 2026-11-15 | The window reaches Rust through one async `send` command, routed on the engine thread against the current config, whose reply is the full snapshot after it. The `snapshot` event goes only to the open settings window. The window is created on open and destroyed on close, so no WebView2 process runs while it is closed. The Rust-only requests (dialogs, clipboard, Windows Settings) and the thumbnails payload are deferred. |
 | 2026-11-16 | Windows' WebP decoder has three states (works, missing, installed but failing to start), asked through WIC and kept in the snapshot's capabilities. While it doesn't work, YAW leaves WebP pictures out by extension, counts them in their own problem whose text says how to get WebP Image Extensions from the Microsoft Store (no button for now), and doesn't apply a WebP single picture; it installs nothing and opens no connection. It asks Windows again while WebP pictures are involved, so the problem clears within about a minute after the user installs or repairs the decoder (maintainer decision). |
 | 2026-11-16 | The user's own background: once a snapshot exists, a picture YAW's settings can show (either theme's picture, or any file inside either theme's slideshow folder, whatever source the theme uses now) counts as YAW's and is never saved as the user's, so a YAW picture still showing on another virtual desktop doesn't replace the user's saved background. A user who sets one of these pictures by hand isn't noticed. The first snapshot takes the screen as it is, so a wallpaper that lies in the folder chosen for YAW is kept (maintainer decision). |
+| 2026-11-16 | The schedule card sends a typed start time on Enter or when the field loses focus, never while typing, and a dragged one on release; each send carries the other start as the card shows it, and pressing a handle first finishes a typed time. The timeline is SVG with percentage attributes, so it needs no inline styles. |

@@ -44,6 +44,7 @@ ones turn up.
 | Windows keeps its own on/off switch for each startup entry (Task Manager, Settings > Apps > Startup), separate from the entry itself. | Writes only its own entry and never changes that switch: if YAW is turned off there, it stays off until the user turns it back on there. |
 | Windows shows a desktop app's notifications only under an app identity it knows, which YAW's installer will register. | A build run from Cargo's `target\debug` or `target\release` folder notifies under PowerShell's identity, so its notifications say "Windows PowerShell"; until the installer exists, a `yaw.exe` run from anywhere else may show none. |
 | A program that uses Common Controls 6 (Tauri does) doesn't start without an application manifest naming it, and Tauri adds that manifest to the app only. | Its build script embeds the same manifest into the test programs. |
+| On Windows, module lookup ignores letter case, so TypeScript can select `timeline.ts` for an import intended for `Timeline.tsx`. | Uses distinct module stems (`timeline.ts` and `ScheduleTimeline.tsx`). |
 
 ## Requirements
 

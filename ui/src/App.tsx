@@ -3,6 +3,7 @@ import type { Backend } from './backend';
 import type { Snapshot } from './contract/generated/Snapshot';
 import type { Theme } from './contract/generated/Theme';
 import { Moon, Sun } from './controls/icons';
+import { ScheduleCard } from './schedule/ScheduleCard';
 
 /**
  * The settings window's root: the status line and problems of the current snapshot, and the Light and Dark
@@ -13,22 +14,24 @@ export function App(props: { backend: Backend }) {
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   onCleanup(props.backend.onSnapshot(setSnapshot));
   void props.backend.send({ type: 'getSnapshot' }).then(setSnapshot);
+  // Every reply carries the full snapshot after the command (DESIGN.md §4.3).
+  const send: Backend['send'] = (command) =>
+    props.backend.send(command).then((next) => {
+      setSnapshot(next);
+      return next;
+    });
   return (
     <Show when={snapshot()}>
       {(value) => (
         <main class="window">
           <div class="content">
-            <section class="card sched">
-              <h2 class="h2">Schedule</h2>
-              <p class="status" classList={{ paused: value().status.paused }}>
-                {value().status.text}
-              </p>
+            <ScheduleCard snapshot={value()} send={send}>
               <Show when={value().problems.length > 0}>
                 <ul class="problems">
                   <For each={value().problems}>{(problem) => <li class="warn">{problem.text}</li>}</For>
                 </ul>
               </Show>
-            </section>
+            </ScheduleCard>
             <div class="cols">
               <ThemeCard theme="light" snapshot={value()} />
               <ThemeCard theme="dark" snapshot={value()} />

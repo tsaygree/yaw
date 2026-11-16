@@ -1,0 +1,112 @@
+.sched-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.sched-head .grow {
+  flex: 1;
+  min-width: 0;
+}
+.pause-wrap {
+  position: relative;
+}
+.flyout {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  width: 220px;
+  z-index: 6;
+  animation: sched-pop 0.12s ease-out;
+}
+.flyout [role="menuitem"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  color: var(--text);
+  cursor: default;
+  white-space: nowrap;
+}
+.flyout [role="menuitem"]:hover,
+.flyout [role="menuitem"]:focus-visible {
+  background: var(--hover);
+}
+@keyframes sched-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.sched-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin: 0 2px;
+}
+.field.time {
+  width: 70px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.tl {
+  display: block;
+  width: calc(100% - 28px);
+  height: 72px;
+  margin: 4px 14px 0;
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+}
+.tl svg {
+  overflow: visible;
+}
+.tl-bar {
+  fill: var(--tl-night);
+}
+.tl-now {
+  fill: #e81123;
+  pointer-events: none;
+}
+.tl.dim .tl-bar,
+.tl.dim .tl-seg,
+.tl.dim .tl-now {
+  opacity: 0.4;
+}
+.tl-handle {
+  cursor: ew-resize;
+  color: var(--text);
+}
+.tl-handle .disc {
+  fill: var(--card-solid);
+  stroke: var(--stroke2);
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+}
+.tl-handle .ring {
+  fill: transparent;
+}
+.tl-handle:hover .ring {
+  fill: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.tl-handle .lbl {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  fill: currentColor;
+}
+.tl-ticks text {
+  font-size: 11px;
+  fill: var(--text3);
+  font-variant-numeric: tabular-nums;
+}

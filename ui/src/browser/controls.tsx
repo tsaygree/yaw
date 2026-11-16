@@ -5,6 +5,7 @@ import { NumberInput } from '../controls/NumberInput';
 import type { Choice } from '../controls/Segmented';
 import { Segmented } from '../controls/Segmented';
 import { Toggle } from '../controls/Toggle';
+import { PauseMenu } from '../schedule/PauseMenu';
 
 // Browser mode only (browser.html?page=controls): every base control on one page for the visual check
 // (DESIGN.md §4.7, §9.6). Local signals stand in for the snapshot; there is no backend here.
@@ -107,6 +108,14 @@ export function ControlsPage() {
                 <Button accent>Resume</Button>
               </div>
             </div>
+          </div>
+        </section>
+        <section class="card controls-card">
+          <div class="sched-head">
+            <div class="grow">
+              <h2 class="h2">Open pause menu</h2>
+            </div>
+            <PauseMenu paused={false} onPause={() => {}} onResume={() => {}} defaultOpen />
           </div>
         </section>
         <section class="card controls-card">

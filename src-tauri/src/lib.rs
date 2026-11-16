@@ -3,10 +3,14 @@
 pub mod bridge;
 #[cfg(windows)]
 pub mod engine_thread;
+#[cfg(windows)]
+pub mod native;
 pub mod random;
 pub mod runner;
 #[cfg(windows)]
 pub mod store;
+#[cfg(windows)]
+pub mod thumbnails;
 #[cfg(windows)]
 pub mod tray;
 

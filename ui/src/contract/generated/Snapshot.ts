@@ -6,4 +6,8 @@ import type { Status } from "./Status";
 import type { ThemeView } from "./ThemeView";
 import type { TimeOfDay } from "./TimeOfDay";
 
-export type Snapshot = { version: string, time: TimeOfDay, config: Config, status: Status, light: ThemeView, dark: ThemeView, problems: Array<ProblemView>, capabilities: Capabilities, };
+export type Snapshot = { version: string, time: TimeOfDay, config: Config, status: Status, light: ThemeView, dark: ThemeView, problems: Array<ProblemView>, capabilities: Capabilities, 
+/**
+ * Shell-issued strictly increasing hand-out identity, at most 2^53-1; direct engine reads use 0.
+ */
+revision: number, };

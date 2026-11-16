@@ -48,6 +48,7 @@ ones turn up.
 | WebView2, which shows YAW's settings window, connects to Microsoft on its own (Edge's experiments, component updates, a sign-in library), and only browser arguments turn this off, some of them WebView2's internal feature names. | Starts WebView2 with browser arguments that turn these off. A WebView2 update could change those names; YAW's tests open the window and fail on any connection. |
 | WebView2 sends its crash reports to Microsoft as Windows' diagnostic data settings allow, unless the app turns on WebView2's own crash-reporting option when it creates WebView2, which Tauri doesn't offer. | Accepted for now: if the settings window's WebView2 crashes, Windows' diagnostic data settings decide whether its report goes to Microsoft. |
 | Each time WebView2 (Chromium) loads a page, it checks whether the PC can reach IPv6: it connects a UDP socket to a public IPv6 address, which sends no packet, only to learn whether Windows has a route, and so whether its host lookups should ask for IPv6 addresses. No browser argument turns the check off. | Accepted: nothing leaves the PC, and the socket closes within a millisecond. The settings window loads only YAW's own page, and every host name but `localhost` is unknown to it. |
+| Windows file dialogs require an STA and a valid owner window; a modal dialog can otherwise block application work. | Opens dialogs on their own STA thread, owned by the settings window, with one dialog per app; the engine and system events remain responsive. |
 
 ## Requirements
 

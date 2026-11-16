@@ -64,6 +64,8 @@ pub enum Message {
     NextBackground,
     /// Replace settings with the command's complete configuration.
     Settings(Config),
+    /// Apply a native selection after reconciling files.
+    Chosen(Theme, crate::contract::Chosen),
 }
 
 #[derive(Default)]
@@ -126,6 +128,11 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
         let mut apply = Apply::Recheck;
         match message {
             Message::Settings(config) => self.replace_config(config),
+            Message::Chosen(theme, chosen) => {
+                if let Message::Settings(config) = crate::contract::chosen(&self.config, theme, chosen) {
+                    self.replace_config(config);
+                }
+            }
             Message::Control(action) => {
                 let outcome = manual_control::handle(
                     action,

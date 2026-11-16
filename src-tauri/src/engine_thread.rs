@@ -1,5 +1,5 @@
 //! The single engine owner, inbox, bounded timer and event-source lifecycle.
-use crate::runner::{Report, Runner};
+use crate::runner::{Answer, Report, Runner};
 use jiff::{SignedDuration, Timestamp, Zoned};
 use std::io;
 use std::marker::PhantomData;
@@ -89,7 +89,7 @@ pub struct Setup<M, P, C, E, A> {
 #[allow(clippy::large_enum_variant)]
 enum Input {
     Message(Message),
-    Command(Command, Sender<Option<Snapshot>>),
+    Ask(Command, Sender<Option<Answer>>),
     Stop,
 }
 
@@ -111,6 +111,17 @@ pub struct Inbox {
     sender: Sender<Input>,
 }
 
+/// A queued request's own reply channel (see [`Inbox::ask`]).
+pub struct Pending {
+    receiver: mpsc::Receiver<Option<Answer>>,
+}
+impl Pending {
+    /// Block until this request's answer arrives; `Unavailable` once the engine has stopped.
+    pub fn wait(self) -> Result<Answer, Unavailable> {
+        self.receiver.recv().map_err(|_| Unavailable)?.ok_or(Unavailable)
+    }
+}
+
 impl Inbox {
     pub fn send(&self, message: Message) -> bool {
         self.sender.send(Input::Message(message)).is_ok()
@@ -120,12 +131,18 @@ impl Inbox {
     /// until the engine thread has handled everything queued before it, so never call it on
     /// Tauri's main thread.
     pub fn command(&self, command: Command) -> Result<Snapshot, Unavailable> {
+        self.ask(command)?.wait().map(|answer| answer.snapshot)
+    }
+
+    /// Queue a command in order with the messages without waiting; the answer comes through the
+    /// returned [`Pending`], whose channel belongs to this request alone.
+    pub fn ask(&self, command: Command) -> Result<Pending, Unavailable> {
         let (reply, answer) = mpsc::channel();
         self.sender
-            .send(Input::Command(command, reply))
+            .send(Input::Ask(command, reply))
             .map_err(|_| Unavailable)?;
         // A receive error means the worker ended before answering and dropped the queued input.
-        answer.recv().map_err(|_| Unavailable)?.ok_or(Unavailable)
+        Ok(Pending { receiver: answer })
     }
 }
 
@@ -218,8 +235,8 @@ where
                     }
                     runner.handle(message, &clock.now());
                 }
-                Ok(Input::Command(command, reply)) => {
-                    let _ = reply.send(runner.command(command, &clock.now()));
+                Ok(Input::Ask(command, reply)) => {
+                    let _ = reply.send(runner.ask(command, &clock.now()));
                 }
                 Err(RecvTimeoutError::Timeout) => runner.handle(Message::Tick, &clock.now()),
                 Ok(Input::Stop) | Err(RecvTimeoutError::Disconnected) => break,

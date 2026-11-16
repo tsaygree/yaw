@@ -52,6 +52,7 @@ fn snapshot(theme: Theme, paused: bool, tray: &str, config: Config, problems: us
             })
             .collect(),
         capabilities: Capabilities::default(),
+        revision: 0,
     }
 }
 

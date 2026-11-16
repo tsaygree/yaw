@@ -187,6 +187,9 @@ pub struct Snapshot {
     pub dark: ThemeView,
     pub problems: Vec<ProblemView>,
     pub capabilities: Capabilities,
+    /// Shell-issued strictly increasing hand-out identity, at most 2^53-1; direct engine reads use 0.
+    #[ts(type = "number")]
+    pub revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
@@ -325,4 +328,23 @@ impl From<&Problem> for ProblemView {
             }),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Thumbnails {
+    pub theme: Theme,
+    #[ts(type = "string")]
+    pub folder: PathBuf,
+    pub include_subfolders: bool,
+    pub pictures: Vec<Thumbnail>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Thumbnail {
+    #[ts(type = "string")]
+    pub path: PathBuf,
+    pub hdr: bool,
+    pub image: Option<String>,
 }

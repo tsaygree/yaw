@@ -14,7 +14,8 @@
 //! origin.
 //!
 //! The shell's names and Tauri's test API are imported inside each test (and inside the macros).
-//! The engine runs on the core's fakes with the clock fixed at 12:00, so two snapshot reads are equal.
+//! The engine runs on the core's fakes with the clock fixed at 12:00, so two snapshot reads differ
+//! only in their revision: every hand-out gets the next one.
 //! Paths and URLs are synthetic.
 
 #[macro_use]
@@ -260,7 +261,13 @@ fn send_from_the_settings_window_replies_with_the_snapshot() {
 
     let reply = ok_json(ipc!(&settings, "send", GET_SNAPSHOT, LOCAL));
     let current = inbox.command(Command::GetSnapshot).expect("a snapshot");
-    assert_eq!(reply, json_of(&current));
+    let (reply_payload, reply_revision) = revisioned(&reply);
+    let (current_payload, current_revision) = split(&current);
+    assert_eq!(reply_payload, current_payload);
+    assert!(
+        current_revision > reply_revision,
+        "the later read is a later hand-out"
+    );
 
     let switched = ok_json(ipc!(
         &settings,
@@ -270,7 +277,17 @@ fn send_from_the_settings_window_replies_with_the_snapshot() {
     ));
     let after = inbox.command(Command::GetSnapshot).expect("a snapshot");
     assert_eq!(after.status.theme, yaw_core::appearance::Theme::Dark);
-    assert_eq!(switched, json_of(&after));
+    let (switched_payload, switched_revision) = revisioned(&switched);
+    let (after_payload, after_revision) = split(&after);
+    assert_eq!(switched_payload, after_payload);
+    assert!(
+        switched_revision > current_revision,
+        "the command's reply is later"
+    );
+    assert!(
+        after_revision > switched_revision,
+        "the later read is a later hand-out"
+    );
 }
 
 #[test]
@@ -289,7 +306,7 @@ fn the_capability_allows_nothing_else() {
     let other = tauri::WebviewWindowBuilder::new(&app, "other", tauri::WebviewUrl::App("index.html".into()))
         .build()
         .expect("another window");
-    let before = json_of(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
+    let before = split(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
 
     let refused = [
         (
@@ -356,8 +373,13 @@ fn the_capability_allows_nothing_else() {
         );
     }
 
-    let after = json_of(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
-    assert_eq!(after, before, "nothing reached the engine");
+    let after = split(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
+    assert_eq!(after.0, before.0, "nothing reached the engine");
+    assert_eq!(
+        after.1,
+        before.1 + 1,
+        "no hand-out between the two reads: nothing reached the engine"
+    );
     assert!(is_open(app.handle()), "the settings window is still open");
 }
 
@@ -374,7 +396,7 @@ fn malformed_commands_never_reach_the_engine() {
     app.manage(Bridge::new(Path::new(YAW)));
     open(app.handle()).expect("the settings window opens");
     let settings = app.get_webview_window(SETTINGS).expect("the settings window");
-    let before = json_of(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
+    let before = split(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
 
     let bodies = [
         r#"{"command":{"type":"setSchedule","lightStart":"25:00","darkStart":"17:00"}}"#,
@@ -387,8 +409,13 @@ fn malformed_commands_never_reach_the_engine() {
         assert!(ipc!(&settings, "send", json, LOCAL).is_err(), "{json} is refused");
     }
 
-    let after = json_of(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
-    assert_eq!(after, before, "nothing reached the engine");
+    let after = split(&inbox.command(Command::GetSnapshot).expect("a snapshot"));
+    assert_eq!(after.0, before.0, "nothing reached the engine");
+    assert_eq!(
+        after.1,
+        before.1 + 1,
+        "no hand-out between the two reads: nothing reached the engine"
+    );
 }
 
 #[test]

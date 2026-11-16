@@ -18,6 +18,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             dark: self.theme_view(Theme::Dark),
             problems: self.problems.current().map(Into::into).collect(),
             capabilities: self.capabilities,
+            revision: 0,
         }
     }
 

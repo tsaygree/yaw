@@ -18,6 +18,11 @@ fn main() {
         .setup(|app| {
             let folder = app.path().local_data_dir()?.join("Yaw");
             app.manage(yaw_shell::bridge::Bridge::new(&folder));
+            let native: std::sync::Arc<dyn yaw_shell::native::Native> =
+                std::sync::Arc::new(yaw_shell::native::WindowsNative);
+            app.manage(native);
+            app.manage(yaw_shell::native::Requests::default());
+            app.manage(yaw_shell::thumbnails::Thumbnails::default());
             let handle = app.handle().clone();
             let tray = yaw_shell::tray::create(app, yaw_shell::bridge::open, yaw_shell::bridge::is_open)?;
             let worker = yaw_shell::start(

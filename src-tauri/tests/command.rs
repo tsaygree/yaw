@@ -12,6 +12,8 @@
 //! snapshot after the command. A panicking command is dropped and recovered like any other (§4.5);
 //! once the runner has stopped there is no reply. Through the inbox, a command waits behind the
 //! messages queued before it and fails with `Unavailable` once the engine thread can't answer.
+//! Every snapshot the runner hands out (each report and each reply) has its own, larger revision,
+//! so two hand-outs of the same state are compared without it, and their revisions are ordered.
 //!
 //! The shell's names are imported inside each test (and inside the macros). The fakes are the
 //! core's; times are UTC; nothing sleeps to show that something does not happen.
@@ -102,7 +104,13 @@ fn get_snapshot_replies_with_the_current_snapshot_and_changes_nothing() {
         .command(Command::GetSnapshot, &at("12:00"))
         .expect("a reply");
 
-    assert_eq!(reply, last_snapshot!(reports), "the current snapshot");
+    let (reply_payload, reply_revision) = split(&reply);
+    let (report_payload, report_revision) = split(&last_snapshot!(reports));
+    assert_eq!(reply_payload, report_payload, "the current snapshot");
+    assert!(
+        reply_revision > report_revision,
+        "the reply is a later hand-out: {reply_revision} > {report_revision}"
+    );
     assert_eq!(reports.count(), count, "a snapshot read reports nothing");
     assert_eq!(fakes.take(), Vec::new(), "no platform call");
     assert_eq!(fakes.config_content(), config);
@@ -126,7 +134,16 @@ fn engine_command_is_handled_like_an_inbox_message() {
 
     assert_eq!(reports_a.count(), count + 1, "one report for the command");
     let last_a = last_snapshot!(reports_a);
-    assert_eq!(reply, last_a, "the reply is the snapshot that was reported");
+    let (reply_payload, reply_revision) = split(&reply);
+    let (report_payload, report_revision) = split(&last_a);
+    assert_eq!(
+        reply_payload, report_payload,
+        "the reply is the snapshot that was reported"
+    );
+    assert!(
+        reply_revision > report_revision,
+        "the reply is handed out after the report: {reply_revision} > {report_revision}"
+    );
     assert_eq!(last_a, last_snapshot!(reports_b), "the same as the message");
     assert_eq!(last_a.status.theme, Theme::Dark);
     assert!(last_a.status.manual);
@@ -148,11 +165,21 @@ fn settings_command_is_routed_against_the_current_config() {
         .command(Command::SetStartWithWindows { on: true }, &at("12:00"))
         .expect("a reply");
     assert_eq!(reports.count(), count + 1, "one report per command");
-    assert_eq!(first, last_snapshot!(reports));
+    let (first_payload, first_revision) = split(&first);
+    let (report_payload, first_report) = split(&last_snapshot!(reports));
+    assert_eq!(first_payload, report_payload);
+    assert!(first_revision > first_report, "the reply follows its report");
 
     let second = runner.command(set_new_schedule(), &at("12:00")).expect("a reply");
     assert_eq!(reports.count(), count + 2, "one report per command");
-    assert_eq!(second, last_snapshot!(reports));
+    let (second_payload, second_revision) = split(&second);
+    let (report_payload, second_report) = split(&last_snapshot!(reports));
+    assert_eq!(second_payload, report_payload);
+    assert!(second_revision > second_report, "the reply follows its report");
+    assert!(
+        second_report > first_revision,
+        "later hand-outs have larger revisions"
+    );
 
     let expected = Config {
         start_with_windows: true,
@@ -187,7 +214,10 @@ fn equal_schedule_starts_change_nothing() {
         )
         .expect("a reply");
 
-    assert_eq!(reply, last_snapshot!(reports));
+    let (reply_payload, reply_revision) = split(&reply);
+    let (report_payload, report_revision) = split(&last_snapshot!(reports));
+    assert_eq!(reply_payload, report_payload);
+    assert!(reply_revision > report_revision, "a later hand-out");
     assert_eq!(reports.count(), count, "no report");
     assert_eq!(fakes.take(), Vec::new(), "no platform call");
     assert_eq!(fakes.config_content(), config);
@@ -220,10 +250,17 @@ fn rust_only_requests_reply_unchanged_for_now() {
         Command::CopyDetails,
         Command::OpenBackgroundSettings,
     ];
+    let (before_payload, mut previous) = split(&before);
     for command in commands {
         let what = format!("{command:?}");
         let reply = runner.command(command, &at("12:00")).expect("a reply");
-        assert_eq!(reply, before, "{what}: the snapshot is unchanged");
+        let (payload, revision) = split(&reply);
+        assert_eq!(payload, before_payload, "{what}: the snapshot is unchanged");
+        assert!(
+            revision > previous,
+            "{what}: each reply is a new hand-out: {revision} > {previous}"
+        );
+        previous = revision;
         assert_eq!(reports.count(), count, "{what}: no report");
         assert_eq!(fakes.take(), Vec::new(), "{what}: no platform call");
         assert_eq!(fakes.config_content(), config, "{what}: config.json");
@@ -300,12 +337,25 @@ fn inbox_command_replies_with_the_snapshot_after_it() {
     let first = snapshot!(&first);
     let inbox = worker.get().inbox();
 
-    assert_eq!(inbox.command(Command::GetSnapshot), Ok(first));
+    let read = inbox.command(Command::GetSnapshot).expect("a reply");
+    let (read_payload, read_revision) = split(&read);
+    let (first_payload, first_revision) = split(&first);
+    assert_eq!(read_payload, first_payload, "the current snapshot");
+    assert!(read_revision > first_revision, "a later hand-out");
 
     let reply = inbox.command(switch_dark()).expect("a reply");
     assert_eq!(reply.status.theme, Theme::Dark);
     let (next, _) = reports.next_report();
-    assert_eq!(snapshot!(&next), reply, "the reply is the reported snapshot");
+    let (reply_payload, reply_revision) = split(&reply);
+    let (report_payload, report_revision) = split(&snapshot!(&next));
+    assert_eq!(
+        reply_payload, report_payload,
+        "the reply is the reported snapshot"
+    );
+    assert!(
+        report_revision > read_revision && reply_revision > report_revision,
+        "read {read_revision} < report {report_revision} < reply {reply_revision}"
+    );
 
     worker.take().stop().expect("stop joins the engine thread");
 }

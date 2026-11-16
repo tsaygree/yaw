@@ -179,8 +179,10 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   }
   ```
 
-- **A Tauri command never changes anything itself.** It sends a message to the engine and
-  waits for the reply.
+- **A Tauri command never changes engine state itself.** The handler parses and enqueues each
+  request synchronously in WebView arrival order, then waits off the main thread on its own reply
+  channel. Native work runs outside the engine thread. A chosen path is patched into the current
+  configuration only after the engine has reconciled hand edits.
 - **Crash-safe:** config and state are written the moment they change; nothing is saved on
   exit. Killing the process, a power cut or signing out loses nothing.
 - **Safety check:** the engine wakes at least once a minute, even with no messages. Because
@@ -191,11 +193,11 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   over the problems to notify (§4.5); the tray shows the snapshot (§9.4) and the bridge sends it
   to the open settings window (§4.3). Stop joins the worker.
 - **Messages:** tick, wake, lock, unlock, clock or time-zone change, displays changed, manual
-  control, Next background and new settings all enter the same engine; start runs the sign-in
-  check. After each message it returns the earliest future scheduled switch or active slideshow
-  deadline (excluded while locked), or the pause's end while paused. The safety check bounds
-  this to 60 seconds. Deadlines already reached are ignored; at the maximum supported instant
-  the next check is that instant, since no later one exists.
+  control, Next background, new settings and native chosen paths all enter the same engine;
+  start runs the sign-in check. After each message it returns the earliest future scheduled
+  switch or active slideshow deadline (excluded while locked), or the pause's end while paused.
+  The safety check bounds this to 60 seconds. Deadlines already reached are ignored; at the
+  maximum supported instant the next check is that instant, since no later one exists.
 
 - **System events** come from `yaw-windows` on their own thread. A hidden top-level window
   receives power, clock and display broadcasts; a message-only window would not receive them.
@@ -268,6 +270,7 @@ Every reply and update carries a full `Snapshot`:
 | `status` | Effective `theme`, evaluated `manual`/`paused` flags, ready-made `text` and `tray`. |
 | `light`, `dark` | `current` preview and nullable `pictures` count for each theme. |
 | `problems` | Ordered kind/text/place/action views from the existing problem methods. |
+| `revision` | Strictly increasing shell hand-out identity, independently allocated for every report and reply; direct engine snapshots use 0. |
 | `capabilities` | `hdr`: whether Windows shows HDR (`.jxr`) pictures, true from build 26100 (Windows 11 24H2). `webp`: Windows' WebP decoder, `works`, `missing` or `failsToStart`; the engine keeps it current. |
 
 Current is a `kind` union: `own`, `picture` (path/fit/fill), `color` (value), or
@@ -312,12 +315,13 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 - **No file paths come from the UI.** Paths can only come from dialogs opened by Rust.
 - **The tray is another client** of the same commands. No wire versioning is needed: UI and Rust ship together.
 - **Generated types:** ts-rs 12.0.1 derives the contract and transitive wire types. The
-  `contract_types` integration test recreates `ui/src/contract/generated/` from Command and Snapshot.
+  `contract_types` integration test recreates `ui/src/contract/generated/` from Command, Snapshot and Thumbnails.
   Custom primitives are string aliases (TimeOfDay, Color) and number (Interval); generated TS stays
   in strict typechecking. No production writer or build script is used.
 - **Fixtures:** `contract_fixtures` builds real engines on fakes and writes
   `ui/src/contract/fixtures/{normal,paused,manual-switch,missing-folder,broken-config}.json`.
   UTC, a fixed date and synthetic forward-slash paths make the output deterministic on every OS.
+  `contract_thumbnail_fixtures` also writes `fixtures/thumbnails/normal.json` with synthetic PNG data.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
 - **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
@@ -337,17 +341,41 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   supported Windows build:
   [the Windows fit modes](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/ne-shobjidl_core-desktop_wallpaper_position)
   require Windows 8 or later, so fits are not a field in the report.
-- **Bridge:** the window calls Rust only through the one Tauri command `send`. It is async and waits
-  off the main thread, so the tray and the windows never wait for the engine. The command joins the
-  engine's inbox in order with the messages; on the engine thread `request` routes it against the
-  current config, an engine message is handled exactly like one from the inbox (saved, reported), and
-  the reply is the full snapshot after it. `getSnapshot` and, for now, the Rust-only requests (dialogs,
-  clipboard, Windows Settings) change nothing and reply with the current snapshot. Tauri refuses a
-  malformed command before it reaches the engine. Once the engine has stopped (§4.5) `send` fails
-  with `unavailable`. After every report Rust sends the snapshot as the `snapshot` event to the open
-  window, and nothing while it is closed; `thumbnails` is reserved for folder previews. Replies and
-  events travel separately, so in rare cases a reply arrives after a newer event; the next event
-  corrects the view (a sequence number would need a contract change).
+- **Bridge:** the only Tauri command is async `send`. Its handler parses with the same Tauri
+  argument and ACL machinery and enqueues before returning; malformed inputs retain Tauri's
+  rejection. Every ask owns its reply channel, so a slow native request cannot block later commands
+  or consume their replies. A stopped engine replies `unavailable`. After every report Rust sends
+  the snapshot as the `snapshot` event to the open window, and nothing while it is closed.
+- **Snapshot ordering:** the runner owns one counter across recovery. Every report and successful
+  reply consumes a different strictly increasing revision, including identical payloads and timed
+  reads. Reports precede replies for an engine command. Values remain exact JavaScript integers
+  through 2^53-1. When the next value would exceed that limit, YAW disposes of the engine safely,
+  reports Stopped once and hands out no more snapshots; reaching it is practically impossible.
+  The backend compares revisions across events and replies, drops older events and resolves older
+  replies with the newest known snapshot. Equal reports reach each registration once. Sends wait
+  for all prior event registrations to settle, preserve invocation order and never wait for earlier
+  command replies; a later registration cannot delay an earlier send.
+- **Native requests:** picture/folder dialogs use the core's titles, extension filter and lexical
+  start folder, owned by the settings HWND. One per-app guard permits one dialog at a time; a second
+  request gets its own unchanged answer. Selection queues a Rust-only chosen-path message; cancel
+  or failure queues no change. Every completed dialog then reads a fresh snapshot. Dialogs and
+  Windows Settings use their own joined STA thread; clipboard work runs on the blocking request
+  task. The engine and system events keep running throughout. No path-bearing wire command exists.
+- **Thumbnails:** `Thumbnails` carries theme, folder, includeSubfolders and ordered picture entries
+  (path, hdr, nullable PNG data URL). Demand comes only from engine reports, including reports
+  while the window is closed. A successful outer getSnapshot refreshes the currently captured
+  window lifetime against that demand, never against a delayed reply. A late refresh from a closed
+  window is ignored. Closing invalidates the lifetime and all publication rights; Stopped also
+  clears demand. Checked lifetime/ticket exhaustion permanently disables new preview work.
+  There is at most one worker per theme and one replaceable pending job. Each scan/decode reserves
+  one current call under the state lock; only that call may finish after invalidation. Stale jobs
+  make no further calls and publish nothing. Final validation and emission share the invalidation
+  lock. Failed spawns retry on the next follow/refresh. Scans reuse the engine's extension, HDR,
+  WebP, deduplication and natural ordering rules, capped at six images of 128 pixels. Scan failure
+  yields an empty list; decode failure yields a null image. No disk cache or retained payload exists.
+  Tauri tracing stays off: event script work is posted rather than waiting for the main thread.
+  A payload may precede its snapshot reply; consumers subscribe first and retain early payloads
+  until folder/subfolder identity matches the displayed snapshot.
 
 ### 4.4 Storage
 
@@ -494,7 +522,9 @@ YAW writes no logs. A problem is state, not a log line.
     `panic = "abort"`.
 - **Copy details (F11):** About copies the version, Windows build, current problems and the
   settings with paths replaced by placeholders, to the clipboard, only when clicked. Nothing
-  is written or sent.
+  is written or sent. The pure formatter redacts every set picture and folder in both themes,
+  including inactive selections; nulls and all other settings remain. Dialog, clipboard and
+  Settings action failures are silent and leave settings unchanged.
 
 ### 4.6 Security
 
@@ -528,7 +558,8 @@ YAW writes no logs. A problem is state, not a log line.
   - DevTools exist only in debug builds.
   - `scripts/check-webview.mjs` verifies the CSP and configuration, the app manifest, the generated
     permissions, the one capability, the Rust command handler, that the app registers it, the
-    emitted event names, and the UI's Tauri calls.
+    emitted event names, and the UI's Tauri calls. Each allowed event must have a production Rust
+    sender and UI listener; comments, quoted examples, tests and browser sources supply no coverage.
 - **No network, enforced:** cargo-deny bans HTTP and network client crates; there is no
   updater or HTTP plugin; the CSP blocks connections. WebView2 also connects to Microsoft on
   its own, so the settings window starts it with browser arguments that turn this off: Edge's
@@ -1634,3 +1665,4 @@ v0.1 (M4).
 | 2026-11-16 | The schedule card sends a typed start time on Enter or when the field loses focus, never while typing, and a dragged one on release; each send carries the other start as the card shows it, and pressing a handle first finishes a typed time. The timeline is SVG with percentage attributes, so it needs no inline styles. |
 | 2026-11-16 | Colors (§9.2, §9.3): a color chosen in the custom picker becomes the newest recent color through a new command, `addRecentColor`; the core keeps 8, newest first, each once. Palette clicks don't count. Color changes go out one at a time, in order. Swatches and the picker draw colors as SVG fills, since the CSP allows no inline styles. |
 | 2026-11-16 | The settings window's WebView2 opens no connection of its own: its browser arguments turn off Edge's experimentation service, component updates, proxy auto-detection and the OneAuth sign-in library, and make every host name but localhost unknown; they replace wry's defaults and keep its three disabled features. A test opens the window twice in one WebView2 folder and fails on any TCP connection or lasting UDP socket; a milestone check covers minutes. What remains: a sub-millisecond IPv6 reachability socket that sends nothing, and WebView2's crash reports under Windows' diagnostic data settings. |
+| 2026-11-16 | Native requests use owned STA dialogs outside the engine, one per app, and chosen paths reconcile hand edits. Handler-time enqueueing and per-request replies preserve command order; unique exact-integer snapshot revisions prevent backend rollback. Report-owned thumbnail demand uses bounded workers, current-call reservations and window-lifetime invalidation. |

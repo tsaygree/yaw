@@ -59,6 +59,15 @@ impl<R: Report, F: FnMut(&Update)> Report for And<R, F> {
     }
 }
 
+/// The largest revision: an exact JavaScript integer. The runner stops instead of exceeding it.
+pub const MAX_REVISION: u64 = (1_u64 << 53) - 1;
+
+/// A command's answer: the reply snapshot and, for a Rust-only request, what the shell must do.
+pub struct Answer {
+    pub snapshot: Snapshot,
+    pub shell: Option<Request>,
+}
+
 pub struct Runner<T, W, F, S, R, M, P> {
     engine: Option<Engine<T, W, F, S, R>>,
     make: M,
@@ -67,6 +76,7 @@ pub struct Runner<T, W, F, S, R, M, P> {
     panics: Panics,
     locked: bool,
     stopped: bool,
+    next_revision: u64,
 }
 
 impl<
@@ -88,6 +98,7 @@ impl<
             panics: Panics::default(),
             locked: false,
             stopped: false,
+            next_revision: 1,
         };
         let result = catch_unwind(AssertUnwindSafe(|| runner.build(now, false)));
         runner.finish(result, now);
@@ -104,10 +115,16 @@ impl<
                     engine.handle(Message::Locked, now);
                 }
             }
-            self.report.update(Update::Snapshot(engine.snapshot(now)));
-            let problems = engine.take_notifications(self.report.window_open());
-            if !problems.is_empty() {
-                self.report.notify(problems);
+            let snapshot = engine.snapshot(now);
+            self.publish(snapshot);
+            if self.stopped {
+                return;
+            }
+            if let Some(engine) = &mut self.engine {
+                let problems = engine.take_notifications(self.report.window_open());
+                if !problems.is_empty() {
+                    self.report.notify(problems);
+                }
             }
         }
     }
@@ -124,10 +141,16 @@ impl<
         let result = catch_unwind(AssertUnwindSafe(|| {
             if let Some(engine) = &mut self.engine {
                 engine.handle(message, now);
-                self.report.update(Update::Snapshot(engine.snapshot(now)));
-                let problems = engine.take_notifications(self.report.window_open());
-                if !problems.is_empty() {
-                    self.report.notify(problems);
+                let snapshot = engine.snapshot(now);
+                self.publish(snapshot);
+                if self.stopped {
+                    return;
+                }
+                if let Some(engine) = &mut self.engine {
+                    let problems = engine.take_notifications(self.report.window_open());
+                    if !problems.is_empty() {
+                        self.report.notify(problems);
+                    }
                 }
             }
         }));
@@ -135,10 +158,16 @@ impl<
     }
 
     /// Handle one window command at `now` and return the snapshot to reply with, or None once the
-    /// runner has stopped. The command is routed with the current config; an engine message is
-    /// handled exactly like an inbox message. Snapshot reads and the Rust-only requests change
-    /// nothing for now. A panic is recovered like any other (§4.5).
+    /// runner has stopped (see [`Runner::ask`]).
     pub fn command(&mut self, command: Command, now: &Zoned) -> Option<Snapshot> {
+        self.ask(command, now).map(|answer| answer.snapshot)
+    }
+
+    /// Route one command against the current config and answer it: an engine message is handled
+    /// exactly like an inbox message; snapshot reads and the Rust-only requests change nothing here,
+    /// and the Rust-only ones are returned for the shell to perform. Each reply gets a new revision.
+    /// A panic is recovered like any other (§4.5).
+    pub fn ask(&mut self, command: Command, now: &Zoned) -> Option<Answer> {
         if self.stopped {
             return None;
         }
@@ -147,13 +176,19 @@ impl<
                 .as_ref()
                 .map(|engine| request(command, engine.config()))
         }));
-        match routed {
-            Ok(Some(Request::Engine(message))) => self.handle(message, now),
-            // A later change routes the native dialogs, clipboard and Windows Settings.
-            Ok(Some(_)) => {}
+        let shell = match routed {
+            Ok(Some(Request::Engine(message))) => {
+                self.handle(message, now);
+                None
+            }
+            Ok(Some(Request::Snapshot)) => None,
+            Ok(Some(request)) => Some(request),
             Ok(None) => return None,
-            Err(payload) => self.finish(Err(payload), now),
-        }
+            Err(payload) => {
+                self.finish(Err(payload), now);
+                None
+            }
+        };
         loop {
             if self.stopped {
                 return None;
@@ -161,9 +196,45 @@ impl<
             match catch_unwind(AssertUnwindSafe(|| {
                 self.engine.as_ref().map(|engine| engine.snapshot(now))
             })) {
-                Ok(snapshot) => return snapshot,
+                Ok(Some(snapshot)) => return self.stamp(snapshot).map(|snapshot| Answer { snapshot, shell }),
+                Ok(None) => return None,
                 Err(payload) => self.finish(Err(payload), now),
             }
+        }
+    }
+
+    fn stamp(&mut self, mut snapshot: Snapshot) -> Option<Snapshot> {
+        if self.next_revision > MAX_REVISION {
+            self.stop();
+            return None;
+        }
+        snapshot.revision = self.next_revision;
+        match self.next_revision.checked_add(1) {
+            Some(next) => self.next_revision = next,
+            None => {
+                self.stop();
+                return None;
+            }
+        }
+        Some(snapshot)
+    }
+
+    fn publish(&mut self, snapshot: Snapshot) {
+        if let Some(snapshot) = self.stamp(snapshot) {
+            self.report.update(Update::Snapshot(snapshot));
+        }
+    }
+
+    fn stop(&mut self) {
+        if self.stopped {
+            return;
+        }
+        self.stopped = true;
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| drop(self.engine.take()))) {
+            std::mem::forget(payload);
+        }
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| self.report.update(Update::Stopped))) {
+            std::mem::forget(payload);
         }
     }
 
@@ -172,18 +243,7 @@ impl<
             std::mem::forget(payload);
             let verdict = self.panics.record(now.timestamp());
             if verdict == Verdict::Stop {
-                self.stopped = true;
-                // Take ownership before disposal so a failed destructor cannot leave a live engine.
-                if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
-                    drop(self.engine.take());
-                })) {
-                    std::mem::forget(payload);
-                }
-                if let Err(payload) = catch_unwind(AssertUnwindSafe(|| {
-                    self.report.update(Update::Stopped);
-                })) {
-                    std::mem::forget(payload);
-                }
+                self.stop();
                 return;
             }
             result = catch_unwind(AssertUnwindSafe(|| {

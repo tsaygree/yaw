@@ -95,5 +95,6 @@
   "capabilities": {
     "hdr": true,
     "webp": "works"
-  }
+  },
+  "revision": 0
 }

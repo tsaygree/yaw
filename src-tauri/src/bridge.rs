@@ -1,12 +1,18 @@
 //! The webview bridge (DESIGN.md §4.3, §4.6): the one `send` command, the `snapshot` event, and
 //! the settings window, which exists only while it is open.
 use crate::engine_thread::Inbox;
+use crate::engine_thread::Pending;
+use crate::native::{Native, Requests};
 use crate::runner::Update;
 use std::path::{Path, PathBuf};
-use tauri::ipc::Invoke;
+use std::sync::Arc;
+use tauri::ipc::{CommandArg, CommandItem, Invoke};
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
+use yaw_core::contract::{Chosen, Request};
 use yaw_core::contract::{Command, Snapshot};
+use yaw_core::engine::Message;
+use yaw_core::native::{self, Dialog};
 
 /// The settings window's label; the capability in `capabilities/settings.json` names it.
 pub const SETTINGS: &str = "settings";
@@ -20,24 +26,126 @@ const APP_ORIGIN: (&str, &str, u16) = ("http", "tauri.localhost", 80);
 /// The Vite dev server in debug builds: `devUrl` and `DEV_CSP` in `tauri.conf.json`.
 const DEV_ORIGIN: (&str, &str, u16) = ("http", "localhost", 1420);
 
-/// The window's one command: hand a command to the engine and reply with the snapshot after it.
-/// It is async, so it never runs or waits on the main thread (Tauri runs synchronous commands
-/// there); the engine's answer is awaited on a blocking task. The inbox is read from the app
-/// handle because an async command may take owned arguments only.
+/// Submit on the handler thread; wait and perform native work off the main thread.
+fn submit<R: Runtime>(command: Command, app: &AppHandle<R>) -> Result<(Pending, Option<u64>), &'static str> {
+    let refresh = matches!(&command, Command::GetSnapshot).then(|| crate::thumbnails::window_id(app));
+    let inbox = app.try_state::<Inbox>().ok_or(UNAVAILABLE)?;
+    Ok((inbox.ask(command).map_err(|_| UNAVAILABLE)?, refresh))
+}
+
+/// Wait for this request's own answer and do its native work on a blocking task, then refresh
+/// the thumbnails of the window lifetime captured at submission for a `getSnapshot`.
+async fn reply<R: Runtime>(
+    submission: Result<(Pending, Option<u64>), &'static str>,
+    app: AppHandle<R>,
+) -> Result<Snapshot, &'static str> {
+    let (pending, refresh) = submission?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let answer = pending.wait().map_err(|_| UNAVAILABLE)?;
+        let snapshot = native_reply(&app, answer)?;
+        if let Some(id) = refresh {
+            crate::thumbnails::refresh(&app, id);
+        }
+        Ok(snapshot)
+    })
+    .await
+    .map_err(|_| UNAVAILABLE)?
+}
+
+/// The window's one command. [`handler`] normally submits it itself; this generated form uses the
+/// same submission and reply and keeps Tauri's rejection of malformed arguments.
 #[tauri::command]
 async fn send<R: Runtime>(command: Command, app: AppHandle<R>) -> Result<Snapshot, &'static str> {
-    let Some(inbox) = app.try_state::<Inbox>().map(|state| state.inner().clone()) else {
-        return Err(UNAVAILABLE);
-    };
-    match tauri::async_runtime::spawn_blocking(move || inbox.command(command)).await {
-        Ok(Ok(snapshot)) => Ok(snapshot),
-        _ => Err(UNAVAILABLE),
+    reply(submit(command, &app), app).await
+}
+
+/// Preserve WebView arrival order without waiting on the engine or a native dialog here.
+pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    let generated: Box<dyn Fn(Invoke<R>) -> bool + Send + Sync> = Box::new(tauri::generate_handler![send]);
+    move |invoke| {
+        if invoke.message.command() != "send" {
+            return generated(invoke);
+        }
+        let parsed = Command::from_command(CommandItem {
+            plugin: None,
+            name: "send",
+            key: "command",
+            message: &invoke.message,
+            acl: &invoke.acl,
+        });
+        let Ok(command) = parsed else {
+            return generated(invoke);
+        };
+        let app = invoke.message.webview().app_handle().clone();
+        let submission = submit(command, &app);
+        invoke
+            .resolver
+            .respond_async(async move { reply(submission, app).await.map_err(Into::into) });
+        true
     }
 }
 
-/// The invoke handler: only `send`.
-pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![send]
+/// Perform a Rust-only request (dialogs, clipboard, Windows Settings) and pick the reply snapshot.
+/// Failures are silent: the reply is a snapshot and settings stay as they are (§4.5).
+fn native_reply<R: Runtime>(
+    app: &AppHandle<R>,
+    answer: crate::runner::Answer,
+) -> Result<Snapshot, &'static str> {
+    let Some(native) = app
+        .try_state::<Arc<dyn Native>>()
+        .map(|state| state.inner().clone())
+    else {
+        return Ok(answer.snapshot);
+    };
+    // The settings window owns native UI; asked only for a native request.
+    let owner = || {
+        app.get_webview_window(SETTINGS)
+            .and_then(|window| window.hwnd().ok())
+            .map(|hwnd| hwnd.0 as isize)
+    };
+    match answer.shell {
+        Some(Request::ChoosePicture(theme) | Request::ChooseFolder(theme)) => {
+            let Some(requests) = app.try_state::<Requests>() else {
+                return Ok(answer.snapshot);
+            };
+            let Some(_guard) = requests.acquire() else {
+                return Ok(answer.snapshot);
+            };
+            let picture = matches!(answer.shell, Some(Request::ChoosePicture(_)));
+            let spec = native::dialog(
+                &answer.snapshot.config,
+                theme,
+                if picture { Dialog::Picture } else { Dialog::Folder },
+            );
+            let selected = if picture {
+                native.choose_picture(owner(), &spec)
+            } else {
+                native.choose_folder(owner(), &spec)
+            };
+            let inbox = app.try_state::<Inbox>().ok_or(UNAVAILABLE)?;
+            if let Ok(Some(path)) = selected {
+                let chosen = if picture {
+                    Chosen::Picture(path)
+                } else {
+                    Chosen::Folder(path)
+                };
+                if !inbox.send(Message::Chosen(theme, chosen)) {
+                    return Err(UNAVAILABLE);
+                }
+            }
+            inbox.command(Command::GetSnapshot).map_err(|_| UNAVAILABLE)
+        }
+        Some(Request::CopyDetails) => {
+            let text = native::details(&answer.snapshot, native.windows_build());
+            let _ = native.copy_text(owner(), &text);
+            Ok(answer.snapshot)
+        }
+        Some(Request::OpenBackgroundSettings) => {
+            let _ = native.open_background_settings();
+            Ok(answer.snapshot)
+        }
+        _ => Ok(answer.snapshot),
+    }
 }
 
 /// What the settings window needs to be created: WebView2's data folder.
@@ -118,7 +226,13 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "the settings window's state is not managed",
         ))),
         Some(bridge) => {
-            window(app, bridge.webview_folder().to_path_buf()).build()?;
+            let window = window(app, bridge.webview_folder().to_path_buf()).build()?;
+            let handle = app.clone();
+            window.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    crate::thumbnails::closed(&handle);
+                }
+            });
             Ok(())
         }
     }
@@ -155,10 +269,14 @@ pub fn is_open<R: Runtime>(app: &AppHandle<R>) -> bool {
 /// Send a reported snapshot to the open settings window as the `snapshot` event. Nothing is sent
 /// while the window is closed or when the engine has stopped.
 pub fn report<R: Runtime>(app: &AppHandle<R>, update: &Update) {
-    if let Update::Snapshot(snapshot) = update
-        && is_open(app)
-    {
-        let _ = app.emit_to(SETTINGS, "snapshot", snapshot);
+    match update {
+        Update::Snapshot(snapshot) => {
+            crate::thumbnails::follow(app, snapshot);
+            if is_open(app) {
+                let _ = app.emit_to(SETTINGS, "snapshot", snapshot);
+            }
+        }
+        Update::Stopped => crate::thumbnails::stop(app),
     }
 }
 

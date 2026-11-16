@@ -379,6 +379,41 @@ export function checkUiSources(files) {
   return findings;
 }
 
+/** Require both production ends of every event; quoted examples cannot supply a call. */
+export function checkEventCoverage(rustFiles, uiFiles) {
+  function events(files, lang, pattern) {
+    const found = new Set();
+    for (const { text } of files) {
+      const code = stripComments(text, lang);
+      let masked = '';
+      for (let i = 0; i < code.length; ) {
+        const end = stringEnd(code, i, lang);
+        if (end >= 0) {
+          masked += ' '.repeat(end - i);
+          i = end;
+        } else {
+          masked += code[i];
+          i++;
+        }
+      }
+      for (const match of masked.matchAll(pattern)) {
+        if (lang === 'rust' && masked.slice(0, match.index).trimEnd().at(-1) !== '.') continue;
+        const args = splitArgs(code, match.index + match[0].length - 1, lang);
+        const index = lang === 'rust' && ['emit_to', 'emit_str_to'].includes(match[1]) ? 1 : 0;
+        const event = args?.[index];
+        if (event !== undefined) found.add(literal(event, lang));
+      }
+    }
+    return found;
+  }
+  const senders = events(rustFiles, 'rust', RUST_EMITS);
+  const listeners = events(uiFiles, 'ts', /\b(listen|once)\s*(<[^()]*>)?\s*\(/g);
+  return EVENTS.flatMap((event) => [
+    ...(!senders.has(event) ? [`Rust: no sender emits "${event}"`] : []),
+    ...(!listeners.has(event) ? [`UI: no listener listens to "${event}"`] : []),
+  ]);
+}
+
 /** Every file below `dir`, recursively, as paths relative to it with / separators, sorted. */
 function walk(dir) {
   if (!existsSync(dir)) return [];
@@ -421,15 +456,13 @@ export function checkRepository(root = ROOT) {
   const rustFiles = read(join(dir, 'src'), 'src-tauri/src', (file) => file.endsWith('.rs'));
   findings.push(...checkRustSources(rustFiles));
   findings.push(...checkAppWiring(rustFiles));
-  findings.push(
-    ...checkUiSources(
-      read(
-        join(root, 'ui', 'src'),
-        'ui/src',
-        (file) => /\.tsx?$/.test(file) && !file.startsWith('browser/') && !file.startsWith('contract/'),
-      ),
-    ),
+  const uiFiles = read(
+    join(root, 'ui', 'src'),
+    'ui/src',
+    (file) => /\.tsx?$/.test(file) && !file.startsWith('browser/') && !file.startsWith('contract/'),
   );
+  findings.push(...checkUiSources(uiFiles));
+  findings.push(...checkEventCoverage(rustFiles, uiFiles));
   return findings;
 }
 

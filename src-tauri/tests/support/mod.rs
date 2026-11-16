@@ -2,7 +2,7 @@
 //! forwarding wrappers, a one-shot panic trigger, synthetic configurations and times, temporary
 //! folders, and the controls of the engine-thread tests (clock, event-source script, reports).
 //!
-//! Only std and the core's existing APIs are used at module level. The shell's own names
+//! Only std, the core's and Tauri's existing APIs are used at module level. The shell's own names
 //! (`yaw_shell::...`) appear only inside the macros below, which expand inside each test, so a test
 //! file still stands alone while the shell library does not exist. All data is synthetic: display
 //! keys are made up, picture paths are placeholders never touched on disk, times are UTC or fixed
@@ -300,6 +300,45 @@ pub fn set_colors(calls: &[Call]) -> Vec<Call> {
         .filter(|call| matches!(call, Call::SetColor(_)))
         .cloned()
         .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Revisions: every snapshot the shell hands out (each report, each reply) has its own revision
+// ---------------------------------------------------------------------------------------------
+
+/// A snapshot's JSON payload without its revision, for comparing two hand-outs of the same state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Payload(pub String);
+
+/// The JSON text Tauri sends for a snapshot (replies and event payloads alike).
+pub fn snapshot_json(snapshot: &Snapshot) -> String {
+    match tauri::ipc::IpcResponse::body(snapshot.clone()) {
+        Ok(tauri::ipc::InvokeResponseBody::Json(text)) => text,
+        _ => panic!("a snapshot serializes to JSON"),
+    }
+}
+
+/// A snapshot's JSON text split into the payload without `revision` and the revision.
+pub fn revisioned(text: &str) -> (Payload, u64) {
+    let body = tauri::ipc::InvokeResponseBody::from(text.to_string())
+        .deserialize()
+        .map(tauri::ipc::InvokeBody::Json)
+        .expect("a JSON snapshot");
+    let tauri::ipc::InvokeBody::Json(mut value) = body else {
+        panic!("a JSON snapshot");
+    };
+    let revision = value
+        .as_object_mut()
+        .expect("a JSON object")
+        .remove("revision")
+        .and_then(|revision| revision.as_u64())
+        .expect("a revision");
+    (Payload(value.to_string()), revision)
+}
+
+/// A snapshot split into its payload without the revision and the revision.
+pub fn split(snapshot: &Snapshot) -> (Payload, u64) {
+    revisioned(&snapshot_json(snapshot))
 }
 
 // ---------------------------------------------------------------------------------------------

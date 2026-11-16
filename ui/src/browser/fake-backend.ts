@@ -1,10 +1,12 @@
 import type { Backend } from '../backend';
 import type { Command } from '../contract/generated/Command';
 import type { Snapshot } from '../contract/generated/Snapshot';
+import type { Thumbnails } from '../contract/generated/Thumbnails';
 
 export interface FakeBackend extends Backend {
   readonly sent: readonly Command[];
   emit(snapshot: Snapshot): void;
+  emitThumbnails(payload: Thumbnails): void;
 }
 
 /** A fixture source and event double, without engine behavior. */
@@ -12,6 +14,7 @@ export function createFakeBackend(snapshot: Snapshot): FakeBackend {
   let current = structuredClone(snapshot);
   const sent: Command[] = [];
   const registrations = new Set<{ listener: (snapshot: Snapshot) => void }>();
+  const thumbnails = new Set<{ listener: (payload: Thumbnails) => void }>();
   return {
     sent,
     async send(command) {
@@ -24,6 +27,17 @@ export function createFakeBackend(snapshot: Snapshot): FakeBackend {
       return () => {
         registrations.delete(registration);
       };
+    },
+    onThumbnails(listener) {
+      const registration = { listener };
+      thumbnails.add(registration);
+      return () => {
+        thumbnails.delete(registration);
+      };
+    },
+    emitThumbnails(value) {
+      const copy = structuredClone(value);
+      for (const { listener } of thumbnails) listener(structuredClone(copy));
     },
     emit(value) {
       current = structuredClone(value);

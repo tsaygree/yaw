@@ -30,3 +30,10 @@ pub mod system_events;
 pub mod theme;
 #[cfg(windows)]
 pub mod wallpaper;
+
+#[cfg(windows)]
+pub mod clipboard;
+#[cfg(windows)]
+pub mod dialog;
+#[cfg(windows)]
+pub mod settings;

@@ -25,3 +25,22 @@ impl Drop for Apartment {
         }
     }
 }
+
+/// One successful STA entry, confined to the creating thread.
+pub(crate) struct Sta(std::marker::PhantomData<std::rc::Rc<()>>);
+impl Sta {
+    pub(crate) fn enter() -> Result<Self, Failure> {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }
+            .ok()
+            .map_err(|_| Failure::short_lived(FailureCause::NotReady))?;
+        Ok(Self(std::marker::PhantomData))
+    }
+}
+impl Drop for Sta {
+    fn drop(&mut self) {
+        unsafe {
+            CoUninitialize();
+        }
+    }
+}

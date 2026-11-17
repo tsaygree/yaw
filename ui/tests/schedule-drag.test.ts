@@ -45,19 +45,22 @@ describe('schedule edit: drags keep the order and a gap', () => {
     expect(shown(edit, 'light')).toStrictEqual({ text: '16:25', at: 985 });
   });
 
-  test('keeps a wrapping order with the moon left of the sun', async () => {
+  test('sends no drag from a Dark-first snapshot, which the core no longer gives', async () => {
     const { edit, sent } = await setup(1140, 420);
     edit.beginDrag('dark', 30);
     edit.drag(1435);
-    expect(shown(edit, 'dark')).toStrictEqual({ text: '18:30', at: 1110 });
     edit.endDrag();
-    expect(sent).toStrictEqual([schedule('19:00', '18:30')]);
+    expect(sent).toStrictEqual([]);
+    expect(shown(edit, 'dark')).toStrictEqual({ text: '07:00', at: 420 });
     edit.beginDrag('light', 30);
-    expect(edit.dragging()).toBe('light');
     edit.drag(0);
-    expect(shown(edit, 'light')).toStrictEqual({ text: '19:00', at: 1140 });
     edit.endDrag();
-    expect(sent).toStrictEqual([schedule('19:00', '18:30')]);
+    expect(sent).toStrictEqual([]);
+    expect(shown(edit, 'light')).toStrictEqual({ text: '19:00', at: 1140 });
+    // The way out: a typed Light-first time.
+    edit.type('light', '06:00');
+    edit.release('light');
+    expect(sent).toStrictEqual([schedule('06:00', '07:00')]);
   });
 
   test('leaves both handles a gap apart when dragged to the right end', async () => {

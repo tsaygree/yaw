@@ -239,15 +239,16 @@ fn background_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::config::
         .boxed()
 }
 
-/// Valid configurations. The dark start is the light start plus a nonzero offset, so the two start
-/// times always differ.
+/// Valid configurations. Light starts before Dark, so the two start times always differ.
 fn config_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::config::Config> {
     use proptest::prelude::*;
     use yaw_core::config::{Config, Schedule, ThemeSettings};
-    let schedule = (0u16..1440, 1u16..1440).prop_map(|(light, offset)| Schedule {
-        light_start: time_at(light),
-        dark_start: time_at((light + offset) % 1440),
-    });
+    let schedule = (0u16..1439)
+        .prop_flat_map(|light| (Just(light), light + 1..1440))
+        .prop_map(|(light, dark)| Schedule {
+            light_start: time_at(light),
+            dark_start: time_at(dark),
+        });
     (
         any::<bool>(),
         schedule,
@@ -573,10 +574,11 @@ fn every_invalid_setting_falls_back_alone() {
     use proptest::prelude::*;
     use yaw_core::config::{Config, ConfigProblem, ConfigProblemKind, LoadOutcome};
 
-    // A schedule leaf that falls back must not equal the other start time: the equal-times repair
-    // has its own example tests.
-    let configs = config_strategy().prop_filter("a fallback start time would equal the other one", |c| {
-        c.schedule.dark_start != time(7, 0) && c.schedule.light_start != time(19, 0)
+    // A schedule leaf that falls back must keep Light first: the equal-times and Dark-first repairs
+    // have their own example tests.
+    let configs = config_strategy().prop_filter("a fallback start time would not keep Light first", |c| {
+        (c.schedule.dark_start.hour(), c.schedule.dark_start.minute()) > (7, 0)
+            && (c.schedule.light_start.hour(), c.schedule.light_start.minute()) < (19, 0)
     });
     let lists = (colors_strategy(1), colors_strategy(1), colors_strategy(1));
     let indices = (

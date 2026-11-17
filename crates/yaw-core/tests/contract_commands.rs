@@ -550,12 +550,7 @@ fn schedule_and_startup_updates_are_narrow() {
         Request::Engine(Message::Settings(expected))
     );
 
-    // Light may start after Dark.
-    let mut expected = config.clone();
-    expected.schedule = Schedule {
-        light_start: time("22:00"),
-        dark_start: time("04:00"),
-    };
+    // Dark may not start before Light: refused like equal start times.
     assert_eq!(
         request(
             Command::SetSchedule {
@@ -564,7 +559,7 @@ fn schedule_and_startup_updates_are_narrow() {
             },
             &config
         ),
-        Request::Engine(Message::Settings(expected))
+        Request::Snapshot
     );
 
     // Equal start times are refused: nothing changes and the window gets the snapshot back.

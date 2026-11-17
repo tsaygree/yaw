@@ -127,13 +127,14 @@ pub fn request(command: Command, config: &Config) -> Request {
             light_start,
             dark_start,
         } => {
-            if light_start == dark_start {
-                return Request::Snapshot;
-            }
-            updated.schedule = Schedule {
+            let schedule = Schedule {
                 light_start,
                 dark_start,
             };
+            if !schedule.light_first() {
+                return Request::Snapshot;
+            }
+            updated.schedule = schedule;
         }
         Command::SetStartWithWindows { on } => updated.start_with_windows = on,
         Command::ResetAll => {
@@ -253,6 +254,7 @@ pub enum ProblemKind {
     StartWithWindowsFailed,
     InvalidValue,
     SameStartTimes,
+    DarkBeforeLight,
     ConfigUnreadable,
     ConfigFromNewerYaw,
     StateReset,
@@ -301,6 +303,7 @@ impl From<&Problem> for ProblemView {
             Problem::StartWithWindowsFailed => ProblemKind::StartWithWindowsFailed,
             Problem::InvalidValue(_) => ProblemKind::InvalidValue,
             Problem::SameStartTimes => ProblemKind::SameStartTimes,
+            Problem::DarkBeforeLight => ProblemKind::DarkBeforeLight,
             Problem::ConfigUnreadable => ProblemKind::ConfigUnreadable,
             Problem::ConfigFromNewerYaw => ProblemKind::ConfigFromNewerYaw,
             Problem::StateReset => ProblemKind::StateReset,

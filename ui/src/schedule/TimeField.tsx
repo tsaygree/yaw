@@ -7,6 +7,8 @@ export function TimeField(props: {
   theme: Theme;
   edit: ScheduleEdit;
   revision: number;
+  /** The id of the line that says why this field's typed time was refused, while it does. */
+  describedBy?: string | undefined;
   ref(input: HTMLInputElement): void;
 }) {
   const text = () => {
@@ -28,6 +30,7 @@ export function TimeField(props: {
       autocomplete="off"
       value={text()}
       aria-invalid={problem() ? 'true' : 'false'}
+      aria-describedby={props.describedBy}
       title={problem() ? PROBLEM_TEXT[problem() ?? 'format'] : undefined}
       onInput={(event) => props.edit.type(props.theme, event.currentTarget.value)}
       onBlur={() => props.edit.release(props.theme)}

@@ -110,6 +110,7 @@ fn kind_index(problem: &yaw_core::problems::Problem) -> usize {
         Problem::FilesNotAccessible => 18,
         Problem::WebpDecoderMissing(_, _) => 19,
         Problem::WebpDecoderFailsToStart(_, _) => 20,
+        Problem::DarkBeforeLight => 21,
     }
 }
 
@@ -160,6 +161,13 @@ fn every_problem_has_its_text_setting_check_and_action() {
             Check::ConfigValue("/schedule".to_owned()),
             Setting::Schedule,
             "In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00.",
+            None,
+        ),
+        (
+            Problem::DarkBeforeLight,
+            Check::ConfigValue("/schedule".to_owned()),
+            Setting::Schedule,
+            "In config.json, Dark starts before Light, so YAW uses 07:00 and 19:00.",
             None,
         ),
         (
@@ -317,7 +325,7 @@ fn every_problem_has_its_text_setting_check_and_action() {
         ]);
     }
 
-    let mut covered = [false; 21];
+    let mut covered = [false; 22];
     for (problem, check, setting, text, action) in &rows {
         assert_eq!(problem.check(), *check, "check of {problem:?}");
         assert_eq!(problem.setting(), *setting, "setting of {problem:?}");

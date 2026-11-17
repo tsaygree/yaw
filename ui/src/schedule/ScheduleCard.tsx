@@ -1,13 +1,14 @@
 import { createEffect, createSignal, createUniqueId, type JSX, onCleanup, Show } from 'solid-js';
 import type { Backend } from '../backend';
 import type { Snapshot } from '../contract/generated/Snapshot';
+import type { Theme } from '../contract/generated/Theme';
 import { Moon, Sun } from '../controls/icons';
 import { createScheduleEdit } from './edit';
 import { PauseIcon } from './icons';
 import { PauseMenu } from './PauseMenu';
 import { Timeline } from './ScheduleTimeline';
 import { TimeField } from './TimeField';
-import { parseTime } from './time';
+import { hint, parseTime } from './time';
 
 export function ScheduleCard(props: { snapshot: Snapshot; send: Backend['send']; children?: JSX.Element }) {
   const id = createUniqueId();
@@ -23,6 +24,12 @@ export function ScheduleCard(props: { snapshot: Snapshot; send: Backend['send'];
     edit.sync(parseTime(starts().lightStart) ?? 0, parseTime(starts().darkStart) ?? 0);
   });
   onCleanup(() => edit.dispose());
+  const refusal = () => {
+    revision();
+    return edit.refusal();
+  };
+  const line = () => hint(refusal());
+  const describedBy = (theme: Theme) => (refusal()?.theme === theme ? `${id}-hint` : undefined);
   let light: HTMLInputElement | undefined;
   let dark: HTMLInputElement | undefined;
   const finishTyping = () => {
@@ -68,12 +75,20 @@ export function ScheduleCard(props: { snapshot: Snapshot; send: Backend['send'];
             theme="light"
             edit={edit}
             revision={revision()}
+            describedBy={describedBy('light')}
             ref={(input) => {
               light = input;
             }}
           />
         </label>
-        <span class="muted small">Drag the handles or type a time</span>
+        <span
+          id={`${id}-hint`}
+          class="small"
+          classList={{ muted: !line().warn, warn: line().warn }}
+          aria-live="polite"
+        >
+          {line().text}
+        </span>
         <label class="inline" for={`${id}-dark`}>
           <Moon />
           Dark starts at
@@ -82,6 +97,7 @@ export function ScheduleCard(props: { snapshot: Snapshot; send: Backend['send'];
             theme="dark"
             edit={edit}
             revision={revision()}
+            describedBy={describedBy('dark')}
             ref={(input) => {
               dark = input;
             }}

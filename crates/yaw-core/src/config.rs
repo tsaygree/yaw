@@ -29,7 +29,7 @@ pub struct Schedule {
 }
 
 /// A civil time at minute precision; construction enforces the valid clock range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, TS)]
 #[ts(type = "string")]
 pub struct TimeOfDay(Time);
 
@@ -200,6 +200,15 @@ pub struct ConfigProblem {
 pub enum ConfigProblemKind {
     Invalid,
     SameStartTimes,
+    DarkBeforeLight,
+}
+
+impl Schedule {
+    /// Whether Light starts earlier in the day than Dark (§6.1). Loading and `setSchedule` accept no
+    /// other schedule.
+    pub fn light_first(&self) -> bool {
+        self.light_start < self.dark_start
+    }
 }
 
 impl Default for Schedule {
@@ -428,11 +437,18 @@ fn read_schedule(reader: &mut Reader<'_>, defaults: Schedule) -> Schedule {
         light_start: reader.field("lightStart", defaults.light_start, parse_time),
         dark_start: reader.field("darkStart", defaults.dark_start, parse_time),
     };
-    if schedule.light_start == schedule.dark_start {
+    let kind = if schedule.light_start == schedule.dark_start {
+        Some(ConfigProblemKind::SameStartTimes)
+    } else if !schedule.light_first() {
+        Some(ConfigProblemKind::DarkBeforeLight)
+    } else {
+        None
+    };
+    if let Some(kind) = kind {
         schedule = defaults;
         reader.problems.push(ConfigProblem {
             pointer: reader.pointer.clone(),
-            kind: ConfigProblemKind::SameStartTimes,
+            kind,
         });
     }
     schedule

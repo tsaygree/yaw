@@ -139,7 +139,7 @@ describe('schedule edit: fields', () => {
     expect(spy.sent).toHaveLength(1);
   });
 
-  test('rejects equal starts without moving the handle', async () => {
+  test('keeps an equal start refused in its field without moving the handle', async () => {
     const { createScheduleEdit } = await import('../src/schedule/edit');
     const { edit, spy } = setup(createScheduleEdit);
     edit.type('light', '17:00');
@@ -147,11 +147,12 @@ describe('schedule edit: fields', () => {
     expect(edit.at('light')).toBe(480);
     edit.release('light');
     expect(spy.sent).toStrictEqual([]);
-    expect(edit.text('light')).toBe('08:00');
-    expect(edit.problem('light')).toBeNull();
+    expect(edit.text('light')).toBe('17:00');
+    expect(edit.problem('light')).toBe('same');
+    expect(edit.at('light')).toBe(480);
   });
 
-  test('drops invalid time drafts without sending', async () => {
+  test('keeps invalid time drafts refused without sending', async () => {
     const { createScheduleEdit } = await import('../src/schedule/edit');
     for (const text of ['25:00', '8', 'abc']) {
       const { edit, spy } = setup(createScheduleEdit);
@@ -159,8 +160,9 @@ describe('schedule edit: fields', () => {
       expect(edit.problem('light'), text).toBe('format');
       expect(edit.at('light'), text).toBe(480);
       edit.release('light');
-      expect(edit.text('light'), text).toBe('08:00');
-      expect(edit.problem('light'), text).toBeNull();
+      expect(edit.text('light'), text).toBe(text);
+      expect(edit.problem('light'), text).toBe('format');
+      expect(edit.at('light'), text).toBe(480);
       expect(spy.sent, text).toStrictEqual([]);
     }
   });

@@ -53,6 +53,7 @@ describe('schedule times', () => {
     expect(PROBLEM_TEXT).toStrictEqual({
       format: 'Use HH:MM, for example 08:00',
       same: "Light and dark can't start at the same time",
+      order: 'Light must start before dark',
     });
   });
 });

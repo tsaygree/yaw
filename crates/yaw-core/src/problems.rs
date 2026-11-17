@@ -115,6 +115,8 @@ pub enum Problem {
     InvalidValue(String),
     /// config.json gives Light and Dark the same start time; the default schedule is used.
     SameStartTimes,
+    /// config.json starts Dark before Light in the day; the default schedule is used.
+    DarkBeforeLight,
     /// config.json couldn't be read and was set aside.
     ConfigUnreadable,
     /// config.json comes from a newer YAW and was set aside.
@@ -148,7 +150,7 @@ impl Problem {
     /// unreadable or empty; a single picture is missing or can't be shown, or a slideshow skipped
     /// pictures; Windows' WebP decoder is missing or fails to start; Spotlight and a missing own
     /// picture share the own-background check, because with Spotlight on no picture is restored (§5.4).
-    /// SameStartTimes and an invalid `/schedule` share the `/schedule` value check.
+    /// SameStartTimes, DarkBeforeLight and an invalid `/schedule` share the `/schedule` value check.
     pub fn check(&self) -> Check {
         match self {
             Self::ThemeNotApplied => Check::Theme,
@@ -164,7 +166,7 @@ impl Problem {
             Self::SpotlightWasOn(at) | Self::OwnPictureMissing(at) => Check::OwnBackground(at.clone()),
             Self::StartWithWindowsFailed => Check::StartWithWindows,
             Self::InvalidValue(pointer) => Check::ConfigValue(pointer.clone()),
-            Self::SameStartTimes => Check::ConfigValue("/schedule".into()),
+            Self::SameStartTimes | Self::DarkBeforeLight => Check::ConfigValue("/schedule".into()),
             Self::ConfigUnreadable | Self::ConfigFromNewerYaw => Check::ConfigFile,
             Self::StateReset => Check::StateFile,
             Self::InternalErrorRecovered => Check::Recovery,
@@ -178,7 +180,7 @@ impl Problem {
     /// Prefixes match whole path segments, so `/lightX` is not Light.
     pub fn setting(&self) -> Setting {
         match self {
-            Self::ThemeNotApplied | Self::SameStartTimes => Setting::Schedule,
+            Self::ThemeNotApplied | Self::SameStartTimes | Self::DarkBeforeLight => Setting::Schedule,
             Self::WallpaperNotApplied(at)
             | Self::FolderMissing(at)
             | Self::FolderUnreadable(at)
@@ -244,6 +246,7 @@ impl Problem {
             Self::StartWithWindowsFailed => "YAW couldn't change whether it starts with Windows.".into(),
             Self::InvalidValue(pointer) => format!("The value at {pointer} in config.json isn't valid, so YAW uses its default."),
             Self::SameStartTimes => "In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00.".into(),
+            Self::DarkBeforeLight => "In config.json, Dark starts before Light, so YAW uses 07:00 and 19:00.".into(),
             Self::ConfigUnreadable => r"YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json.".into(),
             Self::ConfigFromNewerYaw => r"These settings come from a newer version of YAW, so YAW started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json.".into(),
             Self::StateReset => "YAW couldn't read its saved state, so slideshows start over and any pause or manual switch has ended. Your settings are unchanged.".into(),
@@ -369,6 +372,7 @@ impl Problems {
             .map(|problem| match problem.kind {
                 ConfigProblemKind::Invalid => Problem::InvalidValue(problem.pointer.clone()),
                 ConfigProblemKind::SameStartTimes => Problem::SameStartTimes,
+                ConfigProblemKind::DarkBeforeLight => Problem::DarkBeforeLight,
             })
             .collect();
         self.entries.retain(|entry| {

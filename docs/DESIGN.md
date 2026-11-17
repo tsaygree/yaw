@@ -244,7 +244,7 @@ and camelCase fields. Nested unions use a `kind` tag; the only v1 target is
 | Command type | Fields and behavior |
 |---|---|
 | `getSnapshot` | Read the current snapshot. |
-| `setSchedule` | `lightStart`, `darkStart` as strict HH:MM. Equal starts return the unchanged snapshot. |
+| `setSchedule` | `lightStart`, `darkStart` as strict HH:MM. Equal starts, or Dark starting before Light (§6.1), return the unchanged snapshot. |
 | `setBackground` | `target`, `theme`, `settings`: all background fields except paths; keep existing paths. |
 | `choosePicture`, `chooseFolder` | `target`, `theme`; Rust opens a native dialog. |
 | `switchNow` | `theme`; manual override. |
@@ -882,7 +882,8 @@ the background on screen and applies their result.
 - The user sets two daily start times: *Light starts at* and *Dark starts at*, by typing or by
   dragging the handles on a 24-hour timeline.
 - The UI shows them as intervals: Light 08:00–16:59, Dark 17:00–07:59.
-- Two start times can't leave gaps or overlap. The only check is that the two times differ.
+- Light starts before Dark: the Light start time is earlier in the day than the Dark start time, so the Light
+  period never runs past midnight. Two start times can't leave gaps or overlap.
 - Each theme lasts from its start time until the other's, wrapping past midnight when needed. A start
   time is inclusive: at 08:00:00 the Light period has begun.
 - **Local time:** start times are wall-clock times in the PC's current time zone. The core gets "now"
@@ -896,8 +897,9 @@ the background on screen and applies their result.
     the other theme doesn't show that day.
 - **Next switch:** the first moment after now at which the theme changes. The engine's timer (§6.2) and
   "until the next switch" (§6.4) use it.
-- Equal start times never come out of loading (§7). If the rules get them anyway, they use the default
-  schedule (07:00 / 19:00), as loading does.
+- Equal start times, and a Dark start earlier in the day than the Light start, never come out of loading (§7) or
+  `setSchedule` (§4.3). If the rules get equal times anyway, they use the default schedule (07:00 / 19:00), as
+  loading does; if they get Dark first, each theme still lasts until the other's start.
 - At the limits of jiff's supported range, a start before `Timestamp::MIN` counts as already reached and
   a start after `Timestamp::MAX` is left out. A switch inside the range is kept even if another reading
   of its civil time lies outside the range.
@@ -1061,6 +1063,7 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 | StartWithWindowsFailed | YAW couldn't change whether it starts with Windows. | Start with Windows | Setting or removing the entry succeeds |
 | InvalidValue | The value at {pointer} in config.json isn't valid, so YAW uses its default. | The value's setting (below) | `config.json` loads with the value fixed or removed |
 | SameStartTimes | In config.json, Light and Dark start at the same time, so YAW uses 07:00 and 19:00. | Schedule | `config.json` loads with different start times |
+| DarkBeforeLight | In config.json, Dark starts before Light, so YAW uses 07:00 and 19:00. | Schedule | `config.json` loads with Light before Dark |
 | ConfigUnreadable | YAW couldn't read its settings and started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
 | ConfigFromNewerYaw | These settings come from a newer version of YAW, so YAW started with the defaults. The old file is %LocalAppData%\Yaw\config.broken.json. | Notice at the top | `config.json` loads without being set aside |
 | StateReset | YAW couldn't read its saved state, so slideshows start over and any pause or manual switch has ended. Your settings are unchanged. | Notice at the top | YAW next starts with valid saved state |
@@ -1071,7 +1074,7 @@ FolderMissing, FolderUnreadable, FolderEmpty, PictureMissing, PictureNotApplied,
 HdrNeedsNewerWindows, WebpDecoderMissing and WebpDecoderFailsToStart also clear when that setting's
 picture, folder, subfolder inclusion, source or type changes, including for an inactive theme.
 StateReset is not shown on a first run.
-InvalidValue and SameStartTimes also clear after YAW successfully writes the corrected config.
+InvalidValue, SameStartTimes and DarkBeforeLight also clear after YAW successfully writes the corrected config.
 
 SpotlightWasOn also offers **Open Settings**, which opens Windows' background settings (§5.4).
 WebpDecoderMissing and WebpDecoderFailsToStart have no button: their text says where to get WebP Image
@@ -1083,9 +1086,9 @@ at the next startup.
 An invalid value in `config.json` is shown at its setting: schedule values at the schedule,
 `startWithWindows` at its toggle, a theme's values at that theme's background, and anything else,
 such as a recent color, in the notice at the top. Some problems replace each other because only one
-can be true at a time: a folder is missing, unreadable or empty; a picture is missing or can't be
-shown, or some slideshow pictures are skipped; Windows' WebP decoder is missing or fails to start;
-and with Windows Spotlight on, the Spotlight problem replaces a missing own picture (§5.4).
+can be true at a time: the start times are the same, or Dark starts first; a folder is missing,
+unreadable or empty; a picture is missing or can't be shown, or some slideshow pictures are skipped;
+Windows' WebP decoder is missing or fails to start; and with Windows Spotlight on, the Spotlight problem replaces a missing own picture (§5.4).
 
 ### 6.7 Several displays (M4)
 
@@ -1156,7 +1159,8 @@ and with Windows Spotlight on, the Spotlight problem replaces a missing own pict
   invalid values fall back with setting problems. An invalid container replaces its whole subtree
   with one problem; invalid color-list items alone are dropped, preserving the others' order.
   Unknown keys are ignored, and inactive sub-configs are still validated. Equal effective schedule
-  times reset both to 07:00 / 19:00 with a schedule problem.
+  times, or a Dark start earlier in the day than the Light start, reset both to 07:00 / 19:00 with a schedule
+  problem (SameStartTimes or DarkBeforeLight, §6.6).
 - Unreadable files, invalid versions and newer versions are set aside (§4.4). Version 1 is the first
   supported version. Loaded invalid values are not automatically rewritten, so their problems remain
   until fixed.
@@ -1308,16 +1312,19 @@ One window, no navigation, no tabs:
     snapshot's time (it moves with each snapshot, at least once a minute) and the handles with their times; when
     the two times would overlap they move apart, and at the ends they reach no further past the bar than a handle.
     Dragging a handle moves in 5-minute steps and stops a handle's width before the other one, so the handles never
-    cross or cover each other: a drag keeps their order on the bar (either order can be typed, §6.1). If the pressed
+    cross or cover each other: a drag keeps their order on the bar, so Light stays before Dark (§6.1). If the pressed
     handle can't move at all (for example two typed times close together at an end), the other one moves. Its field
     follows, and one `setSchedule` is sent on release. Pressing a handle first finishes a typed time as leaving its
     field would; one pointer drags at a time. Cancellation sends no drag change; a time already sent by that handoff
     stays sent.
   - The fields take HH:MM, H:MM, HHMM or HMM, with a colon or a dot. A time is sent on Enter or when the field
     loses focus, not while typing: a half-typed time such as 1:21 on the way to 12:15 is a valid time, and a
-    schedule change may switch the theme at once. Text that isn't a time, or equals the other start, is marked
-    and never sent; Esc restores the shown time. A sent time shows until its reply, and the other start in the
-    command is the one the card shows, so two quick edits don't undo each other.
+    schedule change may switch the theme at once. A typed time that isn't a time, equals the other start or would
+    put Dark before Light (§6.1) is refused: it is marked and never sent. After Enter or leaving the field it stays
+    there, marked, and the line between the fields, otherwise "Drag the handles or type a time", says why. Typing in
+    that field edits it again; Esc there, typing in the other field, a drag, or a snapshot with a different schedule
+    restores the shown time. A sent time shows until its reply, and the other start in the command is the one the
+    card shows, so two quick edits don't undo each other.
   - The timeline is for the pointer; the two fields are the keyboard and screen-reader way to set the times.
   - The timeline is drawn as SVG with its positions as percentage attributes, so it needs no inline style under
     the CSP (§9.6).
@@ -1693,3 +1700,4 @@ v0.1 (M4).
 | 2026-11-16 | Theme columns (§9.2): all background changes of the window, colors included, go through one write queue. The preview shows a picture only from the folder thumbnails, with a placeholder until a preview of the current picture exists. Back to schedule is offered while paused. |
 | 2026-11-16 | Schedule timeline: a dragged handle stops a handle's width (32 px, in whole 5-minute steps) before the other one, so the handles never cross or cover each other; any order can still be typed (§6.1). If the pressed handle can't move, the other one is dragged. The two time labels move apart when they would overlap, and at the ends they reach no further past the bar than a handle. |
 | 2026-11-16 | The settings window (§4.6, §9.1): the window and its WebView2 get the window color of the Windows app theme (`AppsUseLightTheme`, which the page's color scheme follows) when they are created and again when the theme changes, so no white or dark frame shows while WebView2 starts and the page loads; the page itself shows nothing until the first snapshot. Showing the window only once the page is ready was not chosen: nothing would appear for the whole start after the click. The window can't be made smaller than 500 x 400, where every card fits. The native title bar stays, so the content has its own 20 px space at the top, as at the other sides. WebView2 draws with Windows' software renderer (`--disable-gpu`): loading the graphics driver into a new GPU process held every open's first frame about 0.4 s. WebView2 isn't kept running between opens (maintainer decision), which would save about another 0.4 s for about 300 MB while the window is closed. When the Mica effect comes (§9.6), the native background becomes transparent with the page's, and Mica is checked with software drawing. |
+| 2026-11-17 | Schedule: Light starts before Dark (§6.1), so the Light period never runs past midnight; this replaces "any order can still be typed" of the 2026-11-16 timeline row. A config.json with Dark first loads like one with equal start times: YAW uses 07:00 and 19:00 and shows DarkBeforeLight until the schedule is fixed; the file isn't rewritten and its version stays. `setSchedule` refuses Dark first; the window refuses such a typed time, and a drag can't make one. A refused typed time stays in its field, marked, and the line between the fields says why (maintainer decision). |

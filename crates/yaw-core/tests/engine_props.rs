@@ -89,15 +89,14 @@ fn applied_kind() -> impl Strategy<Value = Kind> {
     ]
 }
 
-/// Two distinct start times at minute precision.
+/// Two start times at minute precision, Light first.
 fn schedule_strategy() -> impl Strategy<Value = Schedule> {
-    (0u16..1440, 1u16..1440).prop_map(|(light, gap)| {
-        let dark = (light + gap) % 1440;
-        Schedule {
+    (0u16..1439)
+        .prop_flat_map(|light| (Just(light), light + 1..1440))
+        .prop_map(|(light, dark)| Schedule {
             light_start: TimeOfDay::new((light / 60) as u8, (light % 60) as u8).unwrap(),
             dark_start: TimeOfDay::new((dark / 60) as u8, (dark % 60) as u8).unwrap(),
-        }
-    })
+        })
 }
 
 fn config_strategy(kind: BoxedStrategy<Kind>) -> impl Strategy<Value = Config> {

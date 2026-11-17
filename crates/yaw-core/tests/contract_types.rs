@@ -57,7 +57,7 @@ const EXPORTED: [&str; 35] = [
     "WebpDecoder",
 ];
 
-const PROBLEM_KINDS: [&str; 21] = [
+const PROBLEM_KINDS: [&str; 22] = [
     "themeNotApplied",
     "wallpaperNotApplied",
     "folderMissing",
@@ -74,6 +74,7 @@ const PROBLEM_KINDS: [&str; 21] = [
     "startWithWindowsFailed",
     "invalidValue",
     "sameStartTimes",
+    "darkBeforeLight",
     "configUnreadable",
     "configFromNewerYaw",
     "stateReset",

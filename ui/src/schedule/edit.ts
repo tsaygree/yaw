@@ -1,7 +1,7 @@
 import type { Command } from '../contract/generated/Command';
 import type { Theme } from '../contract/generated/Theme';
 import { createDraft, type Draft } from '../controls/draft';
-import { checkStart, formatTime, parseTime } from './time';
+import { checkTypedStart, formatTime, type Problem, parseTime } from './time';
 
 export function createScheduleEdit(options: {
   light: number;
@@ -13,17 +13,24 @@ export function createScheduleEdit(options: {
   let active: Theme | null = null;
   let dragGapMinutes = 5;
   let disposed = false;
+  // A typed time refused on release: the field keeps showing it, marked, until the user types, presses Esc there or
+  // drags, or the schedule changes. Its draft is back to the shown time, so nothing refused is ever sent.
+  let held: { theme: Theme; text: string; problem: Problem } | null = null;
+  const drop = () => {
+    held = null;
+  };
   const notify = () => {
     if (!disposed) options.onChange?.();
   };
   const other = (theme: Theme): Theme => (theme === 'light' ? 'dark' : 'light');
   const displayed = (theme: Theme): number => parseTime(drafts[theme].text()) ?? snapshot[theme];
+  const check = (theme: Theme, text: string) => checkTypedStart(theme, text, displayed(other(theme)));
   const make = (theme: Theme): Draft<number> =>
     createDraft({
       value: snapshot[theme],
       format: formatTime,
       parse(text) {
-        const checked = checkStart(text, displayed(other(theme)));
+        const checked = check(theme, text);
         return 'minutes' in checked ? checked.minutes : null;
       },
       delayMs: null,
@@ -39,7 +46,7 @@ export function createScheduleEdit(options: {
     });
   const drafts = { light: make('light'), dark: make('dark') };
   const at = (theme: Theme) => {
-    const checked = checkStart(drafts[theme].text(), displayed(other(theme)));
+    const checked = check(theme, drafts[theme].text());
     return 'minutes' in checked ? checked.minutes : snapshot[theme];
   };
   const floorStep = (minutes: number) => Math.floor(minutes / 5) * 5;
@@ -59,26 +66,40 @@ export function createScheduleEdit(options: {
   const canMove = (theme: Theme): boolean =>
     target(theme, 0) !== at(theme) || target(theme, 1435) !== at(theme);
   return {
-    text: (theme: Theme) => drafts[theme].text(),
-    problem(theme: Theme) {
-      const checked = checkStart(drafts[theme].text(), displayed(other(theme)));
+    text: (theme: Theme) => (held?.theme === theme ? held.text : drafts[theme].text()),
+    problem(theme: Theme): Problem | null {
+      if (held?.theme === theme) return held.problem;
+      if (!drafts[theme].invalid()) return null;
+      const checked = check(theme, drafts[theme].text());
       return 'problem' in checked ? checked.problem : null;
+    },
+    /** The typed time refused on release, if the field still shows it. */
+    refusal(): { theme: Theme; problem: Problem } | null {
+      return held === null ? null : { theme: held.theme, problem: held.problem };
     },
     at,
     type(theme: Theme, text: string) {
       if (!disposed && active === null) {
+        drop();
         drafts[theme].input(text);
         notify();
       }
     },
     release(theme: Theme) {
       if (!disposed && active === null) {
-        drafts[theme].release();
+        const checked = drafts[theme].invalid() ? check(theme, drafts[theme].text()) : null;
+        if (checked !== null && 'problem' in checked) {
+          held = { theme, text: drafts[theme].text(), problem: checked.problem };
+          drafts[theme].cancel();
+        } else {
+          drafts[theme].release();
+        }
         notify();
       }
     },
     cancel(theme: Theme) {
       if (!disposed && active === null) {
+        if (held?.theme === theme) drop();
         drafts[theme].cancel();
         notify();
       }
@@ -86,6 +107,7 @@ export function createScheduleEdit(options: {
     /** Starts a drag; `gap` is the least distance in minutes from the other start, usually `dragGap(width)`. */
     beginDrag(theme: Theme, gap = 5) {
       if (disposed || active !== null) return;
+      drop();
       drafts.light.release();
       drafts.dark.release();
       dragGapMinutes = Number.isFinite(gap) && gap > 5 ? gap : 5;
@@ -118,6 +140,9 @@ export function createScheduleEdit(options: {
     dragging: () => active,
     sync(light: number, dark: number) {
       if (disposed) return;
+      // A refusal stands while the schedule is the one the card showed (a reply to an earlier send, or a snapshot that
+      // changes nothing); any other schedule drops it.
+      if (light !== displayed('light') || dark !== displayed('dark')) drop();
       snapshot.light = light;
       snapshot.dark = dark;
       drafts.light.sync(light);
@@ -127,6 +152,7 @@ export function createScheduleEdit(options: {
     dispose() {
       if (disposed) return;
       disposed = true;
+      drop();
       drafts.light.dispose();
       drafts.dark.dispose();
       active = null;

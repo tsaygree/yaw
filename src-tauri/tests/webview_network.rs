@@ -427,6 +427,7 @@ impl Recorder {
 #[test]
 fn settings_window_webview_opens_no_connection() {
     use tauri::{AppHandle, Manager, Wry};
+    use yaw_core::appearance::Theme;
     use yaw_shell::bridge::{SETTINGS, is_open, keep_running, window};
 
     /// Take a sample and give it to the recorder.
@@ -446,7 +447,7 @@ fn settings_window_webview_opens_no_connection() {
             let (main, path) = (handle.clone(), folder.to_path_buf());
             handle
                 .run_on_main_thread(move || {
-                    let built = window(&main, path)
+                    let built = window(&main, path, Theme::Dark)
                         .visible(false)
                         .focused(false)
                         .build()

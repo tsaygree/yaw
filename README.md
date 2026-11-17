@@ -49,6 +49,8 @@ ones turn up.
 | WebView2 sends its crash reports to Microsoft as Windows' diagnostic data settings allow, unless the app turns on WebView2's own crash-reporting option when it creates WebView2, which Tauri doesn't offer. | Accepted for now: if the settings window's WebView2 crashes, Windows' diagnostic data settings decide whether its report goes to Microsoft. |
 | Each time WebView2 (Chromium) loads a page, it checks whether the PC can reach IPv6: it connects a UDP socket to a public IPv6 address, which sends no packet, only to learn whether Windows has a route, and so whether its host lookups should ask for IPv6 addresses. No browser argument turns the check off. | Accepted: nothing leaves the PC, and the socket closes within a millisecond. The settings window loads only YAW's own page, and every host name but `localhost` is unknown to it. |
 | Windows file dialogs require an STA and a valid owner window; a modal dialog can otherwise block application work. | Opens dialogs on their own STA thread, owned by the settings window, with one dialog per app; the engine and system events remain responsive. |
+| WebView2 and a new window paint white until the page paints its first frame, whatever the Windows theme. | YAW gives the settings window and its WebView2 the current theme's window color when it opens the window, and again when the theme changes. |
+| WebView2 loads the graphics driver into a new GPU process each time it starts, which holds its first frame about 0.4 s. | The settings window's WebView2 draws with Windows' software renderer (`--disable-gpu`). |
 
 ## Requirements
 

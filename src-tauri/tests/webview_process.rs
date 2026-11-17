@@ -51,6 +51,7 @@ fn has_profile(folder: &Path) -> bool {
 #[test]
 fn settings_window_webview_processes_end_when_it_closes() {
     use tauri::{AppHandle, Manager, RunEvent, Wry};
+    use yaw_core::appearance::Theme;
     use yaw_shell::bridge::{SETTINGS, is_open, keep_running, window};
 
     /// The number of `msedgewebview2.exe` processes below `root`, or None when Windows can't list
@@ -139,7 +140,7 @@ fn settings_window_webview_processes_end_when_it_closes() {
         let (main, again) = (handle.clone(), folder.to_path_buf());
         handle
             .run_on_main_thread(move || {
-                let built = window(&main, again)
+                let built = window(&main, again, Theme::Dark)
                     .visible(false)
                     .focused(false)
                     .build()
@@ -171,7 +172,7 @@ fn settings_window_webview_processes_end_when_it_closes() {
         .setup({
             let folder = folder.clone();
             move |app| {
-                window(app.handle(), folder.clone())
+                window(app.handle(), folder.clone(), Theme::Dark)
                     .visible(false)
                     .focused(false)
                     .build()?;

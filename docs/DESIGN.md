@@ -551,10 +551,14 @@ YAW writes no logs. A problem is state, not a log line.
     or has the main thread open it after the hand-over message is answered, since WebView2 shouldn't
     start inside a message sent from another process. Its options are set in one place in Rust:
     WebView2's folder (§4.4) and InPrivate mode, browser arguments that turn off WebView2's own
-    connections (below), a navigation handler that refuses any URL except YAW's own origin
-    (`http://tauri.localhost`; the Vite dev server `http://localhost:1420` in debug builds), new
-    windows denied, and native file drop off (also needed for HTML drag and drop on Windows;
-    dropped files are ignored).
+    connections (below) and its graphics driver (it draws with Windows' software renderer, so the
+    first frame doesn't wait for a new GPU process to load the driver), a navigation handler that
+    refuses any URL except YAW's own origin (`http://tauri.localhost`; the Vite dev server
+    `http://localhost:1420` in debug builds), new windows denied, native file drop off (also
+    needed for HTML drag and drop on Windows; dropped files are ignored), a minimum size of
+    500 x 400 (§9.1), and a background in the window color of the Windows app theme
+    (`AppsUseLightTheme`, which the page's color scheme follows), set again when the theme
+    changes, so no white or dark frame shows before the page paints.
   - DevTools exist only in debug builds.
   - `scripts/check-webview.mjs` verifies the CSP and configuration, the app manifest, the generated
     permissions, the one capability, the Rust command handler, that the app registers it, the
@@ -1322,6 +1326,11 @@ One window, no navigation, no tabs:
 - **Footer:** Start with Windows, "Changes are saved automatically", Identify displays (M4,
   with two or more displays), Reset all…, About YAW (with Copy details).
 - **Notifications in the window** appear as a bar at the top, with **Undo** where it applies.
+- **Window:** opens at 1080 x 800 and can't be made smaller than 500 x 400, the size at which every
+  card fits (narrower than 960 px the columns stack; the content scrolls). The content has 20 px of
+  space on every side, under the title bar too, maximized included. Until the first snapshot the
+  window shows only its background, in the window color of the current Windows theme (§4.6, §9.6);
+  the cards appear with the first snapshot.
 
 ### 9.2 Theme settings
 
@@ -1683,3 +1692,4 @@ v0.1 (M4).
 | 2026-11-16 | Native requests use owned STA dialogs outside the engine, one per app, and chosen paths reconcile hand edits. Handler-time enqueueing and per-request replies preserve command order; unique exact-integer snapshot revisions prevent backend rollback. Report-owned thumbnail demand uses bounded workers, current-call reservations and window-lifetime invalidation. |
 | 2026-11-16 | Theme columns (§9.2): all background changes of the window, colors included, go through one write queue. The preview shows a picture only from the folder thumbnails, with a placeholder until a preview of the current picture exists. Back to schedule is offered while paused. |
 | 2026-11-16 | Schedule timeline: a dragged handle stops a handle's width (32 px, in whole 5-minute steps) before the other one, so the handles never cross or cover each other; any order can still be typed (§6.1). If the pressed handle can't move, the other one is dragged. The two time labels move apart when they would overlap, and at the ends they reach no further past the bar than a handle. |
+| 2026-11-16 | The settings window (§4.6, §9.1): the window and its WebView2 get the window color of the Windows app theme (`AppsUseLightTheme`, which the page's color scheme follows) when they are created and again when the theme changes, so no white or dark frame shows while WebView2 starts and the page loads; the page itself shows nothing until the first snapshot. Showing the window only once the page is ready was not chosen: nothing would appear for the whole start after the click. The window can't be made smaller than 500 x 400, where every card fits. The native title bar stays, so the content has its own 20 px space at the top, as at the other sides. WebView2 draws with Windows' software renderer (`--disable-gpu`): loading the graphics driver into a new GPU process held every open's first frame about 0.4 s. WebView2 isn't kept running between opens (maintainer decision), which would save about another 0.4 s for about 300 MB while the window is closed. When the Mica effect comes (§9.6), the native background becomes transparent with the page's, and Mica is checked with software drawing. |

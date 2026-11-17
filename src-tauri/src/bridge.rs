@@ -8,11 +8,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::ipc::{CommandArg, CommandItem, Invoke};
 use tauri::webview::NewWindowResponse;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::window::Color;
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, Runtime, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
+use yaw_core::appearance::Theme;
 use yaw_core::contract::{Chosen, Request};
 use yaw_core::contract::{Command, Snapshot};
 use yaw_core::engine::Message;
 use yaw_core::native::{self, Dialog};
+use yaw_windows::theme::WindowsSystemTheme;
 
 /// The settings window's label; the capability in `capabilities/settings.json` names it.
 pub const SETTINGS: &str = "settings";
@@ -166,9 +171,9 @@ impl Bridge {
     }
 }
 
-/// WebView2's browser arguments (DESIGN.md §4.6): WebView2 opens no connection of its own. They replace
-/// wry's defaults, so wry's three disabled features lead the one `--disable-features` list (a repeated
-/// switch keeps only its last value):
+/// WebView2's browser arguments (DESIGN.md §4.6): WebView2 opens no connection of its own and loads no
+/// graphics driver. They replace wry's defaults, so wry's three disabled features lead the one
+/// `--disable-features` list (a repeated switch keeps only its last value):
 /// - `msWebOOUI`, `msPdfOOUI`, `msSmartScreenProtection`: wry's defaults (the mini menu, the PDF toolbar,
 ///   SmartScreen's address checks);
 /// - `msOneAuthWAM`, `msForceOneAuthWAM`: the OneAuth sign-in library the browser process loads, which
@@ -177,6 +182,8 @@ impl Bridge {
 /// - `--disable-component-update`: component updates, about a minute after start;
 /// - `--no-proxy-server`: proxy auto-detection (a `wpad` lookup);
 /// - `--host-resolver-rules`: every host name but `localhost` (the dev server in debug builds) is unknown.
+/// - `--disable-gpu`: WebView2 draws with Windows' software renderer; loading the graphics driver into
+///   a new GPU process at every open held the first frame about 0.4 s.
 ///
 /// wry's `--autoplay-policy` is left out: YAW plays no media.
 const BROWSER_ARGUMENTS: &str = concat!(
@@ -185,23 +192,57 @@ const BROWSER_ARGUMENTS: &str = concat!(
     " --disable-component-update",
     " --no-proxy-server",
     " --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost\"",
+    " --disable-gpu",
 );
+
+/// The settings window's smallest inner size in logical pixels: every card fits (DESIGN.md §9.1).
+pub const MIN_WIDTH: f64 = 500.0;
+/// See [`MIN_WIDTH`].
+pub const MIN_HEIGHT: f64 = 400.0;
+
+/// The window color of `theme`: the page's `--bg-solid` (`ui/src/style/tokens.css`), which the
+/// window and WebView2 show until the page paints. Opaque: WebView2 takes only opaque or fully
+/// transparent colors.
+pub fn background(theme: Theme) -> Color {
+    match theme {
+        Theme::Light => Color(0xf3, 0xf3, 0xf3, 0xff),
+        Theme::Dark => Color(0x20, 0x20, 0x20, 0xff),
+    }
+}
+
+/// The Windows app theme (`AppsUseLightTheme`), which the page's color scheme follows. Light when
+/// it can't be read, as Windows and WebView2 treat a missing value.
+pub fn app_theme() -> Theme {
+    WindowsSystemTheme::default().apps_theme().unwrap_or(Theme::Light)
+}
+
+/// Give the open settings window and its WebView2 the window color of `theme`, so a resize after a
+/// theme change shows no old color. Errors are ignored (no logs, §4.5): the page paints its own
+/// background anyway.
+pub fn follow_theme<R: Runtime>(window: &WebviewWindow<R>, theme: Theme) {
+    let _ = window.set_background_color(Some(background(theme)));
+}
 
 /// The settings window with all its options, set in one place:
 /// - WebView2's data folder and InPrivate mode (§4.4);
-/// - WebView2's browser arguments (`BROWSER_ARGUMENTS`): no connections of its own (§4.6);
+/// - WebView2's browser arguments (`BROWSER_ARGUMENTS`): no connections of its own and no graphics driver (§4.6);
+/// - the window's and WebView2's background in `theme`'s window color ([`background`]), so nothing
+///   white or dark shows before the page paints (§4.6);
 /// - native file drop off: dropped files are ignored, and HTML drag and drop works on Windows;
 /// - navigation only to YAW's own page, and new windows denied (§4.6);
 /// - DevTools only in debug builds;
-/// - 1080 x 800, the mockup's window.
+/// - 1080 x 800, the mockup's window, and at least [`MIN_WIDTH`] x [`MIN_HEIGHT`] (§9.1).
 pub fn window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     webview_folder: PathBuf,
+    theme: Theme,
 ) -> WebviewWindowBuilder<'a, R, M> {
     WebviewWindowBuilder::new(manager, SETTINGS, WebviewUrl::App("index.html".into()))
         .title("YAW")
         .inner_size(1080.0, 800.0)
+        .min_inner_size(MIN_WIDTH, MIN_HEIGHT)
         .center()
+        .background_color(background(theme))
         .data_directory(webview_folder)
         .incognito(true)
         .additional_browser_args(BROWSER_ARGUMENTS)
@@ -226,12 +267,16 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "the settings window's state is not managed",
         ))),
         Some(bridge) => {
-            let window = window(app, bridge.webview_folder().to_path_buf()).build()?;
+            let window = window(app, bridge.webview_folder().to_path_buf(), app_theme()).build()?;
             let handle = app.clone();
-            window.on_window_event(move |event| {
-                if matches!(event, tauri::WindowEvent::Destroyed) {
-                    crate::thumbnails::closed(&handle);
+            window.on_window_event(move |event| match event {
+                tauri::WindowEvent::Destroyed => crate::thumbnails::closed(&handle),
+                tauri::WindowEvent::ThemeChanged(_) => {
+                    if let Some(window) = handle.get_webview_window(SETTINGS) {
+                        follow_theme(&window, app_theme());
+                    }
                 }
+                _ => {}
             });
             Ok(())
         }

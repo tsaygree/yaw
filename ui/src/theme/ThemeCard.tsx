@@ -3,6 +3,7 @@ import type { Backend } from '../backend';
 import { ColorRows } from '../colors/ColorRows';
 import { writesFor } from '../colors/writes';
 import type { Mode } from '../contract/generated/Mode';
+import type { PreviewImage } from '../contract/generated/PreviewImage';
 import type { Snapshot } from '../contract/generated/Snapshot';
 import type { Source } from '../contract/generated/Source';
 import type { Theme } from '../contract/generated/Theme';
@@ -51,6 +52,7 @@ export function ThemeCard(props: {
   snapshot: Snapshot;
   send: Backend['send'];
   thumbnails: Thumbnails | null;
+  preview: PreviewImage | null;
 }) {
   const saved = () => props.snapshot.config[props.theme].background;
   const view = () => props.snapshot[props.theme];
@@ -73,7 +75,11 @@ export function ThemeCard(props: {
   return (
     <section class="card theme" classList={{ active: active() }}>
       <div class="th-top">
-        <Preview theme={props.theme} model={previewOf(view(), matched())} badge={slideshowBadge(saved())} />
+        <Preview
+          theme={props.theme}
+          model={previewOf(view(), matched(), props.preview)}
+          badge={slideshowBadge(saved())}
+        />
         <div class="th-info">
           <h2 class="th-name">
             {props.theme === 'light' ? <Sun size={20} /> : <Moon size={20} />}

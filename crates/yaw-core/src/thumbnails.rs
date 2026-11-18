@@ -1,7 +1,7 @@
-//! Pure folder preview selection and wire payload construction.
+//! Pure folder previews, current-picture preview images and their wire payloads.
 use crate::appearance::Theme;
 use crate::config::{Mode, Source};
-use crate::contract::{PictureCount, Snapshot, Thumbnail, Thumbnails};
+use crate::contract::{Current, PictureCount, PreviewImage, Snapshot, Thumbnail, Thumbnails};
 use crate::engine::Capabilities;
 use crate::interfaces::WebpDecoder;
 use std::path::PathBuf;
@@ -9,6 +9,44 @@ use std::path::PathBuf;
 pub const COUNT: usize = 6;
 /// Thumbnail edge in pixels.
 pub const SIZE: u32 = 128;
+/// Edge of a current picture's preview image box: twice the window's 208-pixel preview, so it stays
+/// sharp up to 200 % scaling (DESIGN.md §4.3).
+pub const PREVIEW_SIZE: u32 = 416;
+
+/// One theme's current picture to preview: what a decode depends on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentPicture {
+    pub theme: Theme,
+    pub path: PathBuf,
+}
+
+/// The current pictures a snapshot asks preview images for, Light then Dark: a theme whose current
+/// background is a picture of a listed format under the snapshot's capabilities, single or slideshow.
+pub fn current_pictures(snapshot: &Snapshot) -> [Option<CurrentPicture>; 2] {
+    [(Theme::Light, &snapshot.light), (Theme::Dark, &snapshot.dark)].map(|(theme, view)| {
+        match &view.current {
+            Current::Picture { path, .. }
+                if !pictures(vec![path.clone()], snapshot.capabilities).is_empty() =>
+            {
+                Some(CurrentPicture {
+                    theme,
+                    path: path.clone(),
+                })
+            }
+            _ => None,
+        }
+    })
+}
+
+/// The `preview` payload for `current`; missing bytes give no image.
+pub fn preview_image(current: &CurrentPicture, bytes: Option<Vec<u8>>) -> PreviewImage {
+    PreviewImage {
+        theme: current.theme,
+        path: current.path.clone(),
+        image: bytes.map(|bytes| data_url(&bytes)),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 /// One theme's preview identity: what a scan depends on.
 pub struct Preview {

@@ -1,5 +1,6 @@
 import type { Backend } from './backend';
 import type { Command } from './contract/generated/Command';
+import type { PreviewImage } from './contract/generated/PreviewImage';
 import type { Snapshot } from './contract/generated/Snapshot';
 import type { Thumbnails } from './contract/generated/Thumbnails';
 
@@ -7,16 +8,17 @@ import type { Thumbnails } from './contract/generated/Thumbnails';
 export interface TauriApi {
   invoke: (command: 'send', args: { command: Command }) => Promise<Snapshot>;
   listen: (
-    event: 'snapshot' | 'thumbnails',
+    event: 'snapshot' | 'thumbnails' | 'preview',
     handler: (event: { payload: unknown }) => void,
   ) => Promise<() => void>;
 }
 
 /**
  * The backend of the real window: `send` is YAW's one Tauri command; snapshots arrive as the `snapshot`
- * event and folder previews as the `thumbnails` event. A send waits until every earlier event registration
- * has settled, keeps invocation order and never waits for earlier replies. Snapshots are compared by the
- * runner's `revision`, so an older event or reply never replaces a newer snapshot (DESIGN.md §4.3).
+ * event, folder previews as the `thumbnails` event and current-picture images as the `preview` event. A
+ * send waits until every earlier event registration has settled, keeps invocation order and never waits
+ * for earlier replies. Snapshots are compared by the runner's `revision`, so an older event or reply never
+ * replaces a newer snapshot (DESIGN.md §4.3).
  */
 export function createTauriBackend(api: TauriApi): Backend {
   let registered = Promise.resolve();
@@ -79,6 +81,12 @@ export function createTauriBackend(api: TauriApi): Backend {
       return subscribe(
         (forward) => api.listen('thumbnails', (event) => forward(event.payload)),
         (payload) => listener(payload as Thumbnails),
+      );
+    },
+    onPreview(listener) {
+      return subscribe(
+        (forward) => api.listen('preview', (event) => forward(event.payload)),
+        (payload) => listener(payload as PreviewImage),
       );
     },
   };

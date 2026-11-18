@@ -3,6 +3,7 @@ import type { Background } from '../contract/generated/Background';
 import type { Color } from '../contract/generated/Color';
 import type { Fit } from '../contract/generated/Fit';
 import type { PictureCount } from '../contract/generated/PictureCount';
+import type { PreviewImage } from '../contract/generated/PreviewImage';
 import type { Schedule } from '../contract/generated/Schedule';
 import type { Status } from '../contract/generated/Status';
 import type { Theme } from '../contract/generated/Theme';
@@ -82,8 +83,12 @@ export type PreviewModel =
   | { kind: 'nothing' }
   | { kind: 'picture'; fit: Fit; fill: Color; image: string | null };
 
-/** What the preview draws; a picture's image comes only from the matched folder thumbnails. */
-export function previewOf(view: ThemeView, thumbnails: Thumbnails | null): PreviewModel {
+/** What the preview draws; a picture's image is its own preview image, else its folder thumbnail. */
+export function previewOf(
+  view: ThemeView,
+  thumbnails: Thumbnails | null,
+  preview: PreviewImage | null = null,
+): PreviewModel {
   const current = view.current;
   switch (current.kind) {
     case 'own':
@@ -95,7 +100,10 @@ export function previewOf(view: ThemeView, thumbnails: Thumbnails | null): Previ
         kind: 'picture',
         fit: current.fit,
         fill: current.fill,
-        image: thumbnails?.pictures.find((picture) => picture.path === current.path)?.image ?? null,
+        image:
+          (preview !== null && preview.path === current.path ? preview.image : null) ??
+          thumbnails?.pictures.find((picture) => picture.path === current.path)?.image ??
+          null,
       };
     default:
       return { kind: 'nothing' };

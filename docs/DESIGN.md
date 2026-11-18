@@ -160,8 +160,8 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 │ Tauri commands     │ ◄────── │ Windows calls (COM)       │       │ lock, unlock, clock  │
 └────────────────────┘ status  │ waits until next wake-up  │       │ and time-zone change │
                        + reply └───────────────────────────┘       │ displays changed     │
- thumbnail workers: folder previews for the open window only;      └──────────────────────┘
- they never touch engine state
+ thumbnail workers: folder previews and current-picture images     └──────────────────────┘
+ for the open window only; they never touch engine state
 ```
 
 - **One engine thread owns everything:** config, state, problems and the Windows calls. COM
@@ -234,6 +234,7 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
                 ◄─── Snapshot ───  (reply)
  onSnapshot()   ◄─── event ──────  after anything changes
  onThumbnails() ◄─── event ──────  folder previews, when the workers finish
+ onPreview()    ◄─── event ──────  current-picture images, when the workers finish
  tray menu      ──── same Command enum, sent straight to the engine
 ```
 
@@ -315,13 +316,15 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 - **No file paths come from the UI.** Paths can only come from dialogs opened by Rust.
 - **The tray is another client** of the same commands. No wire versioning is needed: UI and Rust ship together.
 - **Generated types:** ts-rs 12.0.1 derives the contract and transitive wire types. The
-  `contract_types` integration test recreates `ui/src/contract/generated/` from Command, Snapshot and Thumbnails.
-  Custom primitives are string aliases (TimeOfDay, Color) and number (Interval); generated TS stays
-  in strict typechecking. No production writer or build script is used.
+  `contract_types` integration test recreates `ui/src/contract/generated/` from Command, Snapshot,
+  Thumbnails and PreviewImage. Custom primitives are string aliases (TimeOfDay, Color) and number
+  (Interval); generated TS stays in strict typechecking. No production writer or build script is used.
 - **Fixtures:** `contract_fixtures` builds real engines on fakes and writes
-  `ui/src/contract/fixtures/{normal,paused,manual-switch,missing-folder,broken-config}.json`.
+  `ui/src/contract/fixtures/{normal,paused,manual-switch,missing-folder,broken-config}.json`, and
+  `contract_problem_fixtures` writes `problems.json` the same way, with a problem at every place.
   UTC, a fixed date and synthetic forward-slash paths make the output deterministic on every OS.
   `contract_thumbnail_fixtures` also writes `fixtures/thumbnails/normal.json` with synthetic PNG data.
+  `contract_preview_fixtures` writes `fixtures/previews/normal.json`: the current picture's preview image.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
 - **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
@@ -367,15 +370,22 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   window lifetime against that demand, never against a delayed reply. A late refresh from a closed
   window is ignored. Closing invalidates the lifetime and all publication rights; Stopped also
   clears demand. Checked lifetime/ticket exhaustion permanently disables new preview work.
-  There is at most one worker per theme and one replaceable pending job. Each scan/decode reserves
-  one current call under the state lock; only that call may finish after invalidation. Stale jobs
-  make no further calls and publish nothing. Final validation and emission share the invalidation
-  lock. Failed spawns retry on the next follow/refresh. Scans reuse the engine's extension, HDR,
-  WebP, deduplication and natural ordering rules, capped at six images of 128 pixels. Scan failure
-  yields an empty list; decode failure yields a null image. No disk cache or retained payload exists.
+  There is at most one worker per theme and kind (folder or current picture), each with one
+  replaceable pending job. Each scan/decode reserves one current call under the state lock; only
+  that call may finish after invalidation. Stale jobs make no further calls and publish nothing.
+  Final validation and emission share the invalidation lock. Failed spawns retry on the next
+  follow/refresh. Scans reuse the engine's extension, HDR, WebP, deduplication and natural
+  ordering rules, capped at six images of 128 pixels. Scan failure yields an empty list; decode
+  failure yields a null image. The same workers make the `preview`
+  event: `PreviewImage` carries theme, the current picture's display path and a nullable PNG data
+  URL, for each theme whose snapshot shows a picture of a listed format (single pictures included,
+  at any slideshow position), decoded into a 416-pixel box. Its demand is theme and path only, so a
+  slideshow step decodes one picture and never rescans the folder. Each theme has a folder worker
+  and a current-picture worker; neither waits for the other. No disk cache or retained payload exists.
   Tauri tracing stays off: event script work is posted rather than waiting for the main thread.
   A payload may precede its snapshot reply; consumers subscribe first and retain early payloads
-  until folder/subfolder identity matches the displayed snapshot.
+  until the folder/subfolder identity (thumbnails) or the current picture's path (preview images)
+  matches the displayed snapshot.
 
 ### 4.4 Storage
 
@@ -530,8 +540,8 @@ YAW writes no logs. A problem is state, not a log line.
 
 | Untrusted input | Risk | Defence |
 |---|---|---|
-| Webview | A bug or injected script uses the bridge to Rust | Exactly one command and two events; strict CSP; no navigation |
-| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails are made only from the listed formats. WebP needs a working WebP decoder in Windows: while it is missing or fails to start, YAW leaves WebP pictures out and says how to get it (§6.6); YAW never installs it. |
+| Webview | A bug or injected script uses the bridge to Rust | Exactly one command and three events; strict CSP; no navigation |
+| Picture files | A malicious image exploits a decoder | YAW never decodes images itself; Windows' WIC does, patched by Windows Update. No SVG. Only the listed types. Before YAW uses a picture, WIC reads its header to find its format from the content, not the extension; that doesn't prove the whole picture decodes, so applying it can still fail. Thumbnails and preview images are made only from the listed formats. They follow the picture's EXIF orientation as WIC reports it, as the desktop does (§11). WebP needs a working WebP decoder in Windows: while it is missing or fails to start, YAW leaves WebP pictures out and says how to get it (§6.6); YAW never installs it. |
 | Folders | Link loops, huge trees | The scan skips links and junctions, hidden and system files and folders (such as the Recycle Bin) and subfolders it can't read, and goes at most 8 subfolders deep. The folder the user chose is read even if it is a link, hidden or system. The number of files isn't capped. |
 | `config.json` | Bad values from hand edits | The same validation as commands, with property tests |
 | Dependencies | A compromised crate or npm package | Few dependencies, lockfiles, automated checks |
@@ -540,11 +550,12 @@ YAW writes no logs. A problem is state, not a log line.
   - The app manifest in `build.rs` lists only the `send` command; Tauri generates its
     permissions into `src-tauri/permissions/autogenerated/` (committed). One capability, for the
     window labelled `settings` only, grants `send` plus listening (and unlistening) for
-    `snapshot` and `thumbnails`. Tauri's `core:default` set, plugins, window commands, emitting
+    `snapshot`, `thumbnails` and `preview`. Tauri's `core:default` set, plugins, window commands, emitting
     from the webview and the global Tauri object are not available to the webview. A mock-runtime
     test checks this against the real configuration.
   - **CSP:** only YAW's own files and the Tauri bridge; images only from the app or from
-    Rust-made thumbnails (`data:`); nothing remote. The exact string is fixed in the skeleton.
+    Rust-made thumbnails and preview images (`data:`); nothing remote. The exact string is fixed
+    in the skeleton.
   - The settings window exists only while it is open: Rust creates it on open (one at a time;
     opening it again focuses it), closing destroys it and its WebView2 processes end with it, and
     YAW stays in the tray. A second start (single instance, below) focuses the open window at once,
@@ -620,7 +631,7 @@ The screenshots never go into the repository (§8).
 | Only `yaw` uses Tauri | Architecture script (`cargo metadata`) | CI |
 | No `unwrap`/`expect`/`panic!` | Workspace lints, clippy `-D warnings` | Every cycle, CI |
 | Release never uses `panic = "abort"` | Architecture script | CI |
-| Webview has exactly one command and two events, and the exact CSP | Webview script reading `tauri.conf.json`, the capability files, the app manifest in `build.rs` and the permissions generated from it, the Rust command handler and emitted event names, and the UI's Tauri calls; a mock-runtime test of the permissions | CI |
+| Webview has exactly one command and three events, and the exact CSP | Webview script reading `tauri.conf.json`, the capability files, the app manifest in `build.rs` and the permissions generated from it, the Rust command handler and emitted event names, and the UI's Tauri calls; a mock-runtime test of the permissions | CI |
 | Contract types and fixtures up to date | Core integration tests regenerate TypeScript and JSON snapshots; clean-tree fails on diff | CI |
 | Every released config version still loads | Sample files in core tests | Every cycle, CI |
 | Core logic is tested | Line coverage of `yaw-core` ≥ 90%; cargo-mutants at milestones | CI; milestones |
@@ -1270,9 +1281,10 @@ the repo can be made public without cleanup.
   name, user name or usage history. Hardware IDs are never stored as they are: per-display
   settings identify a display by a one-way hash of its Windows monitor path, plus the
   monitor's model name for display in the UI. Both stay in `config.json` on this PC.
-- **No disk caches:** folder thumbnails are generated in Rust and kept in memory. The only
-  generated images on disk are the drawn per-display pictures (M4, §5.3): one file per
-  display, overwritten, because Windows needs a file to show.
+- **No disk caches:** folder thumbnails and preview images are generated in Rust and kept in
+  memory. The only generated images on disk are the drawn per-display pictures (M4, §5.3): one
+  file per display, overwritten, because Windows needs a file to show. `icon.png` is a copy of
+  YAW's own icon, for the same reason: Windows shows a notification's icon only from a file (§9.4).
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview** (§4.6).
 - **Clean uninstall:** removes `%LocalAppData%\Yaw\` and the autostart entry.
@@ -1342,12 +1354,12 @@ One window, no navigation, no tabs:
 ### 9.2 Theme settings
 
 - A live preview: a mini desktop with a mini window and taskbar in that theme's colors, drawing the current
-  background of the snapshot (what YAW shows or would show) with its fit and empty-space color. A picture
-  slideshow shows the current picture's thumbnail when it is among the folder thumbnails; otherwise, and for a
-  single picture, a placeholder: a preview of the current picture comes later. Center and Tile are drawn
-  approximately (the thumbnail doesn't carry the picture's size). The caption names the picture (HDR tagged) or
-  the color, or says why there is nothing to show. The time range runs from the theme's start to a minute before
-  the other start.
+  background of the snapshot (what YAW shows or would show) with its fit and empty-space color. A picture,
+  single or in a slideshow, shows its preview image (the `preview` event, §4.3). Until that arrives it
+  shows the picture's folder thumbnail if there is one, and a placeholder when there is neither or the picture
+  can't be decoded. Center and Tile are drawn approximately (the image doesn't carry the picture's
+  size). The caption names the picture (HDR tagged) or the color, or says why there is nothing to
+  show. The time range runs from the theme's start to a minute before the other start.
 - **Background:** Don't change | Picture | Color. **Type:** Single | Slideshow (hidden for
   Don't change). Don't change explains that the user's own background comes back (§5.4).
 - **Picture + Single:** file, Fit. **Picture + Slideshow:** folder, picture count (and HDR
@@ -1600,6 +1612,13 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
    display as they are; and a virtual desktop switch replaces per-display backgrounds until
    YAW applies them again.
 
+5. **EXIF orientation:** check whether the desktop follows a picture's EXIF orientation tag.
+
+   **Result (2026-11-17, command `examples/wallpaper.rs`, Fit):** a generated landscape JPEG with
+   Orientation 6 (rotate 90° clockwise) showed as a portrait picture, turned clockwise. So the
+   desktop follows the tag. YAW's thumbnails and preview images apply it too: all eight values,
+   wherever WIC reports `System.Photo.Orientation`. Only JPEG was checked on the desktop.
+
 WebView2 is the lowest-risk webview of the three desktop platforms, and Windows 11 already
 includes it.
 
@@ -1701,3 +1720,5 @@ v0.1 (M4).
 | 2026-11-16 | Schedule timeline: a dragged handle stops a handle's width (32 px, in whole 5-minute steps) before the other one, so the handles never cross or cover each other; any order can still be typed (§6.1). If the pressed handle can't move, the other one is dragged. The two time labels move apart when they would overlap, and at the ends they reach no further past the bar than a handle. |
 | 2026-11-16 | The settings window (§4.6, §9.1): the window and its WebView2 get the window color of the Windows app theme (`AppsUseLightTheme`, which the page's color scheme follows) when they are created and again when the theme changes, so no white or dark frame shows while WebView2 starts and the page loads; the page itself shows nothing until the first snapshot. Showing the window only once the page is ready was not chosen: nothing would appear for the whole start after the click. The window can't be made smaller than 500 x 400, where every card fits. The native title bar stays, so the content has its own 20 px space at the top, as at the other sides. WebView2 draws with Windows' software renderer (`--disable-gpu`): loading the graphics driver into a new GPU process held every open's first frame about 0.4 s. WebView2 isn't kept running between opens (maintainer decision), which would save about another 0.4 s for about 300 MB while the window is closed. When the Mica effect comes (§9.6), the native background becomes transparent with the page's, and Mica is checked with software drawing. |
 | 2026-11-17 | Schedule: Light starts before Dark (§6.1), so the Light period never runs past midnight; this replaces "any order can still be typed" of the 2026-11-16 timeline row. A config.json with Dark first loads like one with equal start times: YAW uses 07:00 and 19:00 and shows DarkBeforeLight until the schedule is fixed; the file isn't rewritten and its version stays. `setSchedule` refuses Dark first; the window refuses such a typed time, and a drag can't make one. A refused typed time stays in its field, marked, and the line between the fields says why (maintainer decision). |
+| 2026-11-17 | The preview shows each theme's current picture, single or slideshow, from a new `preview` event (`PreviewImage`: theme, display path, nullable PNG data URL). The thumbnail workers make it in a 416-pixel box, with one current-picture worker per theme beside the folder worker. A folder thumbnail of the same picture stands in until it arrives. No path comes from the UI. |
+| 2026-11-17 | The desktop follows a picture's EXIF orientation (§11 item 5), so thumbnails and preview images apply it too: all eight values as WIC reports them, fitted on the displayed size. This replaces "without EXIF orientation" in the 2026-11-13 row. |

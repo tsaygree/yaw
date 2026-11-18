@@ -3,7 +3,14 @@ import type { Backend } from './backend';
 import type { Snapshot } from './contract/generated/Snapshot';
 import { ScheduleCard } from './schedule/ScheduleCard';
 import { ThemeCard } from './theme/ThemeCard';
-import { keep, type Latest, NO_THUMBNAILS } from './theme/thumbnails';
+import {
+  keep,
+  keepPreview,
+  type Latest,
+  NO_PREVIEWS,
+  NO_THUMBNAILS,
+  type Previews,
+} from './theme/thumbnails';
 
 /**
  * The settings window's root: the status line and problems of the current snapshot, and the Light and Dark
@@ -17,6 +24,8 @@ export function App(props: { backend: Backend }) {
   onCleanup(backend.onSnapshot(setSnapshot));
   const [thumbnails, setThumbnails] = createSignal<Latest>(NO_THUMBNAILS);
   onCleanup(backend.onThumbnails((payload) => setThumbnails((latest) => keep(latest, payload))));
+  const [previews, setPreviews] = createSignal<Previews>(NO_PREVIEWS);
+  onCleanup(backend.onPreview((payload) => setPreviews((latest) => keepPreview(latest, payload))));
   void backend.send({ type: 'getSnapshot' }).then(setSnapshot);
   // Every reply carries the full snapshot after the command (DESIGN.md §4.3).
   const send: Backend['send'] = (command) =>
@@ -37,8 +46,20 @@ export function App(props: { backend: Backend }) {
               </Show>
             </ScheduleCard>
             <div class="cols">
-              <ThemeCard theme="light" snapshot={value()} send={send} thumbnails={thumbnails().light} />
-              <ThemeCard theme="dark" snapshot={value()} send={send} thumbnails={thumbnails().dark} />
+              <ThemeCard
+                theme="light"
+                snapshot={value()}
+                send={send}
+                thumbnails={thumbnails().light}
+                preview={previews().light}
+              />
+              <ThemeCard
+                theme="dark"
+                snapshot={value()}
+                send={send}
+                thumbnails={thumbnails().dark}
+                preview={previews().dark}
+              />
             </div>
           </div>
         </main>

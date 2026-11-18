@@ -1,8 +1,8 @@
 // The webview check's bridge rules (DESIGN.md §4.6): build.rs declares the app manifest with only `send`;
 // src-tauri/permissions/ holds only the generated permissions of that command; one capability, for the
 // settings window, with exactly the allowed permissions; Rust registers only `send` and emits only the
-// `snapshot` and `thumbnails` events; the UI invokes only `send`, listens only to those events and emits
-// nothing. Comments are not code, and string literals are not comments.
+// `snapshot`, `thumbnails` and `preview` events; the UI invokes only `send`, listens only to those events and
+// emits nothing. Comments are not code, and string literals are not comments.
 //
 // The check's new names are imported inside each test, so the file still runs before they exist.
 import assert from 'node:assert/strict';
@@ -21,10 +21,10 @@ const rust = (text) => [{ path: 'src-tauri/src/bridge.rs', text: `${HANDLER}\n${
 
 const ui = (text, path = 'ui/src/main.tsx') => [{ path, text }];
 
-test('the bridge names: one command, two events, one window', async () => {
+test('the bridge names: one command, three events, one window', async () => {
   const webview = await import('../check-webview.mjs');
   assert.deepEqual(webview.COMMANDS, ['send']);
-  assert.deepEqual(webview.EVENTS, ['snapshot', 'thumbnails']);
+  assert.deepEqual(webview.EVENTS, ['snapshot', 'thumbnails', 'preview']);
   assert.equal(webview.SETTINGS_WINDOW, 'settings');
 });
 
@@ -114,7 +114,7 @@ test('exactly one capability, for the settings window, with exactly the allowed 
   one(webview.checkCapabilities([file(good({ remote: { urls: ['https://*'] } }))]), /remote/);
 });
 
-test('Rust registers only send and emits only the two events', async () => {
+test('Rust registers only send and emits only the three events', async () => {
   const webview = await import('../check-webview.mjs');
   const clean = [
     HANDLER,
@@ -166,7 +166,7 @@ test('Rust comments and strings do not confuse the check', async () => {
   );
 });
 
-test('the UI uses only invoke(send) and the two events', async () => {
+test('the UI uses only invoke(send) and the three events', async () => {
   const webview = await import('../check-webview.mjs');
   const main = [
     "import { invoke } from '@tauri-apps/api/core';",

@@ -3,11 +3,14 @@ use crate::{com::Apartment, failure::from_hresult, folder::has_nul};
 use std::path::Path;
 use windows::Win32::Foundation::{GENERIC_READ, HGLOBAL};
 use windows::Win32::Graphics::Imaging::*;
-use windows::Win32::System::Com::StructuredStorage::{CreateStreamOnHGlobal, IPropertyBag2};
+use windows::Win32::System::Com::StructuredStorage::{
+    CreateStreamOnHGlobal, IPropertyBag2, PROPVARIANT, PropVariantClear,
+};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET,
 };
-use windows::core::{GUID, HSTRING, Interface};
+use windows::Win32::System::Variant::VT_UI2;
+use windows::core::{GUID, HSTRING, Interface, w};
 use yaw_core::interfaces::{Failure, FailureCause, PictureFormat};
 
 fn unsupported() -> Failure {
@@ -102,7 +105,55 @@ fn fit(width: u32, height: u32, max_width: u32, max_height: u32) -> Result<(u32,
     }
 }
 
-/// Decode frame 0, fit without upscaling or EXIF rotation, and encode a PNG entirely in memory.
+/// Frame 0's EXIF orientation as WIC reports it; 1 (as stored) when it is missing or not valid.
+fn orientation(frame: &IWICBitmapFrameDecode) -> u16 {
+    // The value is written by WIC, read according to its type tag and cleared before it goes out of scope.
+    unsafe {
+        let Ok(reader) = frame.GetMetadataQueryReader() else {
+            return 1;
+        };
+        let mut value = PROPVARIANT::default();
+        if reader
+            .GetMetadataByName(w!("System.Photo.Orientation"), &mut value)
+            .is_err()
+        {
+            return 1;
+        }
+        let tagged = &value.Anonymous.Anonymous;
+        let orientation = if tagged.vt == VT_UI2 && (1..=8).contains(&tagged.Anonymous.uiVal) {
+            tagged.Anonymous.uiVal
+        } else {
+            1
+        };
+        let _ = PropVariantClear(&mut value);
+        orientation
+    }
+}
+
+/// The WIC transform of an EXIF orientation and whether it swaps the sides; none for "as stored".
+fn turn(orientation: u16) -> Option<(WICBitmapTransformOptions, bool)> {
+    let both =
+        |a: WICBitmapTransformOptions, b: WICBitmapTransformOptions| WICBitmapTransformOptions(a.0 | b.0);
+    match orientation {
+        2 => Some((WICBitmapTransformFlipHorizontal, false)),
+        3 => Some((WICBitmapTransformRotate180, false)),
+        4 => Some((WICBitmapTransformFlipVertical, false)),
+        5 => Some((
+            both(WICBitmapTransformRotate270, WICBitmapTransformFlipHorizontal),
+            true,
+        )),
+        6 => Some((WICBitmapTransformRotate90, true)),
+        7 => Some((
+            both(WICBitmapTransformRotate90, WICBitmapTransformFlipHorizontal),
+            true,
+        )),
+        8 => Some((WICBitmapTransformRotate270, true)),
+        _ => None,
+    }
+}
+
+/// Decode frame 0, turn it the way its EXIF orientation says (as WIC reports it, like the desktop), fit
+/// the displayed size without upscaling, and encode a PNG entirely in memory.
 pub fn thumbnail(path: &Path, max_width: u32, max_height: u32) -> Result<Vec<u8>, Failure> {
     validate_path(path)?;
     if max_width == 0 || max_height == 0 {
@@ -114,7 +165,15 @@ pub fn thumbnail(path: &Path, max_width: u32, max_height: u32) -> Result<Vec<u8>
     if format == PictureFormat::Other {
         return Err(unsupported());
     }
-    let (output_width, output_height) = fit(width, height, max_width, max_height)?;
+    let turn = turn(orientation(&frame));
+    let swap = turn.is_some_and(|(_, swap)| swap);
+    let (shown_width, shown_height) = if swap { (height, width) } else { (width, height) };
+    let (output_width, output_height) = fit(shown_width, shown_height, max_width, max_height)?;
+    let (scaled_width, scaled_height) = if swap {
+        (output_height, output_width)
+    } else {
+        (output_width, output_height)
+    };
     let stride = output_width.checked_mul(4).ok_or_else(unsupported)?;
     let size = stride.checked_mul(output_height).ok_or_else(unsupported)?;
     let size = usize::try_from(size).map_err(|_| unsupported())?;
@@ -123,15 +182,15 @@ pub fn thumbnail(path: &Path, max_width: u32, max_height: u32) -> Result<Vec<u8>
     pixels.resize(size, 0);
     // All interfaces are scoped after the apartment guard. WIC owns conversion and encoding.
     unsafe {
-        let source: IWICBitmapSource = if (width, height) == (output_width, output_height) {
+        let source: IWICBitmapSource = if (width, height) == (scaled_width, scaled_height) {
             frame.cast().map_err(map)?
         } else {
             let scaler = factory.CreateBitmapScaler().map_err(map)?;
             scaler
                 .Initialize(
                     &frame,
-                    output_width,
-                    output_height,
+                    scaled_width,
+                    scaled_height,
                     WICBitmapInterpolationModeFant,
                 )
                 .map_err(map)?;
@@ -148,9 +207,27 @@ pub fn thumbnail(path: &Path, max_width: u32, max_height: u32) -> Result<Vec<u8>
                 WICBitmapPaletteTypeCustom,
             )
             .map_err(map)?;
-        converter
-            .CopyPixels(std::ptr::null(), stride, &mut pixels)
-            .map_err(map)?;
+        if let Some((options, _)) = turn {
+            let bitmap = factory
+                .CreateBitmapFromSource(&converter, WICBitmapCacheOnLoad)
+                .map_err(map)?;
+            let rotator = factory.CreateBitmapFlipRotator().map_err(map)?;
+            rotator.Initialize(&bitmap, options).map_err(map)?;
+            let (mut turned_width, mut turned_height) = (0, 0);
+            rotator
+                .GetSize(&mut turned_width, &mut turned_height)
+                .map_err(map)?;
+            if (turned_width, turned_height) != (output_width, output_height) {
+                return Err(unsupported());
+            }
+            rotator
+                .CopyPixels(std::ptr::null(), stride, &mut pixels)
+                .map_err(map)?;
+        } else {
+            converter
+                .CopyPixels(std::ptr::null(), stride, &mut pixels)
+                .map_err(map)?;
+        }
         let stream = CreateStreamOnHGlobal(HGLOBAL::default(), true).map_err(map)?;
         let encoder = factory
             .CreateEncoder(&GUID_ContainerFormatPng, std::ptr::null())

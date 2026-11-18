@@ -1,6 +1,7 @@
 import type { Background } from '../contract/generated/Background';
 import type { Current } from '../contract/generated/Current';
 import type { PictureCount } from '../contract/generated/PictureCount';
+import type { PreviewImage } from '../contract/generated/PreviewImage';
 import type { Theme } from '../contract/generated/Theme';
 import type { Thumbnails } from '../contract/generated/Thumbnails';
 import { pictureName } from './view';
@@ -11,6 +12,17 @@ export const NO_THUMBNAILS: Latest = Object.freeze({ light: null, dark: null });
 
 /** Keeps a payload as its theme's newest one. */
 export function keep(latest: Latest, payload: Thumbnails): Latest {
+  return payload.theme === 'light'
+    ? { light: payload, dark: latest.dark }
+    : { light: latest.light, dark: payload };
+}
+
+/** The newest preview image of each theme's current picture (`preview` event). */
+export type Previews = Readonly<Record<Theme, PreviewImage | null>>;
+export const NO_PREVIEWS: Previews = Object.freeze({ light: null, dark: null });
+
+/** Keeps a preview image as its theme's newest one. */
+export function keepPreview(latest: Previews, payload: PreviewImage): Previews {
   return payload.theme === 'light'
     ? { light: payload, dark: latest.dark }
     : { light: latest.light, dark: payload };

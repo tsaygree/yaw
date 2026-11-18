@@ -1,9 +1,14 @@
+import { onMount } from 'solid-js';
 import { App } from '../App';
 import normal from '../contract/fixtures/normal.json';
 import type { Snapshot } from '../contract/generated/Snapshot';
 import { createFakeBackend } from './fake-backend';
+import { thumbnailFixture } from './thumbnail-fixtures';
 
-/** The theme page of the visual check: a single picture with Fit and an empty-space color, and Don't change. */
+/**
+ * The theme page of the visual check: a single picture with Fit and an empty-space color, and Don't change;
+ * its picture's preview image is the normal fixture's thumbnail of b.jpg.
+ */
 export function ThemePage() {
   const snapshot = structuredClone(normal) as Snapshot;
   const path = 'C:/Users/you/Pictures/Day/b.jpg';
@@ -19,5 +24,8 @@ export function ThemePage() {
   snapshot.dark.current = { kind: 'own' };
   snapshot.dark.pictures = null;
   const backend = createFakeBackend(snapshot);
+  const image =
+    thumbnailFixture('normal')[0]?.pictures.find((picture) => picture.path === path)?.image ?? null;
+  onMount(() => backend.emitPreview({ theme: 'light', path, image }));
   return <App backend={backend} />;
 }

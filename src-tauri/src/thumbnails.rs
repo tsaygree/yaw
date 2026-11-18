@@ -1,15 +1,25 @@
 //! Bounded preview workers. Reports own demand; refresh only opens the current window lifetime.
+//! The workers also make the current pictures' preview images: one worker per theme for each kind, so
+//! neither waits for the other.
 use crate::bridge::SETTINGS;
 use crate::native::Native;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use yaw_core::contract::Snapshot;
-use yaw_core::thumbnails::{self, Preview};
+use yaw_core::thumbnails::{self, CurrentPicture, Preview};
 
+/// The first current-picture slot; the theme's index is added to it, as to 0 for its folder slot.
+const CURRENT: usize = 2;
+
+#[derive(Clone)]
+enum Work {
+    Folder(Preview),
+    Current(CurrentPicture),
+}
 #[derive(Clone)]
 struct Job {
     ticket: u64,
-    preview: Preview,
+    work: Work,
 }
 #[derive(Default)]
 struct Slot {
@@ -19,16 +29,18 @@ struct Slot {
 }
 struct State {
     demand: [Option<Preview>; 2],
+    shown: [Option<CurrentPicture>; 2],
     window: u64,
     refreshed: bool,
     next_ticket: u64,
     disabled: bool,
-    slots: [Slot; 2],
+    slots: [Slot; 4],
 }
 impl Default for State {
     fn default() -> Self {
         Self {
             demand: [None, None],
+            shown: [None, None],
             window: 1,
             refreshed: false,
             next_ticket: 1,
@@ -55,18 +67,18 @@ impl State {
         self.disabled = true;
         self.invalidate();
     }
-    fn schedule(&mut self, index: usize, preview: Option<Preview>) {
+    fn schedule(&mut self, index: usize, work: Option<Work>) {
         if self.disabled {
             return;
         }
-        let job = if let Some(preview) = preview {
+        let job = if let Some(work) = work {
             let ticket = self.next_ticket;
             let Some(next) = ticket.checked_add(1) else {
                 self.disable();
                 return;
             };
             self.next_ticket = next;
-            Some(Job { ticket, preview })
+            Some(Job { ticket, work })
         } else {
             None
         };
@@ -105,7 +117,16 @@ pub fn follow<R: Runtime>(app: &AppHandle<R>, snapshot: &Snapshot) {
                 *old = preview.clone();
             }
             if changed && state.refreshed {
-                state.schedule(index, preview.clone());
+                state.schedule(index, preview.clone().map(Work::Folder));
+            }
+        }
+        for (index, current) in thumbnails::current_pictures(snapshot).into_iter().enumerate() {
+            let changed = state.shown.get(index) != Some(&current);
+            if let Some(old) = state.shown.get_mut(index) {
+                *old = current.clone();
+            }
+            if changed && state.refreshed {
+                state.schedule(CURRENT + index, current.map(Work::Current));
             }
         }
     }
@@ -123,7 +144,10 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>, id: u64) {
         }
         state.refreshed = true;
         for (index, preview) in state.demand.clone().into_iter().enumerate() {
-            state.schedule(index, preview);
+            state.schedule(index, preview.map(Work::Folder));
+        }
+        for (index, current) in state.shown.clone().into_iter().enumerate() {
+            state.schedule(CURRENT + index, current.map(Work::Current));
         }
     }
     start(app);
@@ -145,7 +169,9 @@ pub fn closed<R: Runtime>(app: &AppHandle<R>) {
 pub fn stop<R: Runtime>(app: &AppHandle<R>) {
     closed(app);
     if let Some(managed) = app.try_state::<Thumbnails>() {
-        lock(&managed).demand = [None, None];
+        let mut state = lock(&managed);
+        state.demand = [None, None];
+        state.shown = [None, None];
     }
 }
 fn start<R: Runtime>(app: &AppHandle<R>) {
@@ -197,21 +223,33 @@ fn worker<R: Runtime>(app: &AppHandle<R>, native: &dyn Native, index: usize) {
         if !lock(&managed).current(index, job.ticket) {
             continue;
         }
-        let paths = native
-            .scan(&job.preview.folder, job.preview.include_subfolders)
-            .unwrap_or_default();
-        let mut pictures = Vec::new();
-        for path in thumbnails::pictures(paths, job.preview.capabilities) {
-            if !lock(&managed).current(index, job.ticket) {
-                break;
+        match &job.work {
+            Work::Folder(preview) => {
+                let paths = native
+                    .scan(&preview.folder, preview.include_subfolders)
+                    .unwrap_or_default();
+                let mut pictures = Vec::new();
+                for path in thumbnails::pictures(paths, preview.capabilities) {
+                    if !lock(&managed).current(index, job.ticket) {
+                        break;
+                    }
+                    let image = native.thumbnail(&path, thumbnails::SIZE).ok();
+                    pictures.push((path, image));
+                }
+                let payload = thumbnails::payload(preview, pictures);
+                let state = lock(&managed);
+                if state.current(index, job.ticket) && crate::bridge::is_open(app) {
+                    let _ = app.emit_to(SETTINGS, "thumbnails", payload);
+                }
             }
-            let image = native.thumbnail(&path, thumbnails::SIZE).ok();
-            pictures.push((path, image));
-        }
-        let payload = thumbnails::payload(&job.preview, pictures);
-        let state = lock(&managed);
-        if state.current(index, job.ticket) && crate::bridge::is_open(app) {
-            let _ = app.emit_to(SETTINGS, "thumbnails", payload);
+            Work::Current(current) => {
+                let image = native.thumbnail(&current.path, thumbnails::PREVIEW_SIZE).ok();
+                let payload = thumbnails::preview_image(current, image);
+                let state = lock(&managed);
+                if state.current(index, job.ticket) && crate::bridge::is_open(app) {
+                    let _ = app.emit_to(SETTINGS, "preview", payload);
+                }
+            }
         }
     }
 }

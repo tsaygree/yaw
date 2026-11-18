@@ -6,6 +6,7 @@ import { ColorsPage } from './colors';
 import { ControlsPage } from './controls';
 import { createFakeBackend } from './fake-backend';
 import { fixtureFromSearch } from './fixtures';
+import { previewFixture } from './preview-fixtures';
 import { ThemePage } from './theme';
 import { thumbnailFixture } from './thumbnail-fixtures';
 
@@ -40,7 +41,9 @@ else if (
         ),
       root,
     );
-    if (backend !== null && 'name' in choice)
+    if (backend !== null && 'name' in choice) {
       for (const payload of thumbnailFixture(choice.name)) backend.emitThumbnails(payload);
+      for (const payload of previewFixture(choice.name)) backend.emitPreview(payload);
+    }
   }
 }

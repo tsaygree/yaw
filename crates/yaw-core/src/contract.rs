@@ -351,3 +351,14 @@ pub struct Thumbnail {
     pub hdr: bool,
     pub image: Option<String>,
 }
+
+/// The image of one theme's current picture for the window's preview (`preview` event): a display path
+/// and a PNG data URL, null when the picture can't be decoded.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewImage {
+    pub theme: Theme,
+    #[ts(type = "string")]
+    pub path: PathBuf,
+    pub image: Option<String>,
+}

@@ -9,6 +9,7 @@ import { fixtureFromSearch } from './fixtures';
 import { previewFixture } from './preview-fixtures';
 import { ThemePage } from './theme';
 import { thumbnailFixture } from './thumbnail-fixtures';
+import { WindowPage } from './window';
 
 const root = document.getElementById('root');
 if (root && new URLSearchParams(location.search).get('page') === 'controls')
@@ -23,6 +24,13 @@ else if (
 } else if (root && new URLSearchParams(location.search).get('page') === 'theme') {
   root.dataset.page = 'theme';
   render(() => <ThemePage />, root);
+} else if (
+  root &&
+  ['reset', 'about', 'reset-done'].includes(new URLSearchParams(location.search).get('page') ?? '')
+) {
+  const page = new URLSearchParams(location.search).get('page') ?? 'reset';
+  root.dataset.page = page;
+  render(() => <WindowPage page={page} />, root);
 } else {
   const choice = fixtureFromSearch(location.search);
   const backend = 'snapshot' in choice ? createFakeBackend(choice.snapshot) : null;

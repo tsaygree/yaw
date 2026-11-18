@@ -1,0 +1,132 @@
+{
+  "version": "0.1.0",
+  "time": "13:45",
+  "config": {
+    "startWithWindows": true,
+    "schedule": {
+      "lightStart": "08:00",
+      "darkStart": "17:00"
+    },
+    "light": {
+      "background": {
+        "source": "none",
+        "mode": "single",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "color": {
+          "value": "#FFFFFF"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      }
+    },
+    "dark": {
+      "background": {
+        "source": "color",
+        "mode": "single",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "color": {
+          "value": "#112233"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      }
+    },
+    "recentColors": [
+      "#1E3A8A"
+    ]
+  },
+  "status": {
+    "theme": "light",
+    "manual": false,
+    "paused": false,
+    "text": "Light now. Dark starts at 17:00, in 3 h 15 min.",
+    "tray": "Light until 17:00"
+  },
+  "light": {
+    "current": {
+      "kind": "own"
+    },
+    "pictures": null
+  },
+  "dark": {
+    "current": {
+      "kind": "color",
+      "value": "#112233"
+    },
+    "pictures": null
+  },
+  "problems": [
+    {
+      "kind": "invalidValue",
+      "text": "The value at /recentColors/1 in config.json isn't valid, so YAW uses its default.",
+      "at": {
+        "kind": "window"
+      },
+      "action": null
+    },
+    {
+      "kind": "startWithWindowsFailed",
+      "text": "YAW couldn't change whether it starts with Windows.",
+      "at": {
+        "kind": "startWithWindows"
+      },
+      "action": null
+    },
+    {
+      "kind": "spotlightWasOn",
+      "text": "Windows spotlight was on. Turn it back on in Settings.",
+      "at": {
+        "kind": "background",
+        "theme": "light",
+        "display": null
+      },
+      "action": {
+        "kind": "openBackgroundSettings",
+        "label": "Open Settings"
+      }
+    },
+    {
+      "kind": "themeNotApplied",
+      "text": "Couldn't switch the theme. YAW will try again at the next check.",
+      "at": {
+        "kind": "schedule"
+      },
+      "action": null
+    }
+  ],
+  "capabilities": {
+    "hdr": true,
+    "webp": "works"
+  },
+  "revision": 0
+}

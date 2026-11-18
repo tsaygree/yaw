@@ -1,11 +1,13 @@
 import { Show } from 'solid-js';
 import type { Backend } from '../backend';
 import type { Background } from '../contract/generated/Background';
+import type { ProblemView } from '../contract/generated/ProblemView';
 import type { Theme } from '../contract/generated/Theme';
 import type { ThemeView } from '../contract/generated/ThemeView';
 import type { Thumbnails } from '../contract/generated/Thumbnails';
 import { Button } from '../controls/Button';
 import { Dropdown } from '../controls/Dropdown';
+import { ProblemRow } from '../window/ProblemLines';
 import { Checkbox } from './Checkbox';
 import { EmptySpace } from './EmptySpace';
 import { chooseCommand, setFit, setSubfolders } from './edit';
@@ -37,6 +39,7 @@ export function PictureRows(props: {
   view: ThemeView;
   matched: Thumbnails | null;
   send: Backend['send'];
+  problems: readonly ProblemView[];
 }) {
   const part = () => (props.shown().mode === 'single' ? 'picture' : 'pictureSlideshow');
   const browse = (kind: 'picture' | 'folder') => {
@@ -47,16 +50,20 @@ export function PictureRows(props: {
       <Show
         when={props.shown().mode === 'slideshow'}
         fallback={
-          <div class="row">
-            <div class="lbl">Picture</div>
-            <PathField path={props.shown().picture.path} onBrowse={() => browse('picture')} />
-          </div>
+          <>
+            <div class="row">
+              <div class="lbl">Picture</div>
+              <PathField path={props.shown().picture.path} onBrowse={() => browse('picture')} />
+            </div>
+            <ProblemRow at={props.theme} problems={props.problems} send={props.send} />
+          </>
         }
       >
         <div class="row">
           <div class="lbl">Folder</div>
           <PathField path={props.shown().pictureSlideshow.folder} onBrowse={() => browse('folder')} />
         </div>
+        <ProblemRow at={props.theme} problems={props.problems} send={props.send} />
         <div class="row">
           <div class="lbl" />
           <div>

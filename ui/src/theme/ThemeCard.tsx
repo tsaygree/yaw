@@ -12,6 +12,8 @@ import { Button } from '../controls/Button';
 import { Moon, Sun } from '../controls/icons';
 import type { Choice } from '../controls/Segmented';
 import { Segmented } from '../controls/Segmented';
+import { ProblemRow } from '../window/ProblemLines';
+import { place, themeFields } from '../window/problems';
 import { setMode, setSource, switchCommand } from './edit';
 import { createBackgroundEditor } from './editor';
 import { PictureRows } from './PictureRows';
@@ -72,6 +74,7 @@ export function ThemeCard(props: {
   const matched = () => matching(props.thumbnails, saved());
   const action = () => switchAction(props.snapshot.status, props.theme);
   const cap = () => caption(saved(), view());
+  const placed = () => themeFields(place(props.snapshot.problems)[props.theme], shown());
   return (
     <section class="card theme" classList={{ active: active() }}>
       <div class="th-top">
@@ -145,6 +148,7 @@ export function ThemeCard(props: {
             />
           </div>
         </div>
+        <ProblemRow at={props.theme} problems={placed().background} send={props.send} />
         <Show when={shown().source !== 'none'}>
           <div class="row">
             <div class="lbl">Type</div>
@@ -176,6 +180,7 @@ export function ThemeCard(props: {
               view={view()}
               matched={matched()}
               send={props.send}
+              problems={placed().path}
             />
           </Match>
           <Match when={shown().source === 'color'}>

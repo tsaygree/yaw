@@ -107,15 +107,18 @@ export function colorPageFindings(name, dom) {
   return findings;
 }
 
-// The tags of a rendered page, each with its lowercased name and attributes.
+// The tags of a rendered page, each with its lowercased name, its attributes and where it ends.
 function tagsOf(dom) {
   return [...dom.matchAll(/<([a-z][\w-]*)\b([^<>]*)>/gi)].map((match) => {
     const attributes = new Map();
     for (const attr of match[2].matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g))
       attributes.set(attr[1].toLowerCase(), attr[2] ?? attr[3] ?? attr[4] ?? '');
-    return { name: match[1].toLowerCase(), attributes };
+    return { name: match[1].toLowerCase(), attributes, end: match.index + match[0].length };
   });
 }
+
+// A text as it appears in a serialized page.
+const escapeText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 export const THEME_PAGE = 'theme';
 export function themePageUrl(origin) {
@@ -133,14 +136,59 @@ export function themePageFindings(dom) {
   return findings;
 }
 
+// The window pages of DESIGN.md §9.1, each with the text it must show.
+const WINDOW_PAGE_TEXT = {
+  reset: 'Reset all settings?',
+  about: 'YAW (Yet Another Wallpaper)',
+  'reset-done': 'All settings are back to their defaults.',
+};
+export const WINDOW_PAGES = ['reset', 'about', 'reset-done'];
+export function windowPageUrl(origin, name) {
+  return `${origin}/browser.html?page=${encodeURIComponent(name)}`;
+}
+export function windowPageFindings(name, dom) {
+  const tags = tagsOf(dom);
+  const openDialog = tags.some((tag) => tag.name === 'dialog' && tag.attributes.has('open'));
+  const text = WINDOW_PAGE_TEXT[name];
+  const findings = [];
+  if (!tags.some((tag) => tag.attributes.get('data-page') === name))
+    findings.push(`${name}: the ${name} page is missing from the rendered page`);
+  if (name === 'reset-done') {
+    if (openDialog) findings.push('reset-done: a dialog is still open on the rendered page');
+  } else if (!openDialog) findings.push(`${name}: an open dialog is missing from the rendered page`);
+  if (!dom.includes(escapeText(text))) findings.push(`${name}: "${text}" is missing from the rendered page`);
+  return findings;
+}
+
 export function renderFindings(name, snapshot, dom) {
-  const escapeText = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const findings = [];
   if (!dom.includes(escapeText(snapshot.status.text)))
     findings.push(`${name}: status text is missing from the rendered page`);
   snapshot.problems.forEach((problem, index) => {
     if (!dom.includes(escapeText(problem.text)))
       findings.push(`${name}: problem ${index + 1} text is missing from the rendered page`);
+  });
+  return findings;
+}
+
+export function problemPlace(problem) {
+  return problem.at.kind === 'background' ? problem.at.theme : problem.at.kind;
+}
+
+// Each problem must show inside an element marked with its place (DESIGN.md §9.1).
+export function placementFindings(name, snapshot, dom) {
+  const tags = tagsOf(dom);
+  const findings = [];
+  snapshot.problems.forEach((problem, index) => {
+    const place = problemPlace(problem);
+    const text = escapeText(problem.text);
+    const shown = tags.some((tag) => {
+      if (tag.attributes.get('data-problem-at') !== place) return false;
+      const rest = dom.slice(tag.end);
+      const close = rest.search(new RegExp(`</${tag.name}\\s*>`, 'i'));
+      return close !== -1 && rest.slice(0, close).includes(text);
+    });
+    if (!shown) findings.push(`${name}: problem ${index + 1} is not shown at ${place}`);
   });
   return findings;
 }
@@ -305,19 +353,24 @@ async function main() {
       server.listen(0, '127.0.0.1', resolve);
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
-    // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6, the colors pages and
-    // the theme page. The names "controls", "colors", "color-picker" and "theme" are reserved for those pages'
-    // output files.
+    // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6, the colors pages, the
+    // theme page and the window pages. The names "controls", "colors", "color-picker", "theme", "reset", "about"
+    // and "reset-done" are reserved for those pages' output files.
     const pages = selected.map((name) => ({
       name,
       url: pageUrl(origin, name),
-      check: (dom) => renderFindings(name, fixtures.get(name), dom),
+      check: (dom) => [
+        ...renderFindings(name, fixtures.get(name), dom),
+        ...placementFindings(name, fixtures.get(name), dom),
+      ],
     }));
     if (options.fixtures.length === 0) {
       pages.push({ name: 'controls', url: controlsUrl(origin), check: controlsFindings });
       for (const name of COLOR_PAGES)
         pages.push({ name, url: colorPageUrl(origin, name), check: (dom) => colorPageFindings(name, dom) });
       pages.push({ name: THEME_PAGE, url: themePageUrl(origin), check: themePageFindings });
+      for (const name of WINDOW_PAGES)
+        pages.push({ name, url: windowPageUrl(origin, name), check: (dom) => windowPageFindings(name, dom) });
     }
     let run = 0;
     for (const { name, url, check } of pages) {

@@ -619,10 +619,12 @@ maintainer at the PC, run one file at a time:
 
 The visual check runs `node scripts/screenshots.mjs --out <folder outside the repository>`. It builds browser
 mode, serves it on 127.0.0.1 with the app's CSP, checks in headless Edge that each fixture shows its status and
-problem texts, and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
-A run without `--fixture` also checks that the controls page (§9.6), the colors pages (§9.3) and the theme page
-(§9.2) render, and saves them as `controls-light.png`, `controls-dark.png`, `colors-*.png`, `color-picker-*.png`,
-`theme-light.png` and `theme-dark.png`.
+problem texts, each problem inside its place (the notice at the top, the schedule, a theme's column, Start with
+Windows), and saves `<fixture>-light.png` and `<fixture>-dark.png` at the mockup's window size, 1080 × 800.
+A run without `--fixture` also checks that the controls page (§9.6), the colors pages (§9.3), the theme page
+(§9.2) and the window pages of §9.1 (the Reset dialog, About, and the bar after a reset) render, and saves them as
+`controls-light.png`, `controls-dark.png`, `colors-*.png`, `color-picker-*.png`, `theme-light.png`,
+`theme-dark.png`, `reset-*.png`, `about-*.png` and `reset-done-*.png`.
 The screenshots never go into the repository (§8).
 
 | Rule | Check | Where |
@@ -1342,9 +1344,20 @@ One window, no navigation, no tabs:
     the CSP (§9.6).
 - **Light** and **Dark** (side by side below): each theme's settings, so the two setups can be
   compared at a glance. The active theme is outlined and marked "On now".
-- **Footer:** Start with Windows, "Changes are saved automatically", Identify displays (M4,
-  with two or more displays), Reset all…, About YAW (with Copy details).
-- **Notifications in the window** appear as a bar at the top, with **Undo** where it applies.
+- **Problems** show at the setting they concern (§4.5, §6.6). The schedule's show under its status line. A
+  theme's show under its Background row, but the picture and folder problems show under the Picture or Folder
+  field while that column shows a picture background. Start with Windows's show under its toggle. The rest are
+  notices at the top of the window, which stay while the problem lasts. A problem with an action shows its button,
+  such as **Open Settings**.
+- **Footer:** the Start with Windows toggle, "Changes are saved automatically.", Identify displays (M4, with two or
+  more displays), **Reset all…** and **About YAW**.
+  - Reset all asks first ("Reset all settings?", with the defaults it restores; focus starts on Cancel, and Esc
+    cancels). After the reply, the bar says "All settings are back to their defaults." (F10).
+  - About shows the version and **Copy details** (F11). Copy details gives no "Copied" message, because its reply
+    doesn't say whether the clipboard took the text (§4.5).
+- **Notifications in the window** appear as a bar at the top, with × to close and **Undo** where it applies. No
+  notification has Undo in v1; from M4, "Use the settings above again" will. A new notification replaces the bar.
+  The bar closes by itself after 9 s, but not while the pointer is over it or focus is in it.
 - **Window:** opens at 1080 x 800 and can't be made smaller than 500 x 400, the size at which every
   card fits (narrower than 960 px the columns stack; the content scrolls). The content has 20 px of
   space on every side, under the title bar too, maximized included. Until the first snapshot the
@@ -1722,3 +1735,6 @@ v0.1 (M4).
 | 2026-11-17 | Schedule: Light starts before Dark (§6.1), so the Light period never runs past midnight; this replaces "any order can still be typed" of the 2026-11-16 timeline row. A config.json with Dark first loads like one with equal start times: YAW uses 07:00 and 19:00 and shows DarkBeforeLight until the schedule is fixed; the file isn't rewritten and its version stays. `setSchedule` refuses Dark first; the window refuses such a typed time, and a drag can't make one. A refused typed time stays in its field, marked, and the line between the fields says why (maintainer decision). |
 | 2026-11-17 | The preview shows each theme's current picture, single or slideshow, from a new `preview` event (`PreviewImage`: theme, display path, nullable PNG data URL). The thumbnail workers make it in a 416-pixel box, with one current-picture worker per theme beside the folder worker. A folder thumbnail of the same picture stands in until it arrives. No path comes from the UI. |
 | 2026-11-17 | The desktop follows a picture's EXIF orientation (§11 item 5), so thumbnails and preview images apply it too: all eight values as WIC reports them, fitted on the displayed size. This replaces "without EXIF orientation" in the 2026-11-13 row. |
+| 2026-11-17 | Problems in the settings window (§9.1) show at their setting by the problem's place. A theme's picture and folder problems show at the Picture or Folder field while the column shows a picture background, and otherwise under Background, so the field and its problem agree while a change is being sent. The notification bar closes after 9 s, unless the pointer or focus is on it. Reset all's dialog opens with focus on Cancel. |
+| 2026-11-17 | No notification offers Undo in v1 (maintainer decision). The mockup's only Undo is M4's "Use the settings above again". Reset all has its confirmation, and undoing it would need a new command: the reset clears picture and folder paths, which the window never sends. The bar keeps an Undo slot for M4. |
+| 2026-11-17 | Copy details shows no "Copied" message (maintainer decision). Its reply is the same snapshot whether or not the clipboard took the text (§4.5), so such a message could be false. About says what Copy details copies. |

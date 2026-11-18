@@ -6,18 +6,20 @@ import missingFolderJson from '../src/contract/fixtures/missing-folder.json';
 import normalJson from '../src/contract/fixtures/normal.json';
 import pausedJson from '../src/contract/fixtures/paused.json';
 
-const NAMES = ['broken-config', 'manual-switch', 'missing-folder', 'normal', 'paused'];
+const NAMES = ['broken-config', 'manual-switch', 'missing-folder', 'normal', 'paused', 'problems'];
 
 describe('browser fixtures', () => {
   test('registry contains every Rust fixture in sorted order', async () => {
     const { FIXTURES } = await import('../src/browser/fixtures');
     expect([...FIXTURES.keys()]).toStrictEqual(NAMES);
-    expect(FIXTURES.size).toBe(5);
+    expect(FIXTURES.size).toBe(6);
     expect(FIXTURES.get('broken-config')).toStrictEqual(brokenConfigJson);
     expect(FIXTURES.get('manual-switch')).toStrictEqual(manualSwitchJson);
     expect(FIXTURES.get('missing-folder')).toStrictEqual(missingFolderJson);
     expect(FIXTURES.get('normal')).toStrictEqual(normalJson);
     expect(FIXTURES.get('paused')).toStrictEqual(pausedJson);
+    const { default: problemsJson } = await import('../src/contract/fixtures/problems.json');
+    expect(FIXTURES.get('problems')).toStrictEqual(problemsJson);
   });
 
   test('missing and empty selections use normal', async () => {

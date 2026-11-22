@@ -43,3 +43,47 @@ export function Moon(props: { size?: number }) {
     </Icon>
   );
 }
+
+export function InfoIcon(props: { size?: number }) {
+  return (
+    <Icon size={props.size ?? 16}>
+      <circle cx="8" cy="8" r="6.2" />
+      <path d="M8 7.3v3.9" />
+      <circle cx="8" cy="5" r=".55" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function WarningIcon(props: { size?: number }) {
+  return (
+    <Icon size={props.size ?? 16}>
+      <path d="M8 2.5 14 13.5H2Z" />
+      <path d="M8 6.5v3.2" />
+      <circle cx="8" cy="11.6" r=".55" fill="currentColor" />
+    </Icon>
+  );
+}
+
+export function CloseIcon(props: { size?: number }) {
+  return (
+    <Icon size={props.size ?? 16}>
+      <path d="M4 4l8 8M12 4l-8 8" />
+    </Icon>
+  );
+}
+
+export function PauseIcon(props: { size?: number }) {
+  return (
+    <Icon size={props.size ?? 16}>
+      <path d="M5.5 3.5v9M10.5 3.5v9" />
+    </Icon>
+  );
+}
+
+export function PlayIcon(props: { size?: number }) {
+  return (
+    <Icon size={props.size ?? 16}>
+      <path d="M5 3.5l7 4.5-7 4.5z" />
+    </Icon>
+  );
+}

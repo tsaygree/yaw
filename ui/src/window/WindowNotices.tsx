@@ -2,7 +2,7 @@ import { Index, Show } from 'solid-js';
 import type { Backend } from '../backend';
 import type { ProblemView } from '../contract/generated/ProblemView';
 import { Button } from '../controls/Button';
-import { CloseIcon, InfoIcon, WarningIcon } from './icons';
+import { InfoBar } from '../controls/InfoBar';
 import type { Notice, NoticeBar } from './notices';
 import { actionCommand } from './problems';
 
@@ -20,9 +20,7 @@ export function WindowNotices(props: {
     <>
       <Index each={props.problems}>
         {(problem) => (
-          <div class="infobar window-problem" data-problem-at="window">
-            <WarningIcon />
-            <span class="grow">{problem().text}</span>
+          <InfoBar kind="warning" text={problem().text} data-problem-at="window">
             <Show when={problem().action}>
               {(action) => (
                 <Button small onClick={() => void props.send(actionCommand(action())).catch(() => {})}>
@@ -30,14 +28,17 @@ export function WindowNotices(props: {
                 </Button>
               )}
             </Show>
-          </div>
+          </InfoBar>
         )}
       </Index>
       <Show when={props.notice}>
         {(notice) => (
-          <div
-            class="infobar notice"
+          <InfoBar
+            kind="info"
+            text={notice().text}
+            class="notice"
             role="status"
+            onClose={() => props.bar.close()}
             onPointerEnter={() => props.bar.hold('pointer')}
             onPointerLeave={() => props.bar.release('pointer')}
             onFocusIn={() => props.bar.hold('focus')}
@@ -46,23 +47,12 @@ export function WindowNotices(props: {
                 props.bar.release('focus');
             }}
           >
-            <InfoIcon />
-            <span class="grow">{notice().text}</span>
             <Show when={notice().undo}>
               <Button small onClick={() => props.bar.undo()}>
                 Undo
               </Button>
             </Show>
-            <button
-              type="button"
-              class="bar-close"
-              aria-label="Close"
-              title="Close"
-              onClick={() => props.bar.close()}
-            >
-              <CloseIcon />
-            </button>
-          </div>
+          </InfoBar>
         )}
       </Show>
     </>

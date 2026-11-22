@@ -2,9 +2,8 @@ import { createEffect, createSignal, createUniqueId, type JSX, onCleanup, Show }
 import type { Backend } from '../backend';
 import type { Snapshot } from '../contract/generated/Snapshot';
 import type { Theme } from '../contract/generated/Theme';
-import { Moon, Sun } from '../controls/icons';
+import { Moon, PauseIcon, Sun } from '../controls/icons';
 import { createScheduleEdit } from './edit';
-import { PauseIcon } from './icons';
 import { PauseMenu } from './PauseMenu';
 import { Timeline } from './ScheduleTimeline';
 import { TimeField } from './TimeField';

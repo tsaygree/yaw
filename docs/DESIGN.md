@@ -1504,8 +1504,9 @@ the first:
 - **Columns:** Light and Dark stand side by side; in a window narrower than 960 px they stack.
 
 The base controls in `ui/src/controls/` are YAW's own: button, toggle switch, segmented control, dropdown (YAW's
-own list, not the browser's) and number input. Each shows the value it is given, which comes from the snapshot,
-and reports what the user chose; only a dropdown's open list and a number input's draft are their own.
+own list, not the browser's), number input, dialog, info bar and the line icons. Each shows the value it is given,
+which comes from the snapshot, and reports what the user chose; only a dropdown's open list and a number input's
+draft are their own.
 
 - **Segmented control:** a group of radio buttons; the arrow keys move the choice.
 - **Dropdown:** Enter, Space, Alt+Down or an arrow key opens the list at the selected option; the arrow keys, Home
@@ -1519,8 +1520,17 @@ and reports what the user chose; only a dropdown's open list and a number input'
   draft; a value already sent stays sent. While its latest reply is pending the field shows the last value sent,
   then shows the current snapshot value. Repeated release or Esc while waiting changes nothing. Up and Down step
   by 1 within the range.
+- **Dialog:** a modal window with a title, its content and two buttons: the accent action and Cancel or Close.
+  Esc, the second button or the dialog closing by itself dismiss it, once. Focus starts on the first control, or
+  on the second button where the dialog asks for it, and goes back where it was when the dialog goes. The color
+  picker (§9.3), Reset all and About (§9.1) use it.
+- **Info bar:** an info or warning icon in the accent or warning color, the text, its buttons and, for a notice,
+  × to close it. The window's own problems and its notification bar (§9.1) use it.
+- **Line icons:** one 16-unit grid with 1.25 strokes in the text color, all in `controls/icons.tsx`.
 
-Browser mode shows every control on one page, `browser.html?page=controls`, for the visual check (§4.7).
+Browser mode shows the button, toggle switch, segmented control, dropdown and number input on one page,
+`browser.html?page=controls`, and the dialog and info bar on the color and window pages, for the visual check
+(§4.7).
 
 ## 10. User flows
 

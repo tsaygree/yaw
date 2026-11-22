@@ -1,8 +1,7 @@
 import { createEffect, createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import type { PauseKind } from '../contract/generated/PauseKind';
 import { Button } from '../controls/Button';
-import { Chevron } from '../controls/icons';
-import { PauseIcon, PlayIcon } from './icons';
+import { Chevron, PauseIcon, PlayIcon } from '../controls/icons';
 import { menuButtonKey, menuKey, moveIndex, PAUSE_CHOICES } from './menu';
 
 export function PauseMenu(props: {

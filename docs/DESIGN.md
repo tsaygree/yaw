@@ -1598,8 +1598,12 @@ These get a small Rust prototype (`yaw-windows/examples/`) before the Windows la
      return the previous picture for a moment. Comparisons with the last applied background
      (§5.4) must allow for this.
    - Every `SetWallpaper` adds the picture to the "Recent images" list in Settings (five
-     entries), pushing out the user's own. A YAW slideshow would fill that list. Accepted for
-     v1; bead `yaw-4pa` looks at it later.
+     entries), pushing out the user's own. A YAW slideshow fills that list. **Decision
+     (2026-11-22):** YAW leaves the list as Windows keeps it. Putting the user's entries back
+     would mean writing the undocumented values `BackgroundHistoryPath0` to `4` (under
+     `HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers`) after every change,
+     and a Windows update could change or ignore them. The README says that YAW's pictures
+     show there; the user's own pictures can still be chosen again with Browse in Settings.
    - Windows' slideshow can be read (folder, shuffle, interval) and turned back on through
      `IDesktopWallpaper` (`GetSlideshow`, `SetSlideshow`, `SetSlideshowOptions`). The test
      restored the maintainer's own slideshow this way, which the snapshot restore (§5.4)
@@ -1769,3 +1773,4 @@ v0.1 (M4).
 | 2026-11-18 | Windows stores a notification sent under an app identity it doesn't know but never shows it, so a YAW outside Cargo's target folder showed none. At every start such a YAW registers its identifier for the current user (`HKCU\Software\Classes\AppUserModelId`: name and icon), as unpackaged apps do, before its first notification. Windows keeps what it knew at an identity's first notification (seen within one sign-in; a restart was not tested), so the name and icon are registered together or not at all, and a run that can't do both notifies as PowerShell. YAW keeps a copy of its icon as `icon.png` in its folder for this. No COM activator: a notification clicked after YAW has exited does nothing. |
 | 2026-11-22 | A panic in a thumbnail or preview job no longer leaves its worker's slot busy until YAW restarts: each job runs inside the worker's unwind boundary, so the failed job publishes nothing and is not retried, its payload is forgotten (§4.5), and the slot takes its next job. It is not an engine panic: no rebuild, no count toward the stop, nothing shown. |
 | 2026-11-22 | The settings window uses a checked system backdrop call and full-client frame extension for Mica, since Tauri's effects hide application failure. Only success clears the native and WebView2 backgrounds; older or unknown builds and refused attempts preserve the 2026-11-16 solid fallback and its theme updates. The page is transparent in settings and solid in browser mode. Real compositing with the current WebView2 runtime and software drawing remains a manual verification item. |
+| 2026-11-22 | Settings' "Recent images" list (§11 item 2): YAW leaves it as Windows keeps it, so YAW's pictures show there and can push out the user's own. YAW doesn't restore the user's entries through the undocumented `BackgroundHistoryPath0-4` values, which a Windows update could change or ignore; the README's Windows limits say so. This replaces "accepted for v1" in the 2026-11-13 risk test 2 row (maintainer decision). |

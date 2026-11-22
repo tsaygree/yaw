@@ -32,7 +32,7 @@ ones turn up.
 | Windows | What YAW does |
 |---|---|
 | Apps can set the background of the current virtual desktop only. | Changes the current desktop; your other desktops keep their backgrounds. |
-| Every background an app sets is added to "Recent images" in Settings, pushing out your own. | Accepted for now: YAW's pictures appear in that list. |
+| Every background an app sets is added to "Recent images" in Settings, pushing out your own. | Leaves the list as Windows keeps it: YAW's pictures appear there and can push out your own, which you can still choose again with Browse. YAW doesn't write Windows' undocumented history of that list. |
 | Apps can't turn Windows Spotlight on, and Windows' wallpaper interface doesn't say whether it's on. | Reads Spotlight's setting without changing it. When your own background used Spotlight, YAW shows your saved color and a button that opens Settings, where you turn Spotlight back on. |
 | The fit and the color around a picture are one setting for all displays. | From v0.2, draws a display's picture with that display's own fit and color when they differ. |
 | A display can't show a solid color while another display shows a picture. | From v0.2, draws a solid-color picture for that display. |

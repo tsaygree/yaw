@@ -10,9 +10,11 @@
 //!
 //! The window is built twice, hidden and unfocused, in one new WebView2 folder: a first start, then
 //! a later start, because WebView2 connects differently on each. Every 50 ms the test lists the test
-//! program's process tree and Windows' TCP and UDP tables, and fails on any TCP endpoint owned by a
-//! process in the tree, and on any UDP endpoint that is still there one sample later (WebView2's IPv6
-//! reachability check opens a UDP socket that sends nothing and closes within a millisecond).
+//! program's process tree (a process counts as a child only if it started no earlier than its
+//! parent: Windows reuses process ids) and Windows' TCP and UDP tables, and fails on any TCP endpoint
+//! owned by a process in the tree, and on any UDP endpoint that is still there one sample later
+//! (WebView2's IPv6 reachability check opens a UDP socket that sends nothing and closes within a
+//! millisecond).
 //!
 //! The page is never loaded: the test build has no dev server, so its dev URL is removed and the
 //! navigation handler refuses the app URL; WebView2's own traffic does not depend on the page. The
@@ -242,74 +244,30 @@ fn udp_table(family: Family) -> Result<Vec<UdpRow>, String> {
         .collect())
 }
 
-/// Every process on the PC: (pid, parent pid, exe name).
-fn processes() -> Result<Vec<(u32, u32, String)>, String> {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-    };
-
-    // SAFETY: a plain call; the returned handle is closed below.
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }
-        .map_err(|error| format!("listing the processes failed: {error}"))?;
-    let mut processes: Vec<(u32, u32, String)> = Vec::new();
-    let mut entry = PROCESSENTRY32W {
-        dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
-        ..Default::default()
-    };
-    // SAFETY: the snapshot handle is open and `entry` is a live, sized PROCESSENTRY32W.
-    let first = unsafe { Process32FirstW(snapshot, &mut entry) };
-    let failed = first.as_ref().err().map(ToString::to_string);
-    let mut next = first;
-    while next.is_ok() {
-        let length = entry
-            .szExeFile
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(entry.szExeFile.len());
-        processes.push((
-            entry.th32ProcessID,
-            entry.th32ParentProcessID,
-            String::from_utf16_lossy(&entry.szExeFile[..length]),
-        ));
-        // SAFETY: as above.
-        next = unsafe { Process32NextW(snapshot, &mut entry) };
-    }
-    // SAFETY: the handle came from CreateToolhelp32Snapshot and is closed once.
-    let _ = unsafe { CloseHandle(snapshot) };
-    match failed {
-        Some(error) => Err(format!("listing the processes failed: {error}")),
-        None => Ok(processes),
-    }
-}
-
 /// The test program's process tree and the endpoints its processes own. Any failure is an error:
 /// a failed read is never "no endpoints".
 fn sample() -> Result<Sample, String> {
+    use support::process_tree::{below, created, list};
+
     let root = std::process::id();
-    let processes = processes()?;
+    let processes = list()?;
+    let root_created = created(root).ok_or("reading the test program's creation time failed")?;
 
     let mut roles: HashMap<u32, String> = HashMap::from([(root, "test program".to_string())]);
     let mut webviews = 0;
-    let mut grown = true;
-    while grown {
-        grown = false;
-        for (process, parent, name) in &processes {
-            if roles.contains_key(parent) && !roles.contains_key(process) {
-                let role = if !name.eq_ignore_ascii_case("msedgewebview2.exe") {
-                    name.clone()
-                } else if *parent == root {
-                    "browser".to_string()
-                } else {
-                    "helper".to_string()
-                };
-                if name.eq_ignore_ascii_case("msedgewebview2.exe") {
-                    webviews += 1;
-                }
-                roles.insert(*process, role);
-                grown = true;
-            }
+    for process in below(&processes, root, root_created, created) {
+        let webview = process.name.eq_ignore_ascii_case("msedgewebview2.exe");
+        let role = if !webview {
+            process.name.clone()
+        } else if process.parent == root {
+            "browser".to_string()
+        } else {
+            "helper".to_string()
+        };
+        if webview {
+            webviews += 1;
         }
+        roles.insert(process.pid, role);
     }
 
     let mut tcp = Vec::new();

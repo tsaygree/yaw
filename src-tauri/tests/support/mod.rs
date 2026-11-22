@@ -6,9 +6,12 @@
 //! (`yaw_shell::...`) appear only inside the macros below, which expand inside each test, so a test
 //! file still stands alone while the shell library does not exist. All data is synthetic: display
 //! keys are made up, picture paths are placeholders never touched on disk, times are UTC or fixed
-//! offsets. Every target that includes this module uses only part of it.
+//! offsets. Every target that includes this module uses only part of it. The `process_tree`
+//! submodule also uses the `windows` crate, inside its Windows-only functions.
 
 #![allow(dead_code, unused_macros)]
+
+pub mod process_tree;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};

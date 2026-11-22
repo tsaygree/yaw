@@ -52,6 +52,7 @@ ones turn up.
 | WebView2 and a new window paint white until the page paints its first frame, whatever the Windows theme. | YAW gives the settings window and its WebView2 the current theme's window color when it opens the window, and again when the theme changes. |
 | WebView2 loads the graphics driver into a new GPU process each time it starts, which holds its first frame about 0.4 s. | The settings window's WebView2 draws with Windows' software renderer (`--disable-gpu`). |
 | System backdrops for Win32 are documented from Windows 11 22H2 (build 22621) and need transparent window and WebView2 content. | YAW requests Mica only from that build and clears both backgrounds only after Windows accepts; otherwise, including on 21H2, it retains the solid theme color. |
+| Windows records a process's parent id when the process starts and gives the ids of ended processes to new ones, so a new process can look like the parent of older processes it never started. | YAW's tests that watch the settings window's WebView2 processes count a process as a child only if it started no earlier than its parent. |
 
 ## Requirements
 

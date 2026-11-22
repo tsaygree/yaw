@@ -55,55 +55,18 @@ fn settings_window_webview_processes_end_when_it_closes() {
     use yaw_shell::bridge::{SETTINGS, is_open, keep_running, window};
 
     /// The number of `msedgewebview2.exe` processes below `root`, or None when Windows can't list
-    /// the processes.
+    /// the processes or read the root's creation time.
     fn webview_processes(root: u32) -> Option<usize> {
-        use windows::Win32::Foundation::CloseHandle;
-        use windows::Win32::System::Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-        };
+        use support::process_tree::{below, created, list};
 
-        // SAFETY: a plain call; the returned handle is closed below.
-        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
-        let mut processes: Vec<(u32, u32, String)> = Vec::new();
-        let mut entry = PROCESSENTRY32W {
-            dwSize: u32::try_from(std::mem::size_of::<PROCESSENTRY32W>()).ok()?,
-            ..Default::default()
-        };
-        // SAFETY: the snapshot handle is open and `entry` is a live, sized PROCESSENTRY32W.
-        let mut next = unsafe { Process32FirstW(snapshot, &mut entry) };
-        while next.is_ok() {
-            let length = entry
-                .szExeFile
+        let processes = list().ok()?;
+        let root_created = created(root)?;
+        Some(
+            below(&processes, root, root_created, created)
                 .iter()
-                .position(|&unit| unit == 0)
-                .unwrap_or(entry.szExeFile.len());
-            processes.push((
-                entry.th32ProcessID,
-                entry.th32ParentProcessID,
-                String::from_utf16_lossy(&entry.szExeFile[..length]),
-            ));
-            // SAFETY: as above.
-            next = unsafe { Process32NextW(snapshot, &mut entry) };
-        }
-        // SAFETY: the handle came from CreateToolhelp32Snapshot and is closed once.
-        let _ = unsafe { CloseHandle(snapshot) };
-
-        let mut below = vec![root];
-        let mut count = 0;
-        let mut grown = true;
-        while grown {
-            grown = false;
-            for (process, parent, name) in &processes {
-                if below.contains(parent) && !below.contains(process) {
-                    below.push(*process);
-                    if name.eq_ignore_ascii_case("msedgewebview2.exe") {
-                        count += 1;
-                    }
-                    grown = true;
-                }
-            }
-        }
-        Some(count)
+                .filter(|process| process.name.eq_ignore_ascii_case("msedgewebview2.exe"))
+                .count(),
+        )
     }
 
     /// The controller's four steps; the first failure ends them.

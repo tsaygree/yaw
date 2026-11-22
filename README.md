@@ -53,6 +53,7 @@ ones turn up.
 | WebView2 loads the graphics driver into a new GPU process each time it starts, which holds its first frame about 0.4 s. | The settings window's WebView2 draws with Windows' software renderer (`--disable-gpu`). |
 | System backdrops for Win32 are documented from Windows 11 22H2 (build 22621) and need transparent window and WebView2 content. | YAW requests Mica only from that build and clears both backgrounds only after Windows accepts; otherwise, including on 21H2, it retains the solid theme color. |
 | Windows records a process's parent id when the process starts and gives the ids of ended processes to new ones, so a new process can look like the parent of older processes it never started. | YAW's tests that watch the settings window's WebView2 processes count a process as a child only if it started no earlier than its parent. |
+| Windows' slideshow, when an app starts it again, keeps each display's current picture until its next change, and advancing it without naming a display moves only the display due to change next. | After restoring your slideshow, YAW advances it once on every display, so each shows one of your slideshow's pictures at once; this skips the picture each display would have shown next. |
 
 ## Requirements
 

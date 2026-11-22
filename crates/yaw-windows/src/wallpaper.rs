@@ -270,6 +270,24 @@ fn options(desktop: &IDesktopWallpaper) -> Result<(bool, u32), Failure> {
     unsafe { desktop.GetSlideshowOptions(&mut options, &mut tick) }.map_err(map)?;
     Ok((options.0 & DSO_SHUFFLEIMAGES.0 != 0, tick))
 }
+/// Finish a restart of Windows' slideshow (DESIGN.md §5.2). A restart Windows didn't confirm passes
+/// its failure on and advances nothing. Otherwise the slideshow advances once on every listed monitor,
+/// each by its own ID, in order: a null ID would advance only the monitor due to change next. Best
+/// effort: a failed listing advances nothing and a failed advance doesn't stop the others; neither
+/// fails the restart, and such a display changes at the slideshow's next change.
+pub fn advance_after_restart(
+    restarted: Result<(), Failure>,
+    monitors: impl FnOnce() -> Result<Vec<HSTRING>, Failure>,
+    mut advance: impl FnMut(&HSTRING) -> windows::core::Result<()>,
+) -> Result<(), Failure> {
+    restarted?;
+    if let Ok(ids) = monitors() {
+        for id in &ids {
+            let _ = advance(id);
+        }
+    }
+    Ok(())
+}
 impl Wallpaper for WindowsWallpaper {
     fn displays(&mut self) -> Result<Vec<DisplayKey>, Failure> {
         let _apartment = Apartment::enter()?;
@@ -387,7 +405,7 @@ impl Wallpaper for WindowsWallpaper {
                 )
                 .map_err(map)?;
         }
-        confirm(
+        let restarted = confirm(
             || {
                 if unsafe { desktop.GetStatus() }.map_err(map)?.0 & DSS_SLIDESHOW.0 == 0
                     || options(&desktop)? != (shuffle, tick)
@@ -418,6 +436,12 @@ impl Wallpaper for WindowsWallpaper {
                 Ok(true)
             },
             std::thread::sleep,
+        );
+        // Windows keeps each display's picture until the slideshow's next change: show the next one now.
+        advance_after_restart(
+            restarted,
+            || Ok(monitors(&desktop)?.into_iter().map(|(id, _)| id).collect()),
+            |id| unsafe { desktop.AdvanceSlideshow(id, DSD_FORWARD) },
         )
     }
 }

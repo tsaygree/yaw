@@ -65,6 +65,10 @@ const HISTORY: [&str; 5] = [
 /// How long the guard waits for Windows to show the restored desktop.
 const RESTORE_WAIT: Duration = Duration::from_secs(10);
 
+/// How long a test waits for every display to show a picture of a restarted slideshow. The tests set
+/// a one-day interval, so only YAW's advance can change a display this soon.
+const ADVANCE_WAIT: Duration = Duration::from_secs(10);
+
 /// The color the tests set: dark blue.
 const BLUE: Color = Color::rgb(0x1E, 0x3A, 0x8A);
 
@@ -253,6 +257,13 @@ fn parses(name: &OsString) -> bool {
 fn is_test_picture(picture: &std::ffi::OsStr, temp_root: &std::ffi::OsStr) -> bool {
     let prefix = format!(r"{}\yaw-test-", temp_root.to_string_lossy()).to_lowercase();
     picture.to_string_lossy().to_lowercase().starts_with(&prefix)
+}
+
+/// Whether a picture Windows reports has one of these file names, compared without regard to case.
+fn named_one_of(picture: &std::ffi::OsStr, names: &[&str]) -> bool {
+    Path::new(picture)
+        .file_name()
+        .is_some_and(|name| names.iter().any(|wanted| name.eq_ignore_ascii_case(wanted)))
 }
 
 /// Advance Windows' slideshow once on each of these monitors (by raw ID); errors are collected.
@@ -852,6 +863,89 @@ fn restarts_windows_slideshows_and_turns_them_off() {
     assert_eq!(wallpaper.current().unwrap().rotation, Some(rotation));
     assert_eq!(wallpaper.clear_picture(&first), Ok(()));
     assert_eq!(wallpaper.current().unwrap().rotation, None);
+
+    assert_eq!(guard.restore(), Ok(()));
+}
+
+#[test]
+#[ignore = "desktop test: changes the real desktop; run only with the maintainer"]
+fn restarting_a_slideshow_shows_its_pictures_on_every_display() {
+    use yaw_windows::wallpaper::WindowsWallpaper;
+
+    let dir = TempDir::new();
+    let folder = dir.dir("advance");
+    wic::png(&folder.join("one.png"), 32, 24, distinct_color(1));
+    wic::png(&folder.join("two.png"), 32, 24, distinct_color(2));
+    wic::png(&folder.join("three.png"), 32, 24, distinct_color(3));
+    let folder = long(&folder);
+    let chosen = vec![
+        png(&dir, "c.png", 32, 24, distinct_color(4)),
+        png(&dir, "a.png", 32, 24, distinct_color(5)),
+        png(&dir, "b.png", 32, 24, distinct_color(6)),
+    ];
+    let yaw = png(&dir, "yaw.png", 32, 24, distinct_color(7));
+    let mut guard = Guard::arm();
+    let mut wallpaper: WindowsWallpaper = by_default();
+    let displays = wallpaper.displays().unwrap();
+    assert!(!displays.is_empty());
+
+    // A one-day interval: Windows' own timer can't change a display during the wait.
+    let cases = [
+        (
+            WindowsRotation::Slideshow {
+                folder,
+                interval_ms: 86_400_000,
+                shuffle: false,
+            },
+            ["one.png", "two.png", "three.png"],
+        ),
+        (
+            WindowsRotation::Pictures {
+                pictures: chosen,
+                interval_ms: 86_400_000,
+                shuffle: false,
+            },
+            ["c.png", "a.png", "b.png"],
+        ),
+    ];
+    for (rotation, names) in cases {
+        // YAW's picture on every display (this turns Windows' slideshow off), read back raw.
+        for display in &displays {
+            assert_eq!(wallpaper.set_picture(display, &yaw), Ok(()));
+        }
+        let before = RawDesktop::read().unwrap();
+        assert!(
+            before
+                .attached()
+                .all(|monitor| monitor.picture.as_os_str() == yaw.as_os_str()),
+            "YAW's picture is not on every display: {before:#?}"
+        );
+
+        assert_eq!(wallpaper.start_rotation(&rotation), Ok(()));
+
+        // Right after the restart, every display leaves YAW's picture for one of the slideshow's.
+        let start = Instant::now();
+        let mut last = None;
+        let shown = loop {
+            let reading = RawDesktop::read();
+            if let Ok(now) = &reading
+                && now
+                    .attached()
+                    .all(|monitor| named_one_of(&monitor.picture, &names))
+            {
+                break true;
+            }
+            last = Some(reading);
+            if start.elapsed() >= ADVANCE_WAIT {
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        assert!(
+            shown,
+            "after {ADVANCE_WAIT:?}, not every display shows a picture of {rotation:?}: {last:#?}"
+        );
+    }
 
     assert_eq!(guard.restore(), Ok(()));
 }

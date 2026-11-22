@@ -746,6 +746,14 @@ letters in lower case: the first eight bytes of the hash, as sixteen lower-case 
   makes sure Windows' built-in slideshow and Windows Spotlight are off before applying a
   background. Setting a picture or a color turns both off, and they stay off after a restart
   (risk tests 2 and 3, §11).
+- **Restarting Windows' slideshow** (only to restore the user's own background, §5.4): YAW sets
+  the slideshow's items, then its shuffle and interval, and waits until Windows reports all of
+  them. Windows keeps each display's current picture until the slideshow's next change, which
+  can be a day away, so YAW then advances the slideshow once on every connected display, naming
+  each display's monitor ID (a null ID advances only the display due to change next). This skips
+  the picture each display would have shown next. YAW advances only a restart Windows has
+  confirmed. Advancing is best effort: YAW tries every display, a display whose advance fails
+  changes at the slideshow's next change, and advancing never fails the restore.
 - **Order on a theme switch:** background first, then theme. This reduces visible flashing.
 - **Virtual desktops:** Windows keeps a background per virtual desktop, and `SetWallpaper`
   changes only the current one (risk test 2, §11). YAW uses only this documented call, so
@@ -833,9 +841,10 @@ the background on screen and applies their result.
 - **Restore:** the connected displays that enter "Don't change" now and those already in it
   are restored together, as one group. Each display gets its saved picture; a display the
   snapshot doesn't know, or saved without a picture, gets the first saved picture in
-  display-key order. Windows' fit, color and slideshow are restored too. Windows can't show
-  the color on one display and a picture on another (risk test 4, §11), so YAW shows the
-  color by clearing the pictures of all displays at once. If any of these pictures is missing,
+  display-key order. Windows' fit, color and slideshow are restored too. A restarted slideshow
+  shows its next picture on every display right away (§5.2). Windows can't show the color on
+  one display and a picture on another (risk test 4, §11), so YAW shows the color by clearing
+  the pictures of all displays at once. If any of these pictures is missing,
   every connected display shows the saved color; otherwise YAW puts the pictures back on the
   displays entering the period and on those showing the color in place of a missing picture.
   A restore never mixes pictures and the color.
@@ -1774,3 +1783,4 @@ v0.1 (M4).
 | 2026-11-22 | A panic in a thumbnail or preview job no longer leaves its worker's slot busy until YAW restarts: each job runs inside the worker's unwind boundary, so the failed job publishes nothing and is not retried, its payload is forgotten (§4.5), and the slot takes its next job. It is not an engine panic: no rebuild, no count toward the stop, nothing shown. |
 | 2026-11-22 | The settings window uses a checked system backdrop call and full-client frame extension for Mica, since Tauri's effects hide application failure. Only success clears the native and WebView2 backgrounds; older or unknown builds and refused attempts preserve the 2026-11-16 solid fallback and its theme updates. The page is transparent in settings and solid in browser mode. Real compositing with the current WebView2 runtime and software drawing remains a manual verification item. |
 | 2026-11-22 | Settings' "Recent images" list (§11 item 2): YAW leaves it as Windows keeps it, so YAW's pictures show there and can push out the user's own. YAW doesn't restore the user's entries through the undocumented `BackgroundHistoryPath0-4` values, which a Windows update could change or ignore; the README's Windows limits say so. This replaces "accepted for v1" in the 2026-11-13 risk test 2 row (maintainer decision). |
+| 2026-11-22 | After YAW restores the user's Windows slideshow, it advances the slideshow once on every connected display, by monitor ID (maintainer decision), so no display keeps the picture it had (the saved one, the saved color or YAW's) until the slideshow's next change, which can be a day away. This skips one picture on each display. Advancing is best effort and never fails the restore: the slideshow is already running and confirmed, and a display whose advance fails changes at its next change. |

@@ -10,8 +10,11 @@
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 //! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.
 //! `capability` provides a read-only report: HDR support from the Windows build, and whether WIC's WebP decoder works.
+//! `app_identity` registers YAW's per-user notification identity, so Windows shows its notifications (DESIGN.md §9.4).
 //! `autostart` keeps YAW's per-user start-with-Windows entry in the `Run` key (DESIGN.md §4.4).
 
+#[cfg(windows)]
+pub mod app_identity;
 #[cfg(windows)]
 pub mod autostart;
 #[cfg(windows)]

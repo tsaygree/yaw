@@ -394,13 +394,16 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 ├─ config.json          settings (§7)
 ├─ state.json           runtime state (§7)
 ├─ config.broken.json   only if a config file couldn't be read
+├─ icon.png             YAW's icon for its notifications (§9.4)
 ├─ Rendered\            M4 only: one drawn picture per display, overwritten (§5.3)
 └─ WebView2\            the settings window's browser engine folder
 ```
 
-- **One folder.** Outside it there is only the start-with-Windows entry: the value `YAW` in
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of `yaw.exe`. The
-  uninstaller removes both.
+- **One folder.** Outside it there are only two per-user entries: the start-with-Windows entry, the
+  value `YAW` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of
+  `yaw.exe`; and YAW's notification identity, the key `HKCU\Software\Classes\AppUserModelId\<identifier>`
+  with `DisplayName` "YAW" and `IconUri`, the path of `icon.png` (§9.4). A YAW outside Cargo's target
+  folder writes the key again at every start. The uninstaller removes all three.
 - **Start with Windows:** once both files are read, the engine sets the entry whenever `startWithWindows`
   differs from what it last set successfully in this run. So every start registers YAW again (a moved
   `yaw.exe` is found) or removes the entry, and the toggle or a hand edit takes effect with the next message.
@@ -411,7 +414,9 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   of a second folder named after the app id), and the webview runs in InPrivate mode
   (`incognito`), so browsing data stays in memory. WebView2 still creates a few files of its
   own there.
-- **Writing:** only the engine thread writes. The store creates the folder on write, truncates
+- **Writing:** only the engine thread writes, except `icon.png`: the main thread writes it at start,
+  before the engine thread starts, when it is missing or differs from the icon built into `yaw.exe`
+  (§9.4). The store creates the folder on write, truncates
   `config.json.tmp` or `state.json.tmp`, writes all bytes, calls `sync_all`, closes the handle,
   then renames over the destination without deleting it first. A failed operation closes the
   temporary handle and best-effort removes the temporary file, preserving the original error.
@@ -1289,7 +1294,8 @@ the repo can be made public without cleanup.
   YAW's own icon, for the same reason: Windows shows a notification's icon only from a file (§9.4).
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview** (§4.6).
-- **Clean uninstall:** removes `%LocalAppData%\Yaw\` and the autostart entry.
+- **Clean uninstall:** removes `%LocalAppData%\Yaw\`, the autostart entry and the notification
+  identity (§4.4).
 
 ### Repository
 
@@ -1449,9 +1455,14 @@ Exit
 - After 3 internal errors in 10 minutes (§4.5) the menu shows only the stopped text, **Restart
   YAW** and **Exit**. Restart YAW starts YAW again as a new process, with a fresh count.
 - **Notifications** (§4.5): one Windows notification per new problem, titled "YAW", with the
-  problem's text; clicking it opens settings. Windows shows them under YAW's app identity, which
-  the installer registers; a build run from Cargo's `target\debug` or `target\release` folder
-  uses PowerShell's instead (README, "Windows limits").
+  problem's text; clicking it opens settings. Windows shows a desktop app's notifications only
+  under an app identity registered with it, so at every start, before its first notification, YAW
+  registers its identifier for the current user with the name "YAW" and its icon (§4.4). Windows
+  keeps the name and icon it knew at an identity's first notification, so this comes first; where
+  the identity already notified unregistered, Windows goes on showing the identifier as the
+  heading, without the icon. A build run from Cargo's `target\debug` or `target\release` folder
+  registers nothing and notifies under PowerShell's identity, and so does a YAW that could not
+  register its name and icon (README, "Windows limits").
 - The engine thread never waits for the tray: it posts each change to the main thread, which
   updates the tooltip, icon and menu only where they differ from what is shown.
 
@@ -1645,7 +1656,8 @@ v0.1 (M4).
 
 - Choose a license.
 - Choose the final app identifier (`app.yaw.desktop` in `tauri.conf.json` is a placeholder; it
-  names YAW to Windows for notifications).
+  names YAW to Windows for notifications). It is also the name of the registry key YAW writes for
+  its notifications (§4.4), so changing it leaves the old key behind on PCs that ran YAW.
 - Re-check the name for conflicts. As of 2026-11-12 there's no winget package or known
   Windows app named YAW; the nearest is YAWD (Yet Another Wallpaper Downloader).
 - Code-sign releases so SmartScreen doesn't block them.
@@ -1738,3 +1750,4 @@ v0.1 (M4).
 | 2026-11-17 | Problems in the settings window (§9.1) show at their setting by the problem's place. A theme's picture and folder problems show at the Picture or Folder field while the column shows a picture background, and otherwise under Background, so the field and its problem agree while a change is being sent. The notification bar closes after 9 s, unless the pointer or focus is on it. Reset all's dialog opens with focus on Cancel. |
 | 2026-11-17 | No notification offers Undo in v1 (maintainer decision). The mockup's only Undo is M4's "Use the settings above again". Reset all has its confirmation, and undoing it would need a new command: the reset clears picture and folder paths, which the window never sends. The bar keeps an Undo slot for M4. |
 | 2026-11-17 | Copy details shows no "Copied" message (maintainer decision). Its reply is the same snapshot whether or not the clipboard took the text (§4.5), so such a message could be false. About says what Copy details copies. |
+| 2026-11-18 | Windows stores a notification sent under an app identity it doesn't know but never shows it, so a YAW outside Cargo's target folder showed none. At every start such a YAW registers its identifier for the current user (`HKCU\Software\Classes\AppUserModelId`: name and icon), as unpackaged apps do, before its first notification. Windows keeps what it knew at an identity's first notification (seen within one sign-in; a restart was not tested), so the name and icon are registered together or not at all, and a run that can't do both notifies as PowerShell. YAW keeps a copy of its icon as `icon.png` in its folder for this. No COM activator: a notification clicked after YAW has exited does nothing. |

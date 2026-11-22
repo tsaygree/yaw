@@ -146,7 +146,8 @@ start of phase 3.
 
 ### Phase 6: Ship → M3
 
-- NSIS per-user installer; uninstall removes `%LocalAppData%\Yaw` and the autostart entry.
+- NSIS per-user installer; uninstall removes `%LocalAppData%\Yaw`, the autostart entry and the notification
+  identity key.
 - `release.yml` producing a draft release for x64 and ARM64.
 
 ### Phase 7: Displays → M4

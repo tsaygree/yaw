@@ -24,7 +24,8 @@ fn main() {
             app.manage(yaw_shell::native::Requests::default());
             app.manage(yaw_shell::thumbnails::Thumbnails::default());
             let handle = app.handle().clone();
-            let tray = yaw_shell::tray::create(app, yaw_shell::bridge::open, yaw_shell::bridge::is_open)?;
+            let tray =
+                yaw_shell::tray::create(app, &folder, yaw_shell::bridge::open, yaw_shell::bridge::is_open)?;
             let worker = yaw_shell::start(
                 folder,
                 tray.report()

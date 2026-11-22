@@ -271,6 +271,42 @@ pub fn app_id(exe: &std::path::Path) -> AppId {
     }
 }
 
+/// The identity notifications use: PowerShell's for a build in Cargo's target folder (`app_id`), which
+/// registers nothing; otherwise YAW's identifier once `register` succeeded, and PowerShell's if it failed,
+/// so notifications stay visible. `register` is called at most once.
+pub fn identity(exe: Option<&std::path::Path>, register: impl FnOnce() -> bool) -> AppId {
+    if exe.is_some_and(|exe| app_id(exe) == AppId::PowerShell) {
+        return AppId::PowerShell;
+    }
+    if register() {
+        AppId::Identifier
+    } else {
+        AppId::PowerShell
+    }
+}
+
+/// YAW's 128×128 icon, built into `yaw.exe`.
+const NOTIFICATION_ICON: &[u8] = include_bytes!("../icons/128x128.png");
+
+/// YAW's icon for its notifications: `<folder>\icon.png`, holding the bundled 128×128 icon. It creates the
+/// folder if needed, writes the file when it is missing or differs, and leaves an identical file untouched.
+pub fn notification_icon(folder: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    std::fs::create_dir_all(folder)?;
+    let path = folder.join("icon.png");
+    if std::fs::read(&path).is_ok_and(|bytes| bytes == NOTIFICATION_ICON) {
+        return Ok(path);
+    }
+    std::fs::write(&path, NOTIFICATION_ICON)?;
+    Ok(path)
+}
+
+/// Makes sure YAW's icon is on disk, then calls `register` with its path. False, without calling
+/// `register`, when the icon can't be written: Windows keeps what it knew at an identity's first
+/// notification, so the identity is registered with its icon or not at all.
+pub fn register_with_icon(folder: &std::path::Path, register: impl FnOnce(&std::path::Path) -> bool) -> bool {
+    notification_icon(folder).is_ok_and(|icon| register(&icon))
+}
+
 // ---- Tauri glue (main thread only, except `Reporter`, which only posts to it) ----
 
 const TRAY_ID: &str = "yaw";
@@ -296,9 +332,11 @@ pub struct Tray {
     window_open: fn(&AppHandle) -> bool,
 }
 
-/// Create the tray icon from the starting view (main thread, in `setup`).
+/// Create the tray icon from the starting view (main thread, in `setup`). First it registers the
+/// notification identity (`identity`, with YAW's icon in `folder`), before anything can notify.
 pub fn create(
     app: &tauri::App,
+    folder: &std::path::Path,
     open_settings: fn(&AppHandle) -> tauri::Result<()>,
     window_open: fn(&AppHandle) -> bool,
 ) -> tauri::Result<Tray> {
@@ -307,9 +345,16 @@ pub fn create(
         let (width, height) = (icon.width(), icon.height());
         Image::new_owned(with_warning_dot(icon.rgba(), width, height), width, height)
     });
-    let identity = match std::env::current_exe() {
-        Ok(path) if app_id(&path) == AppId::PowerShell => Toast::POWERSHELL_APP_ID.to_string(),
-        _ => app.config().identifier.clone(),
+    let identifier = app.config().identifier.clone();
+    let identity = match identity(std::env::current_exe().ok().as_deref(), || {
+        register_with_icon(folder, |icon| {
+            yaw_windows::app_identity::AppIdentity::default()
+                .register(&identifier, "YAW", icon)
+                .is_ok()
+        })
+    }) {
+        AppId::PowerShell => Toast::POWERSHELL_APP_ID.to_string(),
+        AppId::Identifier => identifier,
     };
     let start = view(None);
     let menu = build_menu(app.handle(), &start.menu)?;

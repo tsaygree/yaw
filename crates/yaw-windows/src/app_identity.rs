@@ -3,11 +3,9 @@
 //! Windows learns the name and icon of an unpackaged app's notifications, and it shows them only
 //! under an identity it knows (DESIGN.md §4.4, §9.4).
 
-use std::io::Error;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use windows::Win32::Foundation::{ERROR_SUCCESS, WIN32_ERROR};
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
 use windows::core::{PCWSTR, w};
 use yaw_core::interfaces::{Failure, FailureCause};
@@ -71,15 +69,5 @@ fn set(key: &[u16], value: PCWSTR, data: &[u16]) -> Result<(), Failure> {
             bytes,
         )
     };
-    check(status)
-}
-
-fn check(status: WIN32_ERROR) -> Result<(), Failure> {
-    if status == ERROR_SUCCESS {
-        return Ok(());
-    }
-    Err(match i32::try_from(status.0) {
-        Ok(raw) => crate::failure::from_io(&Error::from_raw_os_error(raw)),
-        Err(_) => Failure::short_lived(FailureCause::Other),
-    })
+    crate::failure::check_win32(status)
 }

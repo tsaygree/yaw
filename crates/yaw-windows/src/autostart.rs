@@ -2,11 +2,10 @@
 //! HKCU\Software\Microsoft\Windows\CurrentVersion\Run, holding the quoted path of yaw.exe (DESIGN.md §4.4).
 
 use std::ffi::OsString;
-use std::io::Error;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR};
+use windows::Win32::Foundation::ERROR_FILE_NOT_FOUND;
 use windows::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegDeleteKeyValueW, RegSetKeyValueW};
 use windows::core::{PCWSTR, w};
 use yaw_core::interfaces::{Autostart, Failure, FailureCause};
@@ -83,16 +82,6 @@ impl Autostart for WindowsAutostart {
             }
             status
         };
-        check(status)
+        crate::failure::check_win32(status)
     }
-}
-
-fn check(status: WIN32_ERROR) -> Result<(), Failure> {
-    if status == ERROR_SUCCESS {
-        return Ok(());
-    }
-    Err(match i32::try_from(status.0) {
-        Ok(raw) => crate::failure::from_io(&Error::from_raw_os_error(raw)),
-        Err(_) => Failure::short_lived(FailureCause::Other),
-    })
 }

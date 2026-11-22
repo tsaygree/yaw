@@ -68,3 +68,15 @@ pub fn from_hresult(code: HRESULT) -> Failure {
     }
     Failure::short_lived(FailureCause::Other)
 }
+
+/// Map a Win32 status as the registry calls return it: `ERROR_SUCCESS` is `Ok`, any other code gets
+/// the label of the I/O error with that code (never the HRESULT mapping above).
+pub fn check_win32(status: WIN32_ERROR) -> Result<(), Failure> {
+    if status == ERROR_SUCCESS {
+        return Ok(());
+    }
+    Err(match i32::try_from(status.0) {
+        Ok(raw) => from_io(&Error::from_raw_os_error(raw)),
+        Err(_) => Failure::short_lived(FailureCause::Other),
+    })
+}

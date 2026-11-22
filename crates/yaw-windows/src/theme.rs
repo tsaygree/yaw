@@ -1,7 +1,5 @@
 //! Registry-backed app and system theme changes, followed by a desktop notification.
 
-use std::io::Error;
-
 use windows::Win32::Foundation::{ERROR_SUCCESS, LPARAM, WPARAM};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_DWORD, RRF_RT_REG_DWORD, RegGetValueW, RegSetKeyValueW,
@@ -90,12 +88,7 @@ impl SystemTheme for WindowsSystemTheme {
                     4,
                 )
             };
-            if status != ERROR_SUCCESS {
-                return Err(match i32::try_from(status.0) {
-                    Ok(raw) => crate::failure::from_io(&Error::from_raw_os_error(raw)),
-                    Err(_) => Failure::short_lived(FailureCause::Other),
-                });
-            }
+            crate::failure::check_win32(status)?;
         }
         if self.announce {
             let mut reply = 0usize;

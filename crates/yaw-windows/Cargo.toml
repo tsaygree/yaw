@@ -16,6 +16,7 @@ yaw-core = { path = "../yaw-core" }
 windows = { version = "0.62.2", features = [
   "Wdk_System_SystemServices",
   "Win32_Foundation",
+  "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",
   "Win32_Graphics_Imaging",
   "Win32_Security",
@@ -31,6 +32,7 @@ windows = { version = "0.62.2", features = [
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_System_Variant",
+  "Win32_UI_Controls",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",

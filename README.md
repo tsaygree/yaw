@@ -51,6 +51,7 @@ ones turn up.
 | Windows file dialogs require an STA and a valid owner window; a modal dialog can otherwise block application work. | Opens dialogs on their own STA thread, owned by the settings window, with one dialog per app; the engine and system events remain responsive. |
 | WebView2 and a new window paint white until the page paints its first frame, whatever the Windows theme. | YAW gives the settings window and its WebView2 the current theme's window color when it opens the window, and again when the theme changes. |
 | WebView2 loads the graphics driver into a new GPU process each time it starts, which holds its first frame about 0.4 s. | The settings window's WebView2 draws with Windows' software renderer (`--disable-gpu`). |
+| System backdrops for Win32 are documented from Windows 11 22H2 (build 22621) and need transparent window and WebView2 content. | YAW requests Mica only from that build and clears both backgrounds only after Windows accepts; otherwise, including on 21H2, it retains the solid theme color. |
 
 ## Requirements
 

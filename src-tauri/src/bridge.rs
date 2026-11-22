@@ -200,9 +200,9 @@ pub const MIN_WIDTH: f64 = 500.0;
 /// See [`MIN_WIDTH`].
 pub const MIN_HEIGHT: f64 = 400.0;
 
-/// The window color of `theme`: the page's `--bg-solid` (`ui/src/style/tokens.css`), which the
-/// window and WebView2 show until the page paints. Opaque: WebView2 takes only opaque or fully
-/// transparent colors.
+/// The initial solid window color of `theme`: the page's `--bg-solid` (`ui/src/style/tokens.css`).
+/// The transparent settings page shows this color unless [`apply_backdrop`] enables Mica.
+/// WebView2 takes only opaque or fully transparent colors.
 pub fn background(theme: Theme) -> Color {
     match theme {
         Theme::Light => Color(0xf3, 0xf3, 0xf3, 0xff),
@@ -216,18 +216,56 @@ pub fn app_theme() -> Theme {
     WindowsSystemTheme::default().apps_theme().unwrap_or(Theme::Light)
 }
 
-/// Give the open settings window and its WebView2 the window color of `theme`, so a resize after a
-/// theme change shows no old color. Errors are ignored (no logs, §4.5): the page paints its own
-/// background anyway.
+/// Give a solid settings window and its WebView2 the window color of `theme`, so a resize after a
+/// theme change shows no old color through the transparent page. Errors are ignored (no logs, §4.5).
 pub fn follow_theme<R: Runtime>(window: &WebviewWindow<R>, theme: Theme) {
     let _ = window.set_background_color(Some(background(theme)));
+}
+
+/// The first documented Windows build supporting the Win32 system backdrop.
+pub const MICA_BUILD: u32 = 22621;
+
+/// The effective backdrop of one settings-window lifetime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Backdrop {
+    Mica,
+    Solid,
+}
+
+/// Attempt Mica once on a just-built solid window, on its main thread.
+/// Clear both backgrounds only after Windows accepts; dispatch success does not prove compositing.
+pub fn apply_backdrop<R: Runtime>(window: &WebviewWindow<R>, native: Option<&dyn Native>) -> Backdrop {
+    let Some(native) = native else {
+        return Backdrop::Solid;
+    };
+    if !native.windows_build().is_some_and(|build| build >= MICA_BUILD) {
+        return Backdrop::Solid;
+    }
+    let Ok(handle) = window.hwnd() else {
+        return Backdrop::Solid;
+    };
+    if native.apply_mica(handle.0 as isize).is_err() {
+        return Backdrop::Solid;
+    }
+    if window.set_background_color(Some(Color(0, 0, 0, 0))).is_ok() {
+        Backdrop::Mica
+    } else {
+        Backdrop::Solid
+    }
+}
+
+/// Keep solid fallback colors current; Windows manages Mica's tint with the app theme.
+pub fn theme_changed<R: Runtime>(window: &WebviewWindow<R>, backdrop: Backdrop, theme: Theme) {
+    if backdrop == Backdrop::Solid {
+        follow_theme(window, theme);
+    }
 }
 
 /// The settings window with all its options, set in one place:
 /// - WebView2's data folder and InPrivate mode (§4.4);
 /// - WebView2's browser arguments (`BROWSER_ARGUMENTS`): no connections of its own and no graphics driver (§4.6);
-/// - the window's and WebView2's background in `theme`'s window color ([`background`]), so nothing
-///   white or dark shows before the page paints (§4.6);
+/// - the window's and WebView2's initial solid background in `theme`'s window color ([`background`]);
+///   [`open`] then attempts Mica; the transparent page shows either backdrop (§4.6);
 /// - native file drop off: dropped files are ignored, and HTML drag and drop works on Windows;
 /// - navigation only to YAW's own page, and new windows denied (§4.6);
 /// - DevTools only in debug builds;
@@ -254,6 +292,7 @@ pub fn window<'a, R: Runtime, M: Manager<R>>(
 
 /// Open the settings window, or show and focus it when it is open already. Call it on the main
 /// thread only (a tray or menu event); never from a synchronous command or a webview callback.
+/// The new window starts solid, then attempts Mica; building pumps messages, so the page may paint first.
 /// There is no close handler: closing destroys the window, and its WebView2 processes end.
 pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(SETTINGS) {
@@ -268,12 +307,14 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         ))),
         Some(bridge) => {
             let window = window(app, bridge.webview_folder().to_path_buf(), app_theme()).build()?;
+            let native = app.try_state::<Arc<dyn Native>>();
+            let backdrop = apply_backdrop(&window, native.as_ref().map(|state| state.inner().as_ref()));
             let handle = app.clone();
             window.on_window_event(move |event| match event {
                 tauri::WindowEvent::Destroyed => crate::thumbnails::closed(&handle),
                 tauri::WindowEvent::ThemeChanged(_) => {
                     if let Some(window) = handle.get_webview_window(SETTINGS) {
-                        follow_theme(&window, app_theme());
+                        theme_changed(&window, backdrop, app_theme());
                     }
                 }
                 _ => {}

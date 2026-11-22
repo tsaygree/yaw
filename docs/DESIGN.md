@@ -576,7 +576,8 @@ YAW writes no logs. A problem is state, not a log line.
     needed for HTML drag and drop on Windows; dropped files are ignored), a minimum size of
     500 x 400 (§9.1), and a background in the window color of the Windows app theme
     (`AppsUseLightTheme`, which the page's color scheme follows), set again when the theme
-    changes, so no white or dark frame shows before the page paints.
+    changes, so no white or dark frame shows before the page paints. From build 22621, once Windows
+    accepts Mica, the window and WebView2 backgrounds are transparent over Mica instead (§9.6).
   - DevTools exist only in debug builds.
   - `scripts/check-webview.mjs` verifies the CSP and configuration, the app manifest, the generated
     permissions, the one capability, the Rust command handler, that the app registers it, the
@@ -1369,7 +1370,7 @@ One window, no navigation, no tabs:
 - **Window:** opens at 1080 x 800 and can't be made smaller than 500 x 400, the size at which every
   card fits (narrower than 960 px the columns stack; the content scrolls). The content has 20 px of
   space on every side, under the title bar too, maximized included. Until the first snapshot the
-  window shows only its background, in the window color of the current Windows theme (§4.6, §9.6);
+  window shows only its backdrop, Mica or the current theme's window color (§4.6, §9.6);
   the cards appear with the first snapshot.
 
 ### 9.2 Theme settings
@@ -1497,8 +1498,11 @@ the first:
   mockup's sizes, spacing and corners. Buttons, switches, segmented controls and dropdowns show a focus ring when
   used from the keyboard; number fields show an accent bottom border. There is no animation when Windows asks for
   reduced motion.
-- **Window background:** the page paints Mica's solid color (#F3F3F3 light, #202020 dark). The Mica effect itself
-  comes with the settings window, which then makes the page background transparent.
+- **Window background:** the native window opens in #F3F3F3 light / #202020 dark. From Windows 11 22H2,
+  build 22621, YAW requests Mica through a checked Windows call. Only success clears the native and WebView2
+  backgrounds; the settings page is transparent. An older or unknown build, or a refused attempt, keeps the
+  solid window following the theme. Windows may draw Mica's own solid material when inactive or transparency
+  effects are disabled. Browser mode paints the solid color.
 - **No inline styles:** the CSP allows only YAW's own style sheets (§4.6), so state shows through classes and
   attributes.
 - **Columns:** Light and Dark stand side by side; in a window narrower than 960 px they stack.
@@ -1764,3 +1768,4 @@ v0.1 (M4).
 | 2026-11-17 | Copy details shows no "Copied" message (maintainer decision). Its reply is the same snapshot whether or not the clipboard took the text (§4.5), so such a message could be false. About says what Copy details copies. |
 | 2026-11-18 | Windows stores a notification sent under an app identity it doesn't know but never shows it, so a YAW outside Cargo's target folder showed none. At every start such a YAW registers its identifier for the current user (`HKCU\Software\Classes\AppUserModelId`: name and icon), as unpackaged apps do, before its first notification. Windows keeps what it knew at an identity's first notification (seen within one sign-in; a restart was not tested), so the name and icon are registered together or not at all, and a run that can't do both notifies as PowerShell. YAW keeps a copy of its icon as `icon.png` in its folder for this. No COM activator: a notification clicked after YAW has exited does nothing. |
 | 2026-11-22 | A panic in a thumbnail or preview job no longer leaves its worker's slot busy until YAW restarts: each job runs inside the worker's unwind boundary, so the failed job publishes nothing and is not retried, its payload is forgotten (§4.5), and the slot takes its next job. It is not an engine panic: no rebuild, no count toward the stop, nothing shown. |
+| 2026-11-22 | The settings window uses a checked system backdrop call and full-client frame extension for Mica, since Tauri's effects hide application failure. Only success clears the native and WebView2 backgrounds; older or unknown builds and refused attempts preserve the 2026-11-16 solid fallback and its theme updates. The page is transparent in settings and solid in browser mode. Real compositing with the current WebView2 runtime and software drawing remains a manual verification item. |

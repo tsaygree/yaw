@@ -4,13 +4,18 @@
    on .t-light and .t-dark, where they resolve with that element's scheme. */
 :root {
   color-scheme: light dark;
-  /* Mica's solid color; the settings window's Mica effect will make the page background transparent. */
+  /* Mica's solid color: the page background in browser mode, which has no Mica. */
   --window-bg: var(--bg-solid);
   --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --disp: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --radius-control: 4px;
   --radius-seg: 6px;
   --radius-card: 8px;
+}
+
+/* The settings window draws its own backdrop, Mica or its solid color (DESIGN.md §9.6), so its page is transparent. */
+:root.native-backdrop {
+  --window-bg: transparent;
 }
 
 :root,

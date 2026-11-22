@@ -11,6 +11,10 @@ pub trait Native: Send + Sync {
     fn copy_text(&self, owner: Option<isize>, text: &str) -> Result<(), Failure>;
     fn open_background_settings(&self) -> Result<(), Failure>;
     fn windows_build(&self) -> Option<u32>;
+    /// Apply Mica on the window's main thread; absent implementations retain a solid backdrop.
+    fn apply_mica(&self, _window: isize) -> Result<(), Failure> {
+        Err(Failure::lasting(FailureCause::Unsupported))
+    }
     fn scan(&self, folder: &Path, include_subfolders: bool) -> Result<Vec<PathBuf>, Failure>;
     fn thumbnail(&self, path: &Path, size: u32) -> Result<Vec<u8>, Failure>;
 }
@@ -74,6 +78,9 @@ impl Native for WindowsNative {
     }
     fn windows_build(&self) -> Option<u32> {
         yaw_windows::capability::build().ok()
+    }
+    fn apply_mica(&self, window: isize) -> Result<(), Failure> {
+        yaw_windows::backdrop::apply_mica(window)
     }
     fn scan(&self, folder: &Path, include_subfolders: bool) -> Result<Vec<PathBuf>, Failure> {
         yaw_windows::folder::WindowsPictureFolder.scan(folder, include_subfolders)

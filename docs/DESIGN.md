@@ -374,7 +374,9 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   replaceable pending job. Each scan/decode reserves one current call under the state lock; only
   that call may finish after invalidation. Stale jobs make no further calls and publish nothing.
   Final validation and emission share the invalidation lock. Failed spawns retry on the next
-  follow/refresh. Scans reuse the engine's extension, HDR, WebP, deduplication and natural
+  follow/refresh. A panic in a job is caught in its worker: the job publishes nothing and is not
+  retried, its payload is forgotten (§4.5), and the worker goes on with its slot's next job.
+  Scans reuse the engine's extension, HDR, WebP, deduplication and natural
   ordering rules, capped at six images of 128 pixels. Scan failure yields an empty list; decode
   failure yields a null image. The same workers make the `preview`
   event: `PreviewImage` carries theme, the current picture's display path and a nullable PNG data
@@ -1751,3 +1753,4 @@ v0.1 (M4).
 | 2026-11-17 | No notification offers Undo in v1 (maintainer decision). The mockup's only Undo is M4's "Use the settings above again". Reset all has its confirmation, and undoing it would need a new command: the reset clears picture and folder paths, which the window never sends. The bar keeps an Undo slot for M4. |
 | 2026-11-17 | Copy details shows no "Copied" message (maintainer decision). Its reply is the same snapshot whether or not the clipboard took the text (§4.5), so such a message could be false. About says what Copy details copies. |
 | 2026-11-18 | Windows stores a notification sent under an app identity it doesn't know but never shows it, so a YAW outside Cargo's target folder showed none. At every start such a YAW registers its identifier for the current user (`HKCU\Software\Classes\AppUserModelId`: name and icon), as unpackaged apps do, before its first notification. Windows keeps what it knew at an identity's first notification (seen within one sign-in; a restart was not tested), so the name and icon are registered together or not at all, and a run that can't do both notifies as PowerShell. YAW keeps a copy of its icon as `icon.png` in its folder for this. No COM activator: a notification clicked after YAW has exited does nothing. |
+| 2026-11-22 | A panic in a thumbnail or preview job no longer leaves its worker's slot busy until YAW restarts: each job runs inside the worker's unwind boundary, so the failed job publishes nothing and is not retried, its payload is forgotten (§4.5), and the slot takes its next job. It is not an engine panic: no rebuild, no count toward the stop, nothing shown. |

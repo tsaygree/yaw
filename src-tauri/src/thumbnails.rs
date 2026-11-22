@@ -3,6 +3,7 @@
 //! neither waits for the other.
 use crate::bridge::SETTINGS;
 use crate::native::Native;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 use yaw_core::contract::Snapshot;
@@ -219,36 +220,45 @@ fn worker<R: Runtime>(app: &AppHandle<R>, native: &dyn Native, index: usize) {
                 }
             }
         };
-        // The locked validation reserves precisely one call, which may finish after invalidation.
-        if !lock(&managed).current(index, job.ticket) {
-            continue;
+        // A panic ends only this job: it publishes nothing and is not retried, its payload is forgotten
+        // (DESIGN.md §4.5), and the loop goes on with the slot's next job or frees the slot.
+        if let Err(payload) = catch_unwind(AssertUnwindSafe(|| run(app, native, &managed, index, &job))) {
+            std::mem::forget(payload);
         }
-        match &job.work {
-            Work::Folder(preview) => {
-                let paths = native
-                    .scan(&preview.folder, preview.include_subfolders)
-                    .unwrap_or_default();
-                let mut pictures = Vec::new();
-                for path in thumbnails::pictures(paths, preview.capabilities) {
-                    if !lock(&managed).current(index, job.ticket) {
-                        break;
-                    }
-                    let image = native.thumbnail(&path, thumbnails::SIZE).ok();
-                    pictures.push((path, image));
+    }
+}
+
+/// One job: its reserved native calls, then the final validation and emission under the lock.
+fn run<R: Runtime>(app: &AppHandle<R>, native: &dyn Native, managed: &Thumbnails, index: usize, job: &Job) {
+    // The locked validation reserves precisely one call, which may finish after invalidation.
+    if !lock(managed).current(index, job.ticket) {
+        return;
+    }
+    match &job.work {
+        Work::Folder(preview) => {
+            let paths = native
+                .scan(&preview.folder, preview.include_subfolders)
+                .unwrap_or_default();
+            let mut pictures = Vec::new();
+            for path in thumbnails::pictures(paths, preview.capabilities) {
+                if !lock(managed).current(index, job.ticket) {
+                    break;
                 }
-                let payload = thumbnails::payload(preview, pictures);
-                let state = lock(&managed);
-                if state.current(index, job.ticket) && crate::bridge::is_open(app) {
-                    let _ = app.emit_to(SETTINGS, "thumbnails", payload);
-                }
+                let image = native.thumbnail(&path, thumbnails::SIZE).ok();
+                pictures.push((path, image));
             }
-            Work::Current(current) => {
-                let image = native.thumbnail(&current.path, thumbnails::PREVIEW_SIZE).ok();
-                let payload = thumbnails::preview_image(current, image);
-                let state = lock(&managed);
-                if state.current(index, job.ticket) && crate::bridge::is_open(app) {
-                    let _ = app.emit_to(SETTINGS, "preview", payload);
-                }
+            let payload = thumbnails::payload(preview, pictures);
+            let state = lock(managed);
+            if state.current(index, job.ticket) && crate::bridge::is_open(app) {
+                let _ = app.emit_to(SETTINGS, "thumbnails", payload);
+            }
+        }
+        Work::Current(current) => {
+            let image = native.thumbnail(&current.path, thumbnails::PREVIEW_SIZE).ok();
+            let payload = thumbnails::preview_image(current, image);
+            let state = lock(managed);
+            if state.current(index, job.ticket) && crate::bridge::is_open(app) {
+                let _ = app.emit_to(SETTINGS, "preview", payload);
             }
         }
     }

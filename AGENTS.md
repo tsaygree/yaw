@@ -49,10 +49,11 @@ node scripts/check.mjs gate    # release gate: every check, on the exact commit 
 node scripts/check.mjs list    # all steps; any step can also be run by name
 ```
 
-- **dev:** guardrails (architecture, privacy, workflows, webview, and the tests of these checks),
-  rustfmt, clippy, Rust tests, Biome, TypeScript, Vitest.
+- **dev:** guardrails (architecture, privacy, workflows, webview, installer, and the tests of these
+  checks), rustfmt, clippy, Rust tests, Biome, TypeScript, Vitest.
 - **gate:** dev plus yaw-core coverage (at least 90% of lines), cargo-deny, the UI build, the release
-  build of `yaw.exe`, npm audit, gitleaks and a clean working tree.
+  build of `yaw.exe`, the NSIS installer built from it, npm audit, gitleaks and a clean working tree.
+  The installer step's first run downloads NSIS into the Tauri CLI's cache.
 - On Windows the Rust steps cover the whole workspace; elsewhere only the portable crates.
 - Setup: Rust comes from `rust-toolchain.toml` through rustup; Node.js 24 LTS; run
   `node scripts/check.mjs ui-install` once (npm ci in `ui/`). The gate also needs `cargo install --locked

@@ -21,6 +21,7 @@ export const CORE_ALLOWED = {
 export const NPM_ALLOWED = [
   'solid-js',
   '@tauri-apps/api',
+  '@tauri-apps/cli',
   'vite',
   'vite-plugin-solid',
   'typescript',

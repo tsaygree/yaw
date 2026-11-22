@@ -67,7 +67,7 @@ displays change pictures every 30 minutes.
 | Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read, diff and edit by hand. |
 | Lint and format | rustfmt, clippy (`-D warnings`); [Biome](https://biomejs.dev) for TypeScript | One tool per language. |
 | Tests | `cargo test` with property tests for `yaw-core`; Vitest for UI logic; cargo-llvm-cov (coverage floor) and cargo-mutants (milestones) | §4.7 |
-| Installer | Tauri's NSIS per-user installer | No admin rights. |
+| Installer | Tauri's NSIS per-user installer, built by the Tauri CLI (`@tauri-apps/cli`, pinned, build time only) | No admin rights. Tauri's own template plus one hooks file for YAW's clean-up (§4.4). |
 
 Rejected: WinUI 3 (Windows only), Avalonia (C#, heavier, not web), Electron (Chromium
 would stay in memory all day in the tray), a localhost web UI (opens a port and breaks the
@@ -393,6 +393,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 
 ```
 %LocalAppData%\Yaw\
+├─ yaw.exe              the installed program (the installer's default folder)
+├─ uninstall.exe        the installed program's uninstaller
 ├─ config.json          settings (§7)
 ├─ state.json           runtime state (§7)
 ├─ config.broken.json   only if a config file couldn't be read
@@ -405,7 +407,15 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   value `YAW` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of
   `yaw.exe`; and YAW's notification identity, the key `HKCU\Software\Classes\AppUserModelId\<identifier>`
   with `DisplayName` "YAW" and `IconUri`, the path of `icon.png` (§9.4). A YAW outside Cargo's target
-  folder writes the key again at every start. The uninstaller removes all three.
+  folder writes the key again at every start.
+- **Installed program.** The installer's default folder is `%LocalAppData%\YAW`, the same folder (Windows
+  ignores case); the user can choose another one.
+- **Uninstall.** When not in update mode, the uninstaller removes the `Run` value and the identity key. It
+  removes the folder only when "Delete the application data" is ticked on its confirm page, because an
+  upgrade through Tauri's "Uninstall before installing" runs the old uninstaller too, and the settings must
+  survive it. A command-line uninstall (`/S`, `/P`) shows no page and keeps the folder. An upgrade through
+  that choice removes the `Run` value and the identity key too: YAW writes both again at its next start, and
+  the installer's finish page starts YAW by default. Ticking the box during an upgrade deletes the settings.
 - **Start with Windows:** once both files are read, the engine sets the entry whenever `startWithWindows`
   differs from what it last set successfully in this run. So every start registers YAW again (a moved
   `yaw.exe` is found) or removes the entry, and the toggle or a hand edit takes effect with the next message.
@@ -598,13 +608,15 @@ YAW writes no logs. A problem is state, not a log line.
   reachable with a UDP socket that sends nothing and closes within a millisecond; and its crash
   reports follow Windows' diagnostic data settings (README "Windows limits"). (The WebView2
   runtime itself is updated by Microsoft's Edge updater, outside YAW.)
-- **Process and install:** per-user install, no admin rights, no service, no scheduled task.
+- **Process and install:** per-user install through Tauri's NSIS installer: no admin rights (no UAC
+  prompt), no download (WebView2 comes with Windows 11), no updater, no service, no scheduled task.
   The app manifest is `asInvoker`. Single instance is per user session: a second start hands
   over to the running YAW and exits before it starts a tray icon or an engine; the running YAW
   opens or focuses its settings window. Code signing comes with the public release (§13).
 - **Supply chain:** committed lockfiles used as is (`--locked`, `npm ci`); cargo-deny
   (advisories, licenses, bans, crates.io only); npm audit; a short npm list (solid-js,
-  @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome), and a new dependency
+  @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome, and the Tauri CLI
+  `@tauri-apps/cli`, build only: it packages the installer), and a new dependency
   needs a stated reason in its PR; GitHub Actions pinned to exact commits with read-only
   permissions and no secrets in PR jobs; gitleaks and a privacy script; Dependabot monthly,
   grouped.
@@ -649,12 +661,14 @@ The screenshots never go into the repository (§8).
 | Nothing private in the repo | Privacy script (home paths, emails, keys, pipeline files) + gitleaks | CI |
 | Actions pinned to exact commits | Script over every `uses:` | CI |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
+| The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script | Every cycle (guardrails); release gate (installer build) |
 
 **CI layout:** a Linux job (core, UI, guardrails, privacy) and a Windows job (full build,
 Windows-layer tests, Tauri build), both on every pull request and every push to `main`; one
 combined **CI gate** check. Every check runs through `scripts/check.mjs` (groups `dev` and
 `gate`), the same script developers and agents run locally. Details of the workflow around it
-are in [ROADMAP.md](ROADMAP.md).
+are in [ROADMAP.md](ROADMAP.md). The release gate also builds the NSIS installer (step `installer`); CI does
+not yet (the release workflow, ROADMAP phase 6).
 
 ### 4.8 Repository layout
 
@@ -663,7 +677,7 @@ yaw/
 ├─ crates/
 │  ├─ yaw-core/            # pure Rust: model, rules, engine, interfaces, fakes
 │  └─ yaw-windows/         # Windows implementations; examples/ = risk tests
-├─ src-tauri/              # crate yaw: Tauri app, engine thread, tray, window
+├─ src-tauri/              # crate yaw: Tauri app, engine thread, tray, window; installer/ = NSIS hooks
 ├─ ui/                     # SolidJS + TypeScript + Vite
 │  └─ src/contract/generated/   # TypeScript generated from Rust (committed)
 ├─ scripts/                # guardrail and privacy checks
@@ -1306,8 +1320,9 @@ the repo can be made public without cleanup.
   YAW's own icon, for the same reason: Windows shows a notification's icon only from a file (§9.4).
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview** (§4.6).
-- **Clean uninstall:** removes `%LocalAppData%\Yaw\`, the autostart entry and the notification
-  identity (§4.4).
+- **Clean uninstall:** removes the autostart entry and the notification identity, and
+  `%LocalAppData%\Yaw\` when "Delete the application data" is ticked (§4.4). Windows' own records about
+  an app that ran stay (README "Windows limits").
 
 ### Repository
 
@@ -1784,3 +1799,4 @@ v0.1 (M4).
 | 2026-11-22 | The settings window uses a checked system backdrop call and full-client frame extension for Mica, since Tauri's effects hide application failure. Only success clears the native and WebView2 backgrounds; older or unknown builds and refused attempts preserve the 2026-11-16 solid fallback and its theme updates. The page is transparent in settings and solid in browser mode. Real compositing with the current WebView2 runtime and software drawing remains a manual verification item. |
 | 2026-11-22 | Settings' "Recent images" list (§11 item 2): YAW leaves it as Windows keeps it, so YAW's pictures show there and can push out the user's own. YAW doesn't restore the user's entries through the undocumented `BackgroundHistoryPath0-4` values, which a Windows update could change or ignore; the README's Windows limits say so. This replaces "accepted for v1" in the 2026-11-13 risk test 2 row (maintainer decision). |
 | 2026-11-22 | After YAW restores the user's Windows slideshow, it advances the slideshow once on every connected display, by monitor ID (maintainer decision), so no display keeps the picture it had (the saved one, the saved color or YAW's) until the slideshow's next change, which can be a day away. This skips one picture on each display. Advancing is best effort and never fails the restore: the slideshow is already running and confirmed, and a display whose advance fails changes at its next change. |
+| 2026-11-22 | The installer is Tauri's NSIS per-user installer with one hooks file, using Tauri's default folder, which is YAW's own folder. The uninstaller removes the start-with-Windows value and the notification identity, and YAW's folder only when "Delete the application data" is ticked, because Tauri's GUI upgrade runs the old uninstaller without update mode. The installer downloads nothing. |

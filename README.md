@@ -54,6 +54,7 @@ ones turn up.
 | System backdrops for Win32 are documented from Windows 11 22H2 (build 22621) and need transparent window and WebView2 content. | YAW requests Mica only from that build and clears both backgrounds only after Windows accepts; otherwise, including on 21H2, it retains the solid theme color. |
 | Windows records a process's parent id when the process starts and gives the ids of ended processes to new ones, so a new process can look like the parent of older processes it never started. | YAW's tests that watch the settings window's WebView2 processes count a process as a child only if it started no earlier than its parent. |
 | Windows' slideshow, when an app starts it again, keeps each display's current picture until its next change, and advancing it without naming a display moves only the display due to change next. | After restoring your slideshow, YAW advances it once on every display, so each shows one of your slideshow's pictures at once; this skips the picture each display would have shown next. |
+| Windows keeps its own records about an app that ran: Task Manager's startup switch, notification settings and history, tray icon settings. | YAW never writes them, and its uninstaller leaves them. |
 
 ## Requirements
 
@@ -69,7 +70,10 @@ for the app, Windows 11 with the Visual Studio C++ build tools.
 node scripts/check.mjs ui-install   # once: the UI packages
 node scripts/check.mjs dev          # the development checks
 node scripts/check.mjs ui-build app-build   # build target/release/yaw.exe
+node scripts/check.mjs ui-build app-build installer   # also the NSIS installer, in target/release/bundle/nsis
 ```
+
+The installer step's first run downloads NSIS into the Tauri CLI's cache.
 
 The rules for contributors and agents are in [AGENTS.md](AGENTS.md).
 

@@ -49,12 +49,13 @@ const has = (command, args) =>
 
 export const STEPS = {
   guardrails: {
-    what: 'architecture, privacy, workflow and webview rules, and the tests of these checks',
+    what: 'architecture, privacy, workflow, webview and installer rules, and the tests of these checks',
     run: () => [
       node('check-architecture.mjs'),
       node('check-privacy.mjs'),
       node('check-workflows.mjs'),
       node('check-webview.mjs'),
+      node('check-installer.mjs'),
       { command: process.execPath, args: ['--test', 'scripts/tests/*.test.mjs'] },
     ],
   },
@@ -95,6 +96,17 @@ export const STEPS = {
     windowsOnly: true,
     run: () => [cargo('build', '-p', 'yaw', '--release', '--locked', '--features', 'custom-protocol')],
   },
+  installer: {
+    what: "Tauri's NSIS per-user installer from the release build (needs app-build first), and a check of its generated script",
+    windowsOnly: true,
+    run: () => [
+      {
+        ...uiTool('@tauri-apps/cli', 'tauri', ['bundle', '--bundles', 'nsis', '--no-sign', '--ci']),
+        cwd: ROOT,
+      },
+      node('check-installer.mjs', '--rendered'),
+    ],
+  },
   'npm-audit': {
     what: 'npm audit of the UI packages',
     run: () => [npm(['audit', '--audit-level=moderate'])],
@@ -124,6 +136,7 @@ export const GROUPS = {
     'ui-test',
     'ui-build',
     'app-build',
+    'installer',
     'npm-audit',
     'secrets',
     'clean-tree',

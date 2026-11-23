@@ -5,6 +5,7 @@
 // YAW's folder only when "Delete the application data" is ticked); the names in the hook are the names
 // the Rust code uses. With --rendered, after the installer step has bundled: Tauri's generated NSIS
 // script still includes the hook and provides what it relies on.
+// Fixed executable, installer and uninstaller icons use icons/icon.ico.
 // Usage: node scripts/check-installer.mjs [--rendered]
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -52,6 +53,9 @@ export function checkBundle(conf) {
   const w = b?.windows;
   const n = w?.nsis;
   const rules = [
+    [Array.isArray(b?.icon) && b.icon.includes('icons/icon.ico'), 'bundle.icon must contain icons/icon.ico'],
+    [n?.installerIcon === 'icons/icon.ico', 'bundle.windows.nsis.installerIcon must be icons/icon.ico'],
+    [n?.uninstallerIcon === 'icons/icon.ico', 'bundle.windows.nsis.uninstallerIcon must be icons/icon.ico'],
     [b?.active === true, 'bundle.active must be true'],
     [
       Array.isArray(b?.targets) && b.targets.length === 1 && b.targets[0] === 'nsis',
@@ -204,6 +208,14 @@ export function checkRendered(text, identifier) {
       `/UPDATE no longer sets $UpdateMode${review}`,
     ],
   ];
+  for (const name of ['INSTALLERICON', 'UNINSTALLERICON']) {
+    const fixed =
+      /^\s*!define\s+NAME\s+"(?:[A-Za-z]:[\\/]|[\\/])[^"\r\n]*[\\/]src-tauri[\\/]icons[\\/]icon\.ico"\s*$/m;
+    rules.push([
+      new RegExp(fixed.source.replace('NAME', name), 'm'),
+      `${name} must use src-tauri/icons/icon.ico`,
+    ]);
+  }
   const findings = rules.filter(([re]) => !re.test(t)).map(([, what]) => `generated installer.nsi: ${what}`);
 
   const lines = t.split(/\r?\n/);

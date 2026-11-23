@@ -253,15 +253,21 @@ svg{flex:none}
 
 <!-- shared app icon -->
 <svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
-  <defs>
-    <linearGradient id="yaw-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd76e"/><stop offset="1" stop-color="#ff9d57"/></linearGradient>
-    <linearGradient id="yaw-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d4f93"/><stop offset="1" stop-color="#121a3a"/></linearGradient>
-    <clipPath id="yaw-c"><rect x="2" y="2" width="28" height="28" rx="7"/></clipPath>
-  </defs>
-  <symbol id="yaw" viewBox="0 0 32 32">
-    <g clip-path="url(#yaw-c)"><rect x="2" y="2" width="28" height="28" fill="url(#yaw-b)"/><path d="M2 2H30L2 30Z" fill="url(#yaw-a)"/></g>
-    <circle cx="10.5" cy="10.5" r="3.4" fill="#fffaf0"/>
-    <path d="M24.2 19.2a4.4 4.4 0 1 1-4.7-4.7 3.4 3.4 0 0 0 4.7 4.7z" fill="#e9edff"/>
+  <defs><clipPath id="yaw-circle"><circle cx="16" cy="16" r="14.72"/></clipPath></defs>
+  <symbol id="yaw-light" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14.72" fill="#FFC83D"/>
+    <g fill="#fff" stroke="#fff" stroke-width="2" stroke-linecap="round">
+      <circle cx="16" cy="16" r="5.4" stroke="none"/>
+      <path d="M16 4.6V7M16 25V27.4M4.6 16H7M25 16H27.4M7.9 7.9L9.6 9.6M22.4 22.4L24.1 24.1M7.9 24.1L9.6 22.4M22.4 9.6L24.1 7.9"/>
+    </g>
+  </symbol>
+  <symbol id="yaw-dark" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14.72" fill="#1E3A8A"/>
+    <path transform="translate(-15.7 -14.2) scale(1.6)" d="M24.2 19.2a4.4 4.4 0 1 1-4.7-4.7 3.4 3.4 0 0 0 4.7 4.7z" fill="#E4E7EE"/>
+  </symbol>
+  <symbol id="yaw-fixed" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="14.72" fill="#1E3A8A"/>
+    <path clip-path="url(#yaw-circle)" d="M0 0H32L0 32Z" fill="#FFC83D"/>
   </symbol>
 </svg>
 
@@ -281,7 +287,7 @@ svg{flex:none}
 
   <div class="window" id="win">
     <div class="titlebar">
-      <svg width="16" height="16"><use href="#yaw"/></svg><span>YAW</span>
+      <svg width="16" height="16"><use href="#yaw-light" data-logo/></svg><span>YAW</span>
       <div class="caps">
         <button class="cap" data-act="min" title="Minimize"></button>
         <button class="cap" title="Maximize"></button>
@@ -296,7 +302,7 @@ svg{flex:none}
     <div class="tb-apps" id="tbApps"></div>
     <div class="tb-tray">
       <button class="tb-ico" title="Show hidden icons" id="tbChev"></button>
-      <button class="tb-ico" id="trayBtn" data-act="open"><svg width="16" height="16"><use href="#yaw"/></svg></button>
+      <button class="tb-ico" id="trayBtn" data-act="open"><svg width="16" height="16"><use href="#yaw-light" data-logo/></svg></button>
       <span class="tb-ico" id="tbSys"></span>
       <div class="tb-clock" id="clock"></div>
     </div>
@@ -351,7 +357,7 @@ const I = {
   vol: sv(16, '<path d="M2.5 6h2.5l3.5-3v10L5 10H2.5z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.8a6 6 0 0 1 0 8.4"/>'),
   info: sv(16, '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.3v3.9"/><circle cx="8" cy="5" r=".55" fill="currentColor"/>'),
 };
-const appIcon = s => `<svg width="${s}" height="${s}"><use href="#yaw"/></svg>`;
+const appIcon = (s, logo = eff()) => `<svg width="${s}" height="${s}"><use href="#yaw-${logo}"/></svg>`;
 const check = c => `<svg width="14" height="14" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-6.5" fill="none" stroke="${contrast(c)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 /* ================= sample pictures (generated locally, no network) ================= */
@@ -878,7 +884,7 @@ function renderTray() {
 }
 function toast(msg) {
   const el = $('#toast');
-  el.innerHTML = `${appIcon(20)}<div><div class="b">YAW</div><div class="muted">${esc(msg)}</div></div>`;
+  el.innerHTML = `${appIcon(20, 'fixed')}<div><div class="b">YAW</div><div class="muted">${esc(msg)}</div></div>`;
   el.className = `toast show t-${eff()}`;
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 4500);
 }
@@ -916,6 +922,7 @@ function updateDesktop() {
 let lastEff = null;
 function render() {
   normalize();
+  $$('[data-logo]').forEach(el => el.setAttribute('href', '#yaw-' + eff()));
   const e = eff(), sc = $('#winbody .content'), top = sc ? sc.scrollTop : 0;
   $('#win').className = `window t-${e}` + (S.windowOpen && S.running ? '' : ' hidden');
   const caps = $$('#win .titlebar .cap'); caps[0].innerHTML = I.min; caps[1].innerHTML = I.max; caps[2].innerHTML = I.close;

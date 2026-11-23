@@ -83,6 +83,8 @@ const bundle = () => ({
     nsis: {
       installMode: 'currentUser',
       installerHooks: 'installer/hooks.nsh',
+      installerIcon: 'icons/icon.ico',
+      uninstallerIcon: 'icons/icon.ico',
     },
   },
 });
@@ -100,6 +102,8 @@ const RENDERED_LINES = [
   '!define BUNDLEID "app.yaw.desktop"',
   '!define INSTALLMODE "currentUser"',
   '!define INSTALLWEBVIEW2MODE ""',
+  '!define INSTALLERICON "C:\\Synthetic\\YAW\\src-tauri\\icons\\icon.ico"',
+  '!define UNINSTALLERICON "C:\\Synthetic\\YAW\\src-tauri\\icons\\icon.ico"',
   'Var UpdateMode',
   'Var DeleteAppDataCheckboxState',
   'Function un.ConfirmLeave',
@@ -383,6 +387,64 @@ test('the generated-script check flags a template that no longer fits the hook',
   );
   one(checkRendered(renderedWithout('!include'), id), /does not include src-tauri\/installer\/hooks\.nsh/);
 });
+
+for (const key of ['installerIcon', 'uninstallerIcon']) {
+  test(`bundle check requires the fixed ${key}`, async () => {
+    const { checkBundle } = await import('../check-installer.mjs');
+    assert.deepEqual(checkBundle(conf(() => {})), []);
+    const named = new RegExp(`\\b${key}\\b`);
+    const variants = [
+      (nsis) => {
+        delete nsis[key];
+      },
+      (nsis) => {
+        nsis[key] = '';
+      },
+      (nsis) => {
+        nsis[key] = 'icons/other.ico';
+      },
+    ];
+    for (const change of variants) one(checkBundle(conf((b) => change(b.windows.nsis))), named);
+  });
+}
+
+test('bundle check requires the fixed executable resource', async () => {
+  const { checkBundle } = await import('../check-installer.mjs');
+  assert.deepEqual(checkBundle(conf(() => {})), []);
+  const variants = [
+    (b) => {
+      delete b.icon;
+    },
+    (b) => {
+      b.icon = 'icons/icon.ico';
+    },
+    (b) => {
+      b.icon = ['icons/32x32.png', 'icons/128x128.png'];
+    },
+  ];
+  for (const change of variants) one(checkBundle(conf(change)), /bundle\.icon/);
+});
+
+for (const define of ['INSTALLERICON', 'UNINSTALLERICON']) {
+  test(`rendered check requires the fixed ${define}`, async () => {
+    const { checkRendered } = await import('../check-installer.mjs');
+    const id = 'app.yaw.desktop';
+    const statement = `!define ${define} `;
+    // RENDERED with this define's line replaced by the lines `change` returns for it.
+    const withLine = (change) =>
+      RENDERED_LINES.flatMap((line) => (line.startsWith(statement) ? change(line) : [line])).join('\n');
+
+    assert.deepEqual(checkRendered(RENDERED, id), [], 'backslashes');
+    const forward = withLine((line) => [line.replaceAll('\\', '/')]);
+    assert.ok(forward.includes(`${statement}"C:/Synthetic/YAW/src-tauri/icons/icon.ico"`));
+    assert.deepEqual(checkRendered(forward, id), [], 'forward slashes');
+    assert.deepEqual(checkRendered(`\uFEFF${RENDERED.replaceAll('\n', '\r\n')}`, id), [], 'BOM and CRLF');
+
+    const named = new RegExp(`\\b${define}\\b`);
+    const variants = [() => [], () => [`${statement}""`], (line) => [line.replace('icon.ico', 'other.ico')]];
+    for (const change of variants) one(checkRendered(withLine(change), id), named);
+  });
+}
 
 test('check.mjs builds the installer on Windows, in the gate right after app-build, not in dev', async () => {
   const { STEPS, GROUPS } = await import('../check.mjs');

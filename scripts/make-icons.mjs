@@ -1,11 +1,13 @@
-// Draws YAW's placeholder app and tray icon in code and writes src-tauri/icons/ (icon.ico, 32x32.png,
-// 128x128.png). A circle split diagonally: a warm "day" half and a deep blue "night" half, readable
-// on both light and dark taskbars. No external assets; run it again after changing the drawing:
-//   node scripts/make-icons.mjs
+// Generates fixed and theme-following icons from one drawing source.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
+import { isMain } from './lib.mjs';
+
+export const FIXED = 'split';
+export const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
+export const RUNTIME_SIZES = [16, 20, 24, 32, 40, 48, 64, 128];
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src-tauri', 'icons');
 const DAY = [255, 200, 61];
@@ -13,7 +15,7 @@ const NIGHT = [30, 58, 138];
 const SAMPLES = 4; // 4x4 supersampling per pixel for smooth edges
 
 /** RGBA pixels (row-major, top-down) of the icon at size x size. */
-export function draw(size) {
+function split(size) {
   const pixels = new Uint8Array(size * size * 4);
   const r = size * 0.46;
   const c = size / 2;
@@ -38,6 +40,72 @@ export function draw(size) {
       pixels[i + 3] = Math.round((255 * covered) / (SAMPLES * SAMPLES));
     }
   }
+  return pixels;
+}
+
+function segment(x, y, ax, ay, bx, by) {
+  const dx = bx - ax,
+    dy = by - ay;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+  return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= 1;
+}
+function sun(x, y, size) {
+  const small = { 16: [4, 2, 3, 1, 2.8], 20: [5, 3, 3, 2, 3.4], 24: [6, 3, 4, 2, 4] }[size];
+  if (small) {
+    const [d, l, e, k, r] = small,
+      c = size / 2;
+    const px = (x * size) / 32 - c,
+      py = (y * size) / 32 - c;
+    if (px * px + py * py <= r * r) return true;
+    const bar = (a, b) => a >= -1 && a < 1 && b >= -d - l && b < -d;
+    const dot = (a) => (a >= -e - k && a < -e) || (a >= e && a < e + k);
+    return bar(px, py) || bar(-py, px) || bar(-px, -py) || bar(py, -px) || (dot(px) && dot(py));
+  }
+  return (
+    (x - 16) ** 2 + (y - 16) ** 2 <= 5.4 ** 2 ||
+    [
+      [16, 4.6, 16, 7],
+      [16, 25, 16, 27.4],
+      [4.6, 16, 7, 16],
+      [25, 16, 27.4, 16],
+      [7.9, 7.9, 9.6, 9.6],
+      [22.4, 22.4, 24.1, 24.1],
+      [7.9, 24.1, 9.6, 22.4],
+      [22.4, 9.6, 24.1, 7.9],
+    ].some((p) => segment(x, y, ...p))
+  );
+}
+/** Top-down straight-alpha RGBA at the requested dedicated size. */
+export function draw(logo, size) {
+  if (logo === 'split') return split(size);
+  const pixels = new Uint8Array(size * size * 4),
+    samples = 8;
+  const bg = logo === 'sun' ? DAY : NIGHT,
+    fg = logo === 'sun' ? [255, 255, 255] : [228, 231, 238];
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      let covered = 0,
+        glyph = 0;
+      for (let sy = 0; sy < samples; sy++)
+        for (let sx = 0; sx < samples; sx++) {
+          const px = ((x + (sx + 0.5) / samples) * 32) / size,
+            py = ((y + (sy + 0.5) / samples) * 32) / size;
+          if ((px - 16) ** 2 + (py - 16) ** 2 > 14.72 ** 2) continue;
+          covered++;
+          if (
+            logo === 'sun'
+              ? sun(px, py, size)
+              : (px - 15.9976) ** 2 + (py - 16.0224) ** 2 <= 7.04 ** 2 &&
+                (px - 20.0719) ** 2 + (py - 11.9481) ** 2 > 5.44 ** 2
+          )
+            glyph++;
+        }
+      if (!covered) continue;
+      const i = (y * size + x) * 4;
+      for (let k = 0; k < 3; k++)
+        pixels[i + k] = Math.round((fg[k] * glyph + bg[k] * (covered - glyph)) / covered);
+      pixels[i + 3] = Math.round((255 * covered) / (samples * samples));
+    }
   return pixels;
 }
 
@@ -103,8 +171,10 @@ function dib(size, pixels) {
 }
 
 /** An .ico file: DIB images below 256 px, PNG at 256 px. */
-export function ico(sizes) {
-  const images = sizes.map((size) => (size >= 256 ? png(size, draw(size)) : dib(size, draw(size))));
+export function ico(logo, sizes) {
+  const images = sizes.map((size) =>
+    size >= 256 ? png(size, draw(logo, size)) : dib(size, draw(logo, size)),
+  );
   const header = Buffer.alloc(6 + 16 * sizes.length);
   header.writeUInt16LE(1, 2); // type: icon
   header.writeUInt16LE(sizes.length, 4);
@@ -122,10 +192,16 @@ export function ico(sizes) {
   return Buffer.concat([header, ...images]);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+export function files() {
+  return {
+    'icon.ico': ico(FIXED, SIZES),
+    '32x32.png': png(32, draw(FIXED, 32)),
+    '128x128.png': png(128, draw(FIXED, 128)),
+    'sun.ico': ico('sun', RUNTIME_SIZES),
+    'moon.ico': ico('moon', RUNTIME_SIZES),
+  };
+}
+if (isMain(import.meta.url)) {
   mkdirSync(OUT, { recursive: true });
-  writeFileSync(join(OUT, 'icon.ico'), ico([16, 20, 24, 32, 40, 48, 64, 256]));
-  writeFileSync(join(OUT, '32x32.png'), png(32, draw(32)));
-  writeFileSync(join(OUT, '128x128.png'), png(128, draw(128)));
-  console.log(`icons written to ${OUT}`);
+  for (const [name, bytes] of Object.entries(files())) writeFileSync(join(OUT, name), bytes);
 }

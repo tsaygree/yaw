@@ -1,5 +1,6 @@
 //! The tray (DESIGN.md §9.4): its model, built from each engine report without Tauri types, and the
 //! Tauri glue that shows it, routes its menu into the engine's inbox and shows notifications.
+use crate::logo;
 use crate::runner::Update;
 use std::sync::{Mutex, PoisonError};
 use tauri::image::Image;
@@ -313,14 +314,17 @@ const TRAY_ID: &str = "yaw";
 
 /// What the tray shows now, and the configuration of the last snapshot.
 struct Shown {
+    logo_theme: Theme,
     view: View,
     config: Option<Config>,
 }
 
 /// The tray's managed state. `shown` is locked only on the main thread.
 struct TrayState {
-    normal: Option<Image<'static>>,
-    dotted: Option<Image<'static>>,
+    light: Image<'static>,
+    dark: Image<'static>,
+    light_dotted: Image<'static>,
+    dark_dotted: Image<'static>,
     identity: String,
     open_settings: fn(&AppHandle) -> tauri::Result<()>,
     shown: Mutex<Shown>,
@@ -340,11 +344,25 @@ pub fn create(
     open_settings: fn(&AppHandle) -> tauri::Result<()>,
     window_open: fn(&AppHandle) -> bool,
 ) -> tauri::Result<Tray> {
-    let normal = app.default_window_icon().map(|icon| icon.clone().to_owned());
-    let dotted = normal.as_ref().map(|icon| {
-        let (width, height) = (icon.width(), icon.height());
-        Image::new_owned(with_warning_dot(icon.rgba(), width, height), width, height)
-    });
+    let start_theme = crate::bridge::app_theme();
+    app.manage(logo::Logos::new(start_theme));
+    let wanted = yaw_windows::window_icon::sizes().0;
+    let light = logo::picture(Theme::Light, wanted)
+        .ok_or_else(|| tauri::Error::Io(std::io::Error::other("invalid embedded logo")))?;
+    let dark = logo::picture(Theme::Dark, wanted)
+        .ok_or_else(|| tauri::Error::Io(std::io::Error::other("invalid embedded logo")))?;
+    let light_dotted = Image::new_owned(
+        with_warning_dot(&light.rgba, light.size, light.size),
+        light.size,
+        light.size,
+    );
+    let dark_dotted = Image::new_owned(
+        with_warning_dot(&dark.rgba, dark.size, dark.size),
+        dark.size,
+        dark.size,
+    );
+    let light = Image::new_owned(light.rgba, light.size, light.size);
+    let dark = Image::new_owned(dark.rgba, dark.size, dark.size);
     let identifier = app.config().identifier.clone();
     let identity = match identity(std::env::current_exe().ok().as_deref(), || {
         register_with_icon(folder, |icon| {
@@ -373,15 +391,19 @@ pub fn create(
                 on_left_click(tray.app_handle());
             }
         });
-    if let Some(icon) = &normal {
-        builder = builder.icon(icon.clone());
-    }
+    builder = builder.icon(match start_theme {
+        Theme::Light => light.clone(),
+        Theme::Dark => dark.clone(),
+    });
     app.manage(TrayState {
-        normal,
-        dotted,
+        light,
+        dark,
+        light_dotted,
+        dark_dotted,
         identity,
         open_settings,
         shown: Mutex::new(Shown {
+            logo_theme: start_theme,
             view: start,
             config: None,
         }),
@@ -411,13 +433,16 @@ struct Reporter {
 
 impl crate::runner::Report for Reporter {
     fn update(&mut self, update: Update) {
+        let next_theme = logo::theme(&update);
         let next = view(Some(&update));
         let config = match update {
             Update::Snapshot(snapshot) => Some(snapshot.config),
             Update::Stopped => None,
         };
         let app = self.app.clone();
-        let _ = self.app.run_on_main_thread(move || apply(&app, next, config));
+        let _ = self
+            .app
+            .run_on_main_thread(move || apply(&app, next, config, next_theme));
     }
 
     fn window_open(&mut self) -> bool {
@@ -512,7 +537,7 @@ fn on_left_click(app: &AppHandle) {
 }
 
 /// Show `next` on the tray, changing only what differs (main thread).
-fn apply(app: &AppHandle, next: View, config: Option<Config>) {
+fn apply(app: &AppHandle, next: View, config: Option<Config>, next_theme: Option<Theme>) {
     let Some(state) = app.try_state::<TrayState>() else {
         return;
     };
@@ -520,20 +545,28 @@ fn apply(app: &AppHandle, next: View, config: Option<Config>) {
     if config.is_some() {
         shown.config = config;
     }
+    let logo_theme = next_theme.unwrap_or(shown.logo_theme);
+    if logo_theme != shown.logo_theme {
+        logo::show(app, logo_theme);
+    }
+    if (logo_theme != shown.logo_theme || next.warning != shown.view.warning)
+        && let Some(tray) = app.tray_by_id(TRAY_ID)
+    {
+        let icon = match (logo_theme, next.warning) {
+            (Theme::Light, false) => &state.light,
+            (Theme::Dark, false) => &state.dark,
+            (Theme::Light, true) => &state.light_dotted,
+            (Theme::Dark, true) => &state.dark_dotted,
+        };
+        let _ = tray.set_icon(Some(icon.clone()));
+    }
+    shown.logo_theme = logo_theme;
     if next == shown.view {
         return;
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         if next.tooltip != shown.view.tooltip {
             let _ = tray.set_tooltip(Some(&next.tooltip));
-        }
-        if next.warning != shown.view.warning {
-            let icon = if next.warning {
-                &state.dotted
-            } else {
-                &state.normal
-            };
-            let _ = tray.set_icon(icon.clone());
         }
         if next.menu != shown.view.menu
             && let Ok(menu) = build_menu(app, &next.menu)

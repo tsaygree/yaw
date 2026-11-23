@@ -1457,8 +1457,14 @@ Other platforms get a picker in their own style when they're added; the logic st
   " · {n} problems" when there are problems (the count words come from the core). Before the
   engine's first report it says "YAW"; after the panic limit, "YAW stopped because of an internal
   error".
-- **Icon:** YAW's icon; while there is a problem, or after YAW stopped, it gets a red warning dot
-  in its lower-right corner.
+- **Icon:** follows the snapshot's "On now" theme, including manual switches and pauses: a white sun
+  on yellow for Light, a gray-white crescent on deep blue for Dark. Before the first snapshot it uses
+  the Windows app theme. The settings window's small title-bar and big taskbar/Alt+Tab icons switch
+  with the tray on the main thread. A problem adds the existing red warning dot in the lower-right
+  corner; after YAW stops, the last logo stays with the dot. Icons use dedicated sizes selected at
+  system DPI; Windows rescales them on other monitor scales or after a scale change.
+  The exe, shortcuts, Settings > Apps, installer, uninstaller and notifications keep the fixed split-circle
+  icon, selected by one generator parameter. Notification identity registration is unchanged.
 - **Click** opens settings; after YAW stopped it opens the menu instead.
 - **Right-click** opens the menu:
 
@@ -1800,3 +1806,4 @@ v0.1 (M4).
 | 2026-11-22 | Settings' "Recent images" list (§11 item 2): YAW leaves it as Windows keeps it, so YAW's pictures show there and can push out the user's own. YAW doesn't restore the user's entries through the undocumented `BackgroundHistoryPath0-4` values, which a Windows update could change or ignore; the README's Windows limits say so. This replaces "accepted for v1" in the 2026-11-13 risk test 2 row (maintainer decision). |
 | 2026-11-22 | After YAW restores the user's Windows slideshow, it advances the slideshow once on every connected display, by monitor ID (maintainer decision), so no display keeps the picture it had (the saved one, the saved color or YAW's) until the slideshow's next change, which can be a day away. This skips one picture on each display. Advancing is best effort and never fails the restore: the slideshow is already running and confirmed, and a display whose advance fails changes at its next change. |
 | 2026-11-22 | The installer is Tauri's NSIS per-user installer with one hooks file, using Tauri's default folder, which is YAW's own folder. The uninstaller removes the start-with-Windows value and the notification identity, and YAW's folder only when "Delete the application data" is ticked, because Tauri's GUI upgrade runs the old uninstaller without update mode. The installer downloads nothing. |
+| 2026-11-23 | The tray and settings window icons follow the snapshot badge theme, including manual and paused states; startup uses the Windows app theme. Dedicated small and big pictures are installed together on the main thread, and stopped keeps the last logo with its warning dot. Fixed places (exe, shortcuts, Settings > Apps, installer, uninstaller and notifications) use the split circle. Icon selection uses system DPI; Windows rescales at other scales. |

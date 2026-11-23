@@ -306,7 +306,12 @@ pub fn open<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "the settings window's state is not managed",
         ))),
         Some(bridge) => {
-            let window = window(app, bridge.webview_folder().to_path_buf(), app_theme()).build()?;
+            let window = crate::logo::prepare(
+                app,
+                window(app, bridge.webview_folder().to_path_buf(), app_theme()),
+            )?
+            .build()?;
+            crate::logo::attach(&window);
             let native = app.try_state::<Arc<dyn Native>>();
             let backdrop = apply_backdrop(&window, native.as_ref().map(|state| state.inner().as_ref()));
             let handle = app.clone();

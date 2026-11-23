@@ -49,3 +49,6 @@ pub fn start(
         apartment: ComApartment::enter,
     })
 }
+
+#[cfg(windows)]
+pub mod logo;

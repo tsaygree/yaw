@@ -43,3 +43,6 @@ pub mod clipboard;
 pub mod dialog;
 #[cfg(windows)]
 pub mod settings;
+
+#[cfg(windows)]
+pub mod window_icon;

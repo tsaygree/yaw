@@ -60,6 +60,10 @@ node scripts/check.mjs list    # all steps; any step can also be run by name
   cargo-deny cargo-llvm-cov` and `rustup component add llvm-tools-preview`; gitleaks is optional
   locally (CI always runs it).
 
+The Windows-only `app-build-arm64` and `installer-arm64` steps need
+`rustup target add aarch64-pc-windows-msvc` and Visual Studio ARM64 C++ tools. They belong to
+neither `dev` nor `gate`; the Release workflow runs them to build the ARM64 installer.
+
 ## Tests
 
 - Behaviour is tested in the core, against the fakes, test first (DESIGN.md §4.7).
@@ -123,6 +127,7 @@ The repository is private now and will be public later, so it is public-ready fr
 ## Push
 
 - Never push without the maintainer's approval in the current conversation.
+- Never push version tags: they start a release, and only the maintainer pushes them.
 - Push only your branch. `main` moves only by the approved fast-forward merge above.
 - Never force-push, never rewrite pushed history.
 - Before pushing, check the new commits' messages and diffs for local paths and machine names (the

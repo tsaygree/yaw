@@ -17,6 +17,7 @@ import { capture, isMain, ROOT } from './lib.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const CI = Boolean(process.env.CI);
+export const ARM64 = 'aarch64-pc-windows-msvc';
 const UI = join(ROOT, 'ui');
 
 // Tools installed with rustup or cargo install may not be on PATH in an already-open terminal.
@@ -46,6 +47,17 @@ const cargo = (...args) => ({ command: 'cargo', args });
 const crates = WINDOWS ? ['--workspace'] : ['-p', 'yaw-core', '-p', 'yaw-windows'];
 const has = (command, args) =>
   spawnSync(command, args, { env, windowsHide: true, stdio: 'ignore' }).status === 0;
+
+function needsArm64() {
+  const r = spawnSync('rustup', ['target', 'list', '--installed'], {
+    env,
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  return r.status === 0 && r.stdout.split(/\r?\n/).includes(ARM64)
+    ? null
+    : `the Rust target ${ARM64} (rustup target add ${ARM64})`;
+}
 
 export const STEPS = {
   guardrails: {
@@ -105,6 +117,44 @@ export const STEPS = {
         cwd: ROOT,
       },
       node('check-installer.mjs', '--rendered'),
+    ],
+  },
+  'app-build-arm64': {
+    what: 'ARM64 release build (needs ui-build and Visual Studio ARM64 C++ tools)',
+    windowsOnly: true,
+    needs: needsArm64,
+    run: () => [
+      cargo(
+        'build',
+        '-p',
+        'yaw',
+        '--release',
+        '--locked',
+        '--features',
+        'custom-protocol',
+        '--target',
+        ARM64,
+      ),
+    ],
+  },
+  'installer-arm64': {
+    what: 'ARM64 NSIS installer and generated-script architecture check (needs app-build-arm64)',
+    windowsOnly: true,
+    needs: needsArm64,
+    run: () => [
+      {
+        ...uiTool('@tauri-apps/cli', 'tauri', [
+          'bundle',
+          '--bundles',
+          'nsis',
+          '--no-sign',
+          '--ci',
+          '--target',
+          ARM64,
+        ]),
+        cwd: ROOT,
+      },
+      node('check-installer.mjs', '--rendered', '--target', ARM64),
     ],
   },
   'npm-audit': {

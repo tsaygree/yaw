@@ -6,7 +6,7 @@
 // the Rust code uses. With --rendered, after the installer step has bundled: Tauri's generated NSIS
 // script still includes the hook and provides what it relies on.
 // Fixed executable, installer and uninstaller icons use icons/icon.ico.
-// Usage: node scripts/check-installer.mjs [--rendered]
+// Usage: node scripts/check-installer.mjs [--rendered [--target <Windows target triple>]]
 import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { isMain, ROOT, readJson, report } from './lib.mjs';
@@ -177,7 +177,7 @@ export function checkNames(sources) {
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Findings for Tauri's generated installer.nsi: it still includes the hook and provides what it relies on. */
-export function checkRendered(text, identifier) {
+export function checkRendered(text, identifier, expectedArch) {
   const t = String(text ?? '').replace(/^﻿/, '');
   const review = '; review src-tauri/installer/hooks.nsh';
   const rules = [
@@ -217,6 +217,12 @@ export function checkRendered(text, identifier) {
     ]);
   }
   const findings = rules.filter(([re]) => !re.test(t)).map(([, what]) => `generated installer.nsi: ${what}`);
+  if (
+    expectedArch !== undefined &&
+    !new RegExp(`^!define ARCH "${escapeRegExp(expectedArch)}"[ \\t]*\\r?$`, 'm').test(t)
+  ) {
+    findings.push(`generated installer.nsi: ARCH must be "${expectedArch}"`);
+  }
 
   const lines = t.split(/\r?\n/);
   const start = lines.findIndex((line) => /^\s*Section\s+Uninstall\s*$/.test(line));
@@ -230,21 +236,55 @@ export function checkRendered(text, identifier) {
 }
 
 /** Where Tauri's bundler writes the generated NSIS script for this machine's architecture. */
-export function renderedPath(arch = process.arch) {
+function targetArch(target) {
+  if (target === 'aarch64-pc-windows-msvc') return 'arm64';
+  if (target === 'x86_64-pc-windows-msvc') return 'x64';
+  throw new Error('unsupported target');
+}
+
+export function renderedPath(arch = process.arch, target) {
+  if (target !== undefined) {
+    const expectedArch = targetArch(target);
+    return join(ROOT, 'target', target, 'release', 'nsis', expectedArch, 'installer.nsi');
+  }
   return join(ROOT, 'target', 'release', 'nsis', arch === 'arm64' ? 'arm64' : 'x64', 'installer.nsi');
 }
 
 const readIfExists = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined);
 
 function main() {
+  const args = process.argv.slice(2);
+  let target;
+  let rendered = false;
+  const usage = [];
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--rendered' && !rendered) rendered = true;
+    else if (args[i] === '--target') {
+      if (target !== undefined || !args[i + 1] || args[i + 1].startsWith('--')) {
+        usage.push('--target needs exactly one value');
+        break;
+      }
+      target = args[++i];
+      try {
+        targetArch(target);
+      } catch {
+        usage.push('--target: unsupported target');
+      }
+    } else usage.push('usage: --rendered [--target <Windows target triple>]');
+  }
+  if (target !== undefined && !rendered) usage.push('--target requires --rendered');
+  if (usage.length) {
+    report('installer', usage);
+    return;
+  }
   const conf = readJson(join(ROOT, 'src-tauri', 'tauri.conf.json'));
-  if (process.argv.includes('--rendered')) {
-    const path = renderedPath();
+  if (rendered) {
+    const path = renderedPath(process.arch, target);
     const text = readIfExists(path);
     const findings =
       text === undefined
         ? [`${relative(ROOT, path).split(sep).join('/')}: missing (build it with the installer step)`]
-        : checkRendered(text, conf.identifier);
+        : checkRendered(text, conf.identifier, target === undefined ? undefined : targetArch(target));
     report('installer (generated script)', findings);
     return;
   }

@@ -56,6 +56,7 @@ ones turn up.
 | Windows' slideshow, when an app starts it again, keeps each display's current picture until its next change, and advancing it without naming a display moves only the display due to change next. | After restoring your slideshow, YAW advances it once on every display, so each shows one of your slideshow's pictures at once; this skips the picture each display would have shown next. |
 | Windows keeps its own records about an app that ran: Task Manager's startup switch, notification settings and history, tray icon settings. | YAW never writes them, and its uninstaller leaves them. |
 | Windows takes the exe, shortcut, installer, Settings > Apps and notification icons from fixed pictures; a notification identity keeps the icon it first knew. System icon metrics use system DPI, so Windows rescales on another monitor scale or after a scale change. | YAW switches its tray and window's small and big icons with the current theme and keeps the split circle elsewhere. It selects dedicated sizes at system DPI; per-monitor icon refresh is not implemented. Pinned-taskbar presentation remains a manual check. |
+| Windows may warn about or block unsigned downloads, including through Smart App Control when enabled. | Installers remain unsigned until code signing for the public release; review them before use. |
 
 ## Requirements
 
@@ -76,7 +77,28 @@ node scripts/check.mjs ui-build app-build installer   # also the NSIS installer,
 
 The installer step's first run downloads NSIS into the Tauri CLI's cache.
 
+To cross-build ARM64, also install Visual Studio's ARM64 C++ tools, then run:
+
+```
+rustup target add aarch64-pc-windows-msvc
+node scripts/check.mjs ui-build app-build-arm64 installer-arm64
+```
+
+The ARM64 steps belong to neither `dev` nor `gate`. The installer is in
+`target/aarch64-pc-windows-msvc/release/bundle/nsis`; runtime testing needs an ARM64 PC.
+
 The rules for contributors and agents are in [AGENTS.md](AGENTS.md).
+
+## Releases
+
+The version lives in the `yaw` package in `Cargo.toml`. A maintainer tags a commit on main
+with `v<version>` and pushes that tag. The Release workflow checks the version and main
+ancestry, builds `YAW_<version>_x64-setup.exe` and `YAW_<version>_arm64-setup.exe`, and creates
+a draft release. The maintainer reviews the installers and publishes the draft. Agents never
+push version tags. A manual workflow run is a dry run that produces workflow artifacts only.
+
+These builds are unsigned: Windows may warn or block them, including Smart App Control when
+enabled. Code signing remains required before the public release.
 
 ## Privacy
 

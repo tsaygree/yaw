@@ -618,8 +618,16 @@ YAW writes no logs. A problem is state, not a log line.
   @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome, and the Tauri CLI
   `@tauri-apps/cli`, build only: it packages the installer), and a new dependency
   needs a stated reason in its PR; GitHub Actions pinned to exact commits with read-only
-  permissions and no secrets in PR jobs; gitleaks and a privacy script; Dependabot monthly,
-  grouped.
+  permissions and no secrets in any workflow; only `release.yml` may grant job-level
+  `contents: write`, to its tag-only draft job, which checks out no code. Release builds use
+  no caches. The repository-format workflow checker accepts only a restricted block-YAML subset;
+  unsupported structural syntax is a finding, and actionlint checks GitHub syntax. It checks decoded
+  scalar values, rejects every secrets-context reference (including whole-context expressions and
+  implicit `if` expressions), and distinguishes expression code from quoted string literals. The
+  writing job is limited to pinned remote actions and run steps, with no reusable workflow, container,
+  service or local action; its permissions are checked regardless of key order. These format and
+  permission checks do not establish that a remote action is safe or sandbox arbitrary run commands.
+  Gitleaks and a privacy script check repository content; Dependabot runs monthly, grouped.
 
 ### 4.7 Tests and guardrails
 
@@ -659,16 +667,24 @@ The screenshots never go into the repository (§8).
 | Core logic is tested | Line coverage of `yaw-core` ≥ 90%; cargo-mutants at milestones | CI; milestones |
 | No network, licenses, known vulnerabilities | cargo-deny, npm audit | CI |
 | Nothing private in the repo | Privacy script (home paths, emails, keys, pipeline files) + gitleaks | CI |
-| Actions pinned to exact commits | Script over every `uses:` | CI |
+| Actions pinned to exact commits; restricted YAML subset; read-only root permissions; no secrets context; only release job contents writes; writing job limited to pinned remote actions and run steps, no checkout or release caches | Repository-format workflow checker over decoded values, quote-aware expressions, keys, permissions, triggers and every `uses:`; actionlint checks GitHub syntax | CI |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
 | The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script | Every cycle (guardrails); release gate (installer build) |
 
 **CI layout:** a Linux job (core, UI, guardrails, privacy) and a Windows job (full build,
-Windows-layer tests, Tauri build), both on every pull request and every push to `main`; one
+Windows-layer tests, Tauri app and NSIS installer build), both on every pull request and every push to `main`; one
 combined **CI gate** check. Every check runs through `scripts/check.mjs` (groups `dev` and
 `gate`), the same script developers and agents run locally. Details of the workflow around it
-are in [ROADMAP.md](ROADMAP.md). The release gate also builds the NSIS installer (step `installer`); CI does
-not yet (the release workflow, ROADMAP phase 6).
+are in [ROADMAP.md](ROADMAP.md). Both the release gate and Windows CI build and check the NSIS installer (step `installer`).
+
+The release workflow builds x64 and ARM64 installers on Windows. A version tag starts a draft
+release containing both installers, after checking that the stable tag equals `v` plus the yaw
+package version and that the commit belongs to `origin/main`. Its separate writing job downloads
+only this run's artifacts and creates a draft for maintainer review. A manual run builds workflow
+artifacts only. Agents never push version tags. Local `app-build-arm64` and `installer-arm64`
+steps are outside both `dev` and `gate`; they need the Rust ARM64 target and Visual Studio ARM64
+C++ tools. ARM64 runtime validation needs an ARM64 PC. Builds are unsigned until code signing
+for the public release; Windows may warn or block them, including Smart App Control when enabled.
 
 ### 4.8 Repository layout
 
@@ -681,7 +697,7 @@ yaw/
 ├─ ui/                     # SolidJS + TypeScript + Vite
 │  └─ src/contract/generated/   # TypeScript generated from Rust (committed)
 ├─ scripts/                # guardrail and privacy checks
-├─ .github/                # CI workflows, Dependabot
+├─ .github/                # CI and release workflows, Dependabot
 ├─ design/
 │  └─ mockup/index.html    # clickable UI mockup (visual reference)
 └─ docs/
@@ -1807,3 +1823,4 @@ v0.1 (M4).
 | 2026-11-22 | After YAW restores the user's Windows slideshow, it advances the slideshow once on every connected display, by monitor ID (maintainer decision), so no display keeps the picture it had (the saved one, the saved color or YAW's) until the slideshow's next change, which can be a day away. This skips one picture on each display. Advancing is best effort and never fails the restore: the slideshow is already running and confirmed, and a display whose advance fails changes at its next change. |
 | 2026-11-22 | The installer is Tauri's NSIS per-user installer with one hooks file, using Tauri's default folder, which is YAW's own folder. The uninstaller removes the start-with-Windows value and the notification identity, and YAW's folder only when "Delete the application data" is ticked, because Tauri's GUI upgrade runs the old uninstaller without update mode. The installer downloads nothing. |
 | 2026-11-23 | The tray and settings window icons follow the snapshot badge theme, including manual and paused states; startup uses the Windows app theme. Dedicated small and big pictures are installed together on the main thread, and stopped keeps the last logo with its warning dot. Fixed places (exe, shortcuts, Settings > Apps, installer, uninstaller and notifications) use the split circle. Icon selection uses system DPI; Windows rescales at other scales. |
+| 2026-11-23 | Version tags on main build x64 and ARM64 per-user installers into a draft release for maintainer review; manual runs produce workflow artifacts only. Only the isolated release job has contents write permission; no workflow uses secrets and release builds use no caches. Local ARM64 builds require the Rust target and Visual Studio ARM64 C++ tools, and stay outside dev/gate. Builds remain unsigned until code signing for the public release. |

@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: NSIS statements use ${...} as plain text.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -482,4 +483,113 @@ test('the guardrails step runs the installer check', async () => {
       ),
     'guardrails run scripts/check-installer.mjs',
   );
+});
+
+const ARM64_TARGET = 'aarch64-pc-windows-msvc';
+const X64_TARGET = 'x86_64-pc-windows-msvc';
+
+test('rendered installer paths follow cross-target architecture instead of the host', async () => {
+  const { renderedPath } = await import('../check-installer.mjs');
+  assert.equal(
+    renderedPath('x64', ARM64_TARGET),
+    join(ROOT, 'target', ARM64_TARGET, 'release', 'nsis', 'arm64', 'installer.nsi'),
+  );
+  assert.equal(
+    renderedPath('arm64', X64_TARGET),
+    join(ROOT, 'target', X64_TARGET, 'release', 'nsis', 'x64', 'installer.nsi'),
+  );
+  assert.equal(renderedPath('x64'), join(ROOT, 'target', 'release', 'nsis', 'x64', 'installer.nsi'));
+  assert.equal(renderedPath('arm64'), join(ROOT, 'target', 'release', 'nsis', 'arm64', 'installer.nsi'));
+  assert.throws(() => renderedPath('x64', 'i686-pc-windows-msvc'), /unsupported target/);
+  assert.throws(() => renderedPath('x64', '../../outside'), /unsupported target/);
+});
+
+test('generated installer checks require the requested architecture', async () => {
+  const { checkRendered } = await import('../check-installer.mjs');
+  const id = 'app.yaw.desktop';
+  // RENDERED with an ARCH define after its include.
+  const withArch = (arch, eol = '\n') =>
+    [...RENDERED_LINES.slice(0, 2), `!define ARCH "${arch}"`, ...RENDERED_LINES.slice(2)].join(eol);
+  one(checkRendered(withArch('x64'), id, 'arm64'), /ARCH.*arm64/);
+  assert.deepEqual(checkRendered(withArch('arm64'), id, 'arm64'), []);
+  assert.deepEqual(checkRendered(withArch('x64'), id, 'x64'), []);
+  one(checkRendered(RENDERED, id, 'arm64'), /ARCH.*arm64/);
+  one(checkRendered(withArch('arm64'), id, 'x64'), /ARCH.*x64/);
+  one(checkRendered(withArch('arm64ec'), id, 'arm64'), /ARCH.*arm64/);
+  assert.deepEqual(checkRendered(`﻿${withArch('arm64', '\r\n')}`, id, 'arm64'), []);
+  // Without an expected architecture, the ARCH define is not checked.
+  assert.deepEqual(checkRendered(withArch('x64'), id), []);
+  assert.deepEqual(checkRendered(RENDERED, id), []);
+});
+
+test('ARM64 build and installer steps use the cross target outside both groups', async () => {
+  const { ARM64, STEPS, GROUPS } = await import('../check.mjs');
+  assert.ok(STEPS['app-build-arm64'], 'check.mjs has an app-build-arm64 step');
+  assert.ok(STEPS['installer-arm64'], 'check.mjs has an installer-arm64 step');
+  assert.equal(ARM64, ARM64_TARGET);
+  for (const name of ['app-build-arm64', 'installer-arm64']) {
+    assert.equal(STEPS[name].windowsOnly, true, `${name} is Windows only`);
+    assert.equal(typeof STEPS[name].needs, 'function', `${name} checks for the Rust target`);
+    assert.equal(typeof STEPS[name].what, 'string');
+  }
+
+  const build = STEPS['app-build-arm64'].run();
+  assert.equal(build.length, 1);
+  assert.equal(build[0].command, 'cargo');
+  assert.deepEqual(build[0].args, [
+    'build',
+    '-p',
+    'yaw',
+    '--release',
+    '--locked',
+    '--features',
+    'custom-protocol',
+    '--target',
+    ARM64_TARGET,
+  ]);
+
+  const commands = STEPS['installer-arm64'].run();
+  assert.equal(commands.length, 2);
+  const [bundleCommand, rendered] = commands;
+  if (bundleCommand.missing) {
+    assert.match(bundleCommand.missing, /@tauri-apps\/cli/);
+  } else {
+    assert.equal(bundleCommand.command, process.execPath);
+    assert.match(bundleCommand.args[0], /[\\/]@tauri-apps[\\/]cli[\\/]tauri\.js$/);
+    assert.deepEqual(bundleCommand.args.slice(1), [
+      'bundle',
+      '--bundles',
+      'nsis',
+      '--no-sign',
+      '--ci',
+      '--target',
+      ARM64_TARGET,
+    ]);
+    assert.equal(bundleCommand.cwd, ROOT);
+  }
+  assert.deepEqual(rendered, {
+    command: process.execPath,
+    args: [join('scripts', 'check-installer.mjs'), '--rendered', '--target', ARM64_TARGET],
+  });
+
+  for (const name of ['app-build-arm64', 'installer-arm64']) {
+    assert.ok(!GROUPS.dev.includes(name), `the dev group does not run ${name}`);
+    assert.ok(!GROUPS.gate.includes(name), `the gate does not run ${name}`);
+  }
+  assert.equal(GROUPS.gate.length, 15);
+});
+
+test('installer CLI rejects malformed or unsupported cross targets', () => {
+  const script = join(ROOT, 'scripts', 'check-installer.mjs');
+  const cli = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: ROOT, encoding: 'utf8' });
+  const rejected = (args, re) => {
+    const r = cli(...args);
+    assert.equal(r.status, 1, `${args.join(' ')}: exit status\n${r.stderr}`);
+    assert.match(r.stderr, re, args.join(' '));
+    assert.doesNotMatch(r.stderr, /^\s+at /m, `${args.join(' ')}: an uncaught stack trace`);
+  };
+  rejected(['--rendered', '--target', 'not-a-windows-target'], /unsupported target/);
+  rejected(['--rendered', '--target'], /--target/);
+  rejected(['--rendered', '--target', ARM64_TARGET, '--target', ARM64_TARGET], /--target/);
+  rejected(['--target', ARM64_TARGET], /--target/);
 });

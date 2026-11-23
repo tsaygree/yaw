@@ -58,7 +58,7 @@ jobs:
           ui-lint ui-typecheck ui-test ui-build npm-audit secrets clean-tree
 
   windows:
-    name: Windows (workspace, app build)
+    name: Windows (workspace, app and installer build)
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -74,7 +74,7 @@ jobs:
         run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: node scripts/check.mjs ui-install
-      - run: node scripts/check.mjs rust-lint rust-test ui-build app-build clean-tree
+      - run: node scripts/check.mjs rust-lint rust-test ui-build app-build installer clean-tree
 
   gate:
     name: CI gate

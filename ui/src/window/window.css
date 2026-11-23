@@ -5,9 +5,16 @@
   z-index: 3;
 }
 
-/* A problem line's button, and the lines as a setting row. */
+/* A problem line: its text, then its button beside it, or under it at the text's left edge when it doesn't fit
+   (the gap only counts between items on one line). And the lines as a setting row. */
+.problems li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
 .problems .btn {
-  margin: 2px 0 2px 8px;
+  margin: 2px 0;
 }
 .row:has(> .problems) {
   min-height: 0;

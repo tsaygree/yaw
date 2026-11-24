@@ -3,7 +3,6 @@
 // committed and current. The PNG and ICO files are decoded here, independently of the generator; expected
 // colours, coordinates and size lists are literals written here. Pixel coordinates are (x, y).
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -304,9 +303,11 @@ test('runtime ICOs contain every dedicated size as DIB pixels of its logo', asyn
   }
 });
 
-test('fixed assets follow the parameter and preserve the legacy split drawing', async () => {
+test('fixed assets follow the chosen F1 split drawing', async () => {
   const { FIXED, SIZES, draw } = await import('../make-icons.mjs');
   assert.ok(['sun', 'moon', 'split'].includes(FIXED), 'FIXED selects one logo');
+  assert.equal(FIXED, 'split', 'FIXED is the F1 split');
+  assert.deepEqual(pixel(draw('split', 32), 32, 11, 11), WHITE, 'split 32: F1 sun core (11, 11)');
   assert.deepEqual(SIZES, FIXED_SIZES, 'SIZES');
 
   const entries = decodeIco(icon('icon.ico'), 'icon.ico');
@@ -327,18 +328,201 @@ test('fixed assets follow the parameter and preserve the legacy split drawing', 
     assert.equal(decoded.size, n, `${name}: size`);
     samePixels(decoded.rgba, draw(FIXED, n), name);
   }
+});
 
-  const sha256 = (pixels) => createHash('sha256').update(Buffer.from(pixels)).digest('hex');
-  assert.equal(
-    sha256(draw('split', 32)),
-    'daf1e3987fc5e69effc6658b4fc04448799647a3fd527b3ee165c788b0fcb327',
-    'split 32: the legacy drawing',
-  );
-  assert.equal(
-    sha256(draw('split', 128)),
-    'b1817291026c061047a9c1180466339b8bd5ee38457231e11842e198cc325b93',
-    'split 128: the legacy drawing',
-  );
+// F1, the fixed icon: the diagonal split circle with a sun in its yellow half and a crescent in its blue half.
+// Pixel-snapped symbols at 16 px (both) and 20 px (sun); the reference geometry from 24 px.
+
+/** The 16 px sun: core, then its four two-pixel bars. */
+const F1_SUN_16 = [
+  [5, 5],
+  [6, 5],
+  [5, 6],
+  [6, 6],
+  [5, 3],
+  [6, 3],
+  [5, 8],
+  [6, 8],
+  [3, 5],
+  [3, 6],
+  [8, 5],
+  [8, 6],
+];
+/** The 16 px crescent. */
+const F1_MOON_16 = [
+  [9, 8],
+  [8, 9],
+  [8, 10],
+  [9, 10],
+  [8, 11],
+  [9, 11],
+  [10, 11],
+  [11, 11],
+  [12, 11],
+  [9, 12],
+  [10, 12],
+  [11, 12],
+];
+/** The 20 px sun, every pixel. */
+const F1_SUN_20 = [
+  [6, 3],
+  [7, 3],
+  [6, 5],
+  [7, 5],
+  [3, 6],
+  [5, 6],
+  [6, 6],
+  [7, 6],
+  [8, 6],
+  [10, 6],
+  [3, 7],
+  [5, 7],
+  [6, 7],
+  [7, 7],
+  [8, 7],
+  [10, 7],
+  [6, 8],
+  [7, 8],
+  [6, 10],
+  [7, 10],
+];
+
+test('fixed F1 matches the reference and keeps round split fields', async () => {
+  const { draw } = await import('../make-icons.mjs');
+  // A pixel of each field: [yellow, blue].
+  const fields = {
+    16: [
+      [2, 7],
+      [13, 7],
+    ],
+    20: [
+      [3, 9],
+      [16, 10],
+    ],
+    24: [
+      [4, 15],
+      [19, 15],
+    ],
+    32: [
+      [6, 20],
+      [26, 20],
+    ],
+    40: [
+      [8, 25],
+      [33, 25],
+    ],
+    48: [
+      [9, 30],
+      [39, 30],
+    ],
+    64: [
+      [13, 41],
+      [53, 41],
+    ],
+    128: [
+      [26, 82],
+      [106, 82],
+    ],
+    256: [
+      [52, 164],
+      [212, 164],
+    ],
+  };
+  for (const n of FIXED_SIZES) {
+    const split = draw('split', n);
+    assert.equal(split.length, n * n * 4, `split ${n}: RGBA length`);
+    for (const [x, y] of [...corners(n), [0, Math.floor(n / 4)]]) {
+      assert.equal(pixel(split, n, x, y)[3], 0, `split ${n}: (${x}, ${y}) outside the circle is transparent`);
+    }
+    const [yellow, blue] = fields[n];
+    assert.deepEqual(pixel(split, n, ...yellow), YELLOW, `split ${n}: yellow field (${yellow.join(', ')})`);
+    assert.deepEqual(pixel(split, n, ...blue), BLUE, `split ${n}: blue field (${blue.join(', ')})`);
+  }
+
+  // From 24 px: [sun, crescent, bite].
+  const symbols = [
+    [24, [8, 8], [13, 16], [16, 14]],
+    [32, [11, 11], [18, 22], [22, 19]],
+    [40, [14, 14], [23, 28], [28, 24]],
+    [48, [17, 17], [27, 33], [33, 29]],
+    [64, [23, 23], [37, 45], [45, 39]],
+    [128, [46, 46], [74, 90], [90, 78]],
+    [256, [92, 92], [148, 180], [180, 156]],
+  ];
+  for (const [n, sun, crescent, bite] of symbols) {
+    const split = draw('split', n);
+    assert.deepEqual(pixel(split, n, ...sun), WHITE, `split ${n}: F1 sun core (${sun.join(', ')})`);
+    assert.deepEqual(pixel(split, n, ...crescent), GLYPH, `split ${n}: F1 crescent (${crescent.join(', ')})`);
+    assert.deepEqual(pixel(split, n, ...bite), BLUE, `split ${n}: F1 crescent bite (${bite.join(', ')})`);
+  }
+
+  // At 256 px each of the eight rays, and the top ray once more.
+  const split = draw('split', 256);
+  for (const [x, y] of [
+    [124, 89],
+    [114, 114],
+    [89, 124],
+    [64, 114],
+    [54, 89],
+    [64, 64],
+    [89, 54],
+    [114, 64],
+    [89, 44],
+  ]) {
+    assert.deepEqual(pixel(split, 256, x, y), WHITE, `split 256: F1 sun ray (${x}, ${y})`);
+  }
+});
+
+test('fixed F1 symbols are crisp at 16px', async () => {
+  const { draw } = await import('../make-icons.mjs');
+  const split = draw('split', 16);
+  for (const [x, y] of F1_SUN_16) {
+    assert.deepEqual(pixel(split, 16, x, y), WHITE, `split 16: crisp sun (${x}, ${y})`);
+  }
+  for (const [x, y] of F1_MOON_16) {
+    assert.deepEqual(pixel(split, 16, x, y), GLYPH, `split 16: crisp crescent (${x}, ${y})`);
+  }
+  for (const [x, y] of [
+    [5, 4],
+    [6, 4],
+    [4, 5],
+    [4, 6],
+    [7, 5],
+    [7, 6],
+    [5, 7],
+    [6, 7],
+  ]) {
+    assert.deepEqual(pixel(split, 16, x, y), YELLOW, `split 16: gap around the sun (${x}, ${y})`);
+  }
+});
+
+test('fixed F1 has a crisp 20px sun and a reference crescent', async () => {
+  const { draw } = await import('../make-icons.mjs');
+  const split = draw('split', 20);
+  for (const [x, y] of F1_SUN_20) {
+    assert.deepEqual(pixel(split, 20, x, y), WHITE, `split 20: crisp sun (${x}, ${y})`);
+  }
+  for (const [x, y] of [
+    [6, 4],
+    [7, 4],
+    [4, 6],
+    [4, 7],
+    [9, 6],
+    [9, 7],
+    [6, 9],
+    [7, 9],
+  ]) {
+    assert.deepEqual(pixel(split, 20, x, y), YELLOW, `split 20: gap around the sun (${x}, ${y})`);
+  }
+  for (const [x, y] of [
+    [11, 12],
+    [11, 13],
+    [12, 13],
+    [12, 14],
+    [13, 14],
+  ]) {
+    assert.deepEqual(pixel(split, 20, x, y), GLYPH, `split 20: crescent (${x}, ${y})`);
+  }
 });
 
 test('all generated icon files are committed and current', async () => {

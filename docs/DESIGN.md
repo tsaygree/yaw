@@ -1480,7 +1480,8 @@ Other platforms get a picker in their own style when they're added; the logic st
   corner; after YAW stops, the last logo stays with the dot. Icons use dedicated sizes selected at
   system DPI; Windows rescales them on other monitor scales or after a scale change.
   The exe, shortcuts, Settings > Apps, installer, uninstaller and notifications keep the fixed split-circle
-  icon, selected by one generator parameter. Notification identity registration is unchanged.
+  icon with a small sun in its yellow half and a crescent in its blue half, selected by one generator
+  parameter. Notification identity registration is unchanged.
 - **Click** opens settings; after YAW stopped it opens the menu instead.
 - **Right-click** opens the menu:
 
@@ -1824,3 +1825,4 @@ v0.1 (M4).
 | 2026-11-22 | The installer is Tauri's NSIS per-user installer with one hooks file, using Tauri's default folder, which is YAW's own folder. The uninstaller removes the start-with-Windows value and the notification identity, and YAW's folder only when "Delete the application data" is ticked, because Tauri's GUI upgrade runs the old uninstaller without update mode. The installer downloads nothing. |
 | 2026-11-23 | The tray and settings window icons follow the snapshot badge theme, including manual and paused states; startup uses the Windows app theme. Dedicated small and big pictures are installed together on the main thread, and stopped keeps the last logo with its warning dot. Fixed places (exe, shortcuts, Settings > Apps, installer, uninstaller and notifications) use the split circle. Icon selection uses system DPI; Windows rescales at other scales. |
 | 2026-11-23 | Version tags on main build x64 and ARM64 per-user installers into a draft release for maintainer review; manual runs produce workflow artifacts only. Only the isolated release job has contents write permission; no workflow uses secrets and release builds use no caches. Local ARM64 builds require the Rust target and Visual Studio ARM64 C++ tools, and stay outside dev/gate. Builds remain unsigned until code signing for the public release. |
+| 2026-11-24 | Fixed icon: the diagonal split circle carries a white sun in its yellow half and a pale crescent in its blue half. The 16px sun and crescent and the 20px sun are pixel-snapped for legibility; from 24px the symbols use the exact reference geometry. Theme-following tray and window logos stay unchanged (maintainer decision). |

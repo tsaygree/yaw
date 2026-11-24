@@ -1,4 +1,7 @@
-// Generates fixed and theme-following icons from one drawing source.
+// Generates theme-following sun/moon logos and the fixed split circle with both symbols.
+// FIXED selects the drawing for places Windows cannot switch with the theme.
+// Run node scripts/make-icons.mjs to write icon.ico, 32x32.png, 128x128.png,
+// sun.ico and moon.ico in src-tauri/icons.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,32 +15,80 @@ export const RUNTIME_SIZES = [16, 20, 24, 32, 40, 48, 64, 128];
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'src-tauri', 'icons');
 const DAY = [255, 200, 61];
 const NIGHT = [30, 58, 138];
-const SAMPLES = 4; // 4x4 supersampling per pixel for smooth edges
 
-/** RGBA pixels (row-major, top-down) of the icon at size x size. */
+// Fixed-icon glyphs use whole output pixels at the smallest sizes.
+function fixedSunPixel(x, y, size) {
+  if (size === 16)
+    return (
+      ((x === 5 || x === 6) && (y === 3 || y === 5 || y === 6 || y === 8)) ||
+      ((x === 3 || x === 8) && (y === 5 || y === 6))
+    );
+  return (
+    (x >= 6 && x < 8 && ((y >= 5 && y < 9) || y === 3 || y === 10)) ||
+    (y >= 6 && y < 8 && ((x >= 5 && x < 9) || x === 3 || x === 10))
+  );
+}
+function fixedMoonPixel(x, y) {
+  return (
+    (y === 8 && x === 9) ||
+    (y === 9 && x === 8) ||
+    (y === 10 && (x === 8 || x === 9)) ||
+    (y === 11 && x >= 8 && x <= 12) ||
+    (y === 12 && x >= 9 && x <= 11)
+  );
+}
+
+/** RGBA pixels (row-major, top-down) of the fixed split circle with sun and crescent. */
 function split(size) {
   const pixels = new Uint8Array(size * size * 4);
-  const r = size * 0.46;
-  const c = size / 2;
+  const samples = 8;
+  const rays = Array.from({ length: 8 }, (_, k) => {
+    const angle = (k * Math.PI) / 4;
+    return [
+      11.2 + 3.7 * Math.cos(angle),
+      11.2 + 3.7 * Math.sin(angle),
+      11.2 + 5.1 * Math.cos(angle),
+      11.2 + 5.1 * Math.sin(angle),
+    ];
+  });
+  const inSun = (x, y) =>
+    (x - 11.2) ** 2 + (y - 11.2) ** 2 <= 2.5 ** 2 ||
+    rays.some(([ax, ay, bx, by]) => {
+      const dx = bx - ax,
+        dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+      return (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2 <= 0.6 ** 2;
+    });
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let day = 0;
-      let night = 0;
-      for (let sy = 0; sy < SAMPLES; sy++) {
-        for (let sx = 0; sx < SAMPLES; sx++) {
-          const px = x + (sx + 0.5) / SAMPLES - c;
-          const py = y + (sy + 0.5) / SAMPLES - c;
-          if (px * px + py * py > r * r) continue;
-          // The split runs from top right to bottom left; day is the upper-left half.
-          if (px + py < 0) day++;
-          else night++;
+      let covered = 0;
+      const rgb = [0, 0, 0];
+      for (let sy = 0; sy < samples; sy++) {
+        for (let sx = 0; sx < samples; sx++) {
+          const px = ((x + (sx + 0.5) / samples) * 32) / size;
+          const py = ((y + (sy + 0.5) / samples) * 32) / size;
+          if ((px - 16) ** 2 + (py - 16) ** 2 > 14.72 ** 2) continue;
+          covered++;
+          const sunGlyph = size <= 20 ? fixedSunPixel(x, y, size) : inSun(px, py);
+          const moonGlyph =
+            size === 16
+              ? fixedMoonPixel(x, y)
+              : (px - 20.8) ** 2 + (py - 20.8) ** 2 <= 4.3 ** 2 &&
+                (px - 23.29) ** 2 + (py - 18.31) ** 2 > 3.32 ** 2;
+          const colour = sunGlyph
+            ? [255, 255, 255]
+            : moonGlyph
+              ? [228, 231, 238]
+              : px + py < 32
+                ? DAY
+                : NIGHT;
+          for (let k = 0; k < 3; k++) rgb[k] += colour[k];
         }
       }
-      const covered = day + night;
-      const i = (y * size + x) * 4;
       if (!covered) continue;
-      for (let k = 0; k < 3; k++) pixels[i + k] = Math.round((DAY[k] * day + NIGHT[k] * night) / covered);
-      pixels[i + 3] = Math.round((255 * covered) / (SAMPLES * SAMPLES));
+      const i = (y * size + x) * 4;
+      for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(rgb[k] / covered);
+      pixels[i + 3] = Math.round((255 * covered) / (samples * samples));
     }
   }
   return pixels;

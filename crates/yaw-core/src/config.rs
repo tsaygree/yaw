@@ -1,6 +1,6 @@
 //! Versioned configuration and its pure, per-setting recovery reader (DESIGN.md §7).
 
-use std::{fmt, path::PathBuf, str::FromStr};
+use std::{collections::BTreeMap, fmt, path::PathBuf, str::FromStr};
 
 use jiff::civil::Time;
 use serde::{Deserialize, Serialize, Serializer};
@@ -8,8 +8,9 @@ use serde_json::{Map, Value};
 use ts_rs::TS;
 
 use crate::appearance::{Color, Fit, Theme};
+use crate::state::DisplayKey;
 
-pub const CONFIG_VERSION: u64 = 1;
+pub const CONFIG_VERSION: u64 = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +19,7 @@ pub struct Config {
     pub schedule: Schedule,
     pub light: ThemeSettings,
     pub dark: ThemeSettings,
+    pub displays: BTreeMap<DisplayKey, DisplaySettings>,
     pub recent_colors: Vec<Color>,
 }
 
@@ -89,6 +91,44 @@ impl Serialize for TimeOfDay {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeSettings {
+    pub background: Background,
+    pub spread: SlideshowSpread,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct SlideshowSpread {
+    pub picture_slideshow: Spread,
+    pub color_slideshow: Spread,
+}
+
+impl Default for SlideshowSpread {
+    fn default() -> Self {
+        Self {
+            picture_slideshow: Spread::Different,
+            color_slideshow: Spread::Same,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum Spread {
+    Same,
+    Different,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplaySettings {
+    pub name: Option<String>,
+    pub light: Option<DisplayTheme>,
+    pub dark: Option<DisplayTheme>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayTheme {
     pub background: Background,
 }
 
@@ -227,6 +267,7 @@ impl Default for Config {
             schedule: Schedule::default(),
             light: ThemeSettings::defaults(Theme::Light),
             dark: ThemeSettings::defaults(Theme::Dark),
+            displays: BTreeMap::new(),
             recent_colors: Vec::new(),
         }
     }
@@ -236,6 +277,7 @@ impl ThemeSettings {
     pub fn defaults(theme: Theme) -> Self {
         Self {
             background: Background::defaults(theme),
+            spread: SlideshowSpread::default(),
         }
     }
 }
@@ -294,11 +336,11 @@ impl Config {
         };
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
         let root = serde_json::from_slice::<Value>(bytes);
-        let Ok(Value::Object(object)) = root else {
+        let Ok(Value::Object(mut object)) = root else {
             return LoadedConfig::defaults(LoadOutcome::SetAside(SetAsideReason::Unreadable));
         };
-        match dispatch_version(&object) {
-            Ok(()) => read_v1(&object),
+        match dispatch_version(&mut object) {
+            Ok(()) => read_v2(&object),
             Err(reason) => LoadedConfig::defaults(LoadOutcome::SetAside(reason)),
         }
     }
@@ -315,11 +357,25 @@ impl LoadedConfig {
 }
 
 /// The single version/migration boundary, before any per-setting validation.
-fn dispatch_version(object: &Map<String, Value>) -> Result<(), SetAsideReason> {
+fn dispatch_version(object: &mut Map<String, Value>) -> Result<(), SetAsideReason> {
     match object.get("version").and_then(Value::as_u64) {
         Some(CONFIG_VERSION) => Ok(()),
+        Some(1) => {
+            migrate_v1(object);
+            Ok(())
+        }
         Some(version) if version > CONFIG_VERSION => Err(SetAsideReason::Newer { version }),
         _ => Err(SetAsideReason::Unreadable),
+    }
+}
+
+/// Discard only fields that were unknown in v1, before applying v2 defaults.
+fn migrate_v1(object: &mut Map<String, Value>) {
+    object.remove("displays");
+    for key in ["light", "dark"] {
+        if let Some(theme) = object.get_mut(key).and_then(Value::as_object_mut) {
+            theme.remove("spread");
+        }
     }
 }
 
@@ -410,7 +466,7 @@ impl Reader<'_> {
     }
 }
 
-fn read_v1(object: &Map<String, Value>) -> LoadedConfig {
+fn read_v2(object: &Map<String, Value>) -> LoadedConfig {
     let defaults = Config::default();
     let mut problems = Vec::new();
     let mut reader = Reader {
@@ -423,6 +479,7 @@ fn read_v1(object: &Map<String, Value>) -> LoadedConfig {
         schedule: reader.container("schedule", defaults.schedule, read_schedule),
         light: reader.container("light", defaults.light, read_theme),
         dark: reader.container("dark", defaults.dark, read_theme),
+        displays: reader.container("displays", defaults.displays, read_displays),
         recent_colors: reader.colors("recentColors"),
     };
     LoadedConfig {
@@ -461,7 +518,51 @@ fn parse_time(value: &Value) -> Option<TimeOfDay> {
 fn read_theme(reader: &mut Reader<'_>, defaults: ThemeSettings) -> ThemeSettings {
     ThemeSettings {
         background: reader.container("background", defaults.background, read_background),
+        spread: reader.container("spread", defaults.spread, |r, d| SlideshowSpread {
+            picture_slideshow: r.leaf("pictureSlideshow", d.picture_slideshow),
+            color_slideshow: r.leaf("colorSlideshow", d.color_slideshow),
+        }),
     }
+}
+
+fn read_displays(
+    reader: &mut Reader<'_>,
+    mut displays: BTreeMap<DisplayKey, DisplaySettings>,
+) -> BTreeMap<DisplayKey, DisplaySettings> {
+    for (key, value) in reader.object {
+        let escaped = key.replace('~', "~0").replace('/', "~1");
+        let Some(object) = value.as_object().filter(|_| !key.is_empty()) else {
+            reader.invalid(&escaped);
+            continue;
+        };
+        let mut entry = Reader {
+            object,
+            pointer: format!("{}/{escaped}", reader.pointer),
+            problems: reader.problems,
+        };
+        let settings = DisplaySettings {
+            name: entry.field("name", None, |value| match value {
+                Value::Null => Some(None),
+                Value::String(text) if !text.is_empty() => Some(Some(text.clone())),
+                _ => None,
+            }),
+            light: read_display_theme(&mut entry, "light", Theme::Light),
+            dark: read_display_theme(&mut entry, "dark", Theme::Dark),
+        };
+        displays.insert(DisplayKey(key.clone()), settings);
+    }
+    displays
+}
+
+fn read_display_theme(reader: &mut Reader<'_>, key: &str, theme: Theme) -> Option<DisplayTheme> {
+    if reader.object.get(key).is_none_or(Value::is_null) {
+        return None;
+    }
+    reader.container(key, None, |r, _| {
+        Some(DisplayTheme {
+            background: r.container("background", Background::defaults(theme), read_background),
+        })
+    })
 }
 
 fn read_background(reader: &mut Reader<'_>, defaults: Background) -> Background {

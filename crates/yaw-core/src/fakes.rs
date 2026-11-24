@@ -9,14 +9,16 @@ use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
 use crate::interfaces::{
-    Autostart, Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile, SystemTheme, Wallpaper,
-    WebpDecoder,
+    Autostart, DisplayNames, Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile,
+    SystemTheme, Wallpaper, WebpDecoder,
 };
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
 /// An interface operation, used to select a failure queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
+    /// Read connected display names.
+    DisplayNames,
     /// Apply a theme.
     ApplyTheme,
     /// List displays.
@@ -54,6 +56,8 @@ pub enum Op {
 /// An owned snapshot of one interface call's arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
+    /// Connected-display names query.
+    DisplayNames,
     /// Requested theme.
     ApplyTheme(Theme),
     /// Connected-display query.
@@ -105,6 +109,7 @@ impl Call {
     /// Return the operation selecting this call's script.
     pub fn op(&self) -> Op {
         match self {
+            Self::DisplayNames => Op::DisplayNames,
             Self::ApplyTheme(_) => Op::ApplyTheme,
             Self::Displays => Op::Displays,
             Self::Current => Op::Current,
@@ -212,6 +217,7 @@ impl SystemTheme for FakeSystemTheme {
 pub struct FakeWallpaper {
     log: CallLog,
     desktop: Rc<RefCell<OwnBackground>>,
+    names: Rc<RefCell<BTreeMap<DisplayKey, String>>>,
 }
 
 impl FakeWallpaper {
@@ -220,6 +226,7 @@ impl FakeWallpaper {
         Self {
             log: log.clone(),
             desktop: Rc::new(RefCell::new(desktop)),
+            names: Rc::new(RefCell::new(BTreeMap::new())),
         }
     }
 
@@ -233,6 +240,11 @@ impl FakeWallpaper {
         *self.desktop.borrow_mut() = desktop;
     }
 
+    /// Replace reported names without logging; disconnected names remain stored.
+    pub fn set_names(&self, names: BTreeMap<DisplayKey, String>) {
+        *self.names.borrow_mut() = names;
+    }
+
     fn change_picture(&self, display: &DisplayKey, picture: Option<PathBuf>) -> Result<(), Failure> {
         let mut desktop = self.desktop.borrow_mut();
         let current = desktop
@@ -242,6 +254,20 @@ impl FakeWallpaper {
         *current = picture;
         desktop.rotation = None;
         Ok(())
+    }
+}
+
+impl DisplayNames for FakeWallpaper {
+    fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure> {
+        self.log.record(Call::DisplayNames)?;
+        let desktop = self.desktop.borrow();
+        Ok(self
+            .names
+            .borrow()
+            .iter()
+            .filter(|(key, _)| desktop.pictures.contains_key(*key))
+            .map(|(key, name)| (key.clone(), name.clone()))
+            .collect())
     }
 }
 

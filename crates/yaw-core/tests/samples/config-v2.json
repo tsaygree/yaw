@@ -1,0 +1,140 @@
+{
+  "version": 2,
+  "startWithWindows": true,
+  "schedule": {
+    "lightStart": "08:00",
+    "darkStart": "17:00"
+  },
+  "light": {
+    "background": {
+      "source": "picture",
+      "mode": "slideshow",
+      "picture": {
+        "path": null,
+        "fit": "fill",
+        "fill": "#FFFFFF"
+      },
+      "pictureSlideshow": {
+        "folder": "C:\\Users\\<you>\\Pictures\\Day",
+        "includeSubfolders": false,
+        "intervalMinutes": 1,
+        "shuffle": false,
+        "fit": "fill",
+        "fill": "#FFFFFF"
+      },
+      "color": {
+        "value": "#FFFFFF"
+      },
+      "colorSlideshow": {
+        "colors": [],
+        "intervalMinutes": 5,
+        "shuffle": false
+      }
+    },
+    "spread": {
+      "pictureSlideshow": "same",
+      "colorSlideshow": "same"
+    }
+  },
+  "dark": {
+    "background": {
+      "source": "color",
+      "mode": "slideshow",
+      "picture": {
+        "path": null,
+        "fit": "fill",
+        "fill": "#000000"
+      },
+      "pictureSlideshow": {
+        "folder": null,
+        "includeSubfolders": false,
+        "intervalMinutes": 5,
+        "shuffle": false,
+        "fit": "fill",
+        "fill": "#000000"
+      },
+      "color": {
+        "value": "#000000"
+      },
+      "colorSlideshow": {
+        "colors": [
+          "#1E3A8A",
+          "#4C4A48",
+          "#000000",
+          "#5C4033"
+        ],
+        "intervalMinutes": 2,
+        "shuffle": false
+      }
+    },
+    "spread": {
+      "pictureSlideshow": "different",
+      "colorSlideshow": "same"
+    }
+  },
+  "displays": {
+    "2a1dd6d28adb6963": {
+      "name": "OLED 27″",
+      "light": {
+        "background": {
+          "source": "picture",
+          "mode": "slideshow",
+          "picture": {
+            "path": null,
+            "fit": "fill",
+            "fill": "#FFFFFF"
+          },
+          "pictureSlideshow": {
+            "folder": "C:\\Users\\<you>\\Pictures\\HDR",
+            "includeSubfolders": false,
+            "intervalMinutes": 1,
+            "shuffle": true,
+            "fit": "fill",
+            "fill": "#FFFFFF"
+          },
+          "color": {
+            "value": "#FFFFFF"
+          },
+          "colorSlideshow": {
+            "colors": [],
+            "intervalMinutes": 5,
+            "shuffle": false
+          }
+        }
+      },
+      "dark": null
+    },
+    "4836e6590b867877": {
+      "name": null,
+      "light": null,
+      "dark": {
+        "background": {
+          "source": "color",
+          "mode": "single",
+          "picture": {
+            "path": null,
+            "fit": "fill",
+            "fill": "#000000"
+          },
+          "pictureSlideshow": {
+            "folder": null,
+            "includeSubfolders": false,
+            "intervalMinutes": 5,
+            "shuffle": false,
+            "fit": "fill",
+            "fill": "#000000"
+          },
+          "color": {
+            "value": "#102030"
+          },
+          "colorSlideshow": {
+            "colors": [],
+            "intervalMinutes": 5,
+            "shuffle": false
+          }
+        }
+      }
+    }
+  },
+  "recentColors": []
+}

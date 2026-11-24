@@ -929,10 +929,10 @@ fn config_file_outcomes_replace_notice_and_clear_stale_values() {
     assert_eq!(problems.take_notifications(false), Vec::new());
 
     // Newer: the same file check, updated without a second notification.
-    let loaded = load(r#"{"version":2}"#);
+    let loaded = load(r#"{"version":3}"#);
     assert_eq!(
         loaded.outcome,
-        LoadOutcome::SetAside(SetAsideReason::Newer { version: 2 })
+        LoadOutcome::SetAside(SetAsideReason::Newer { version: 3 })
     );
     reconcile(&mut problems, &loaded);
     assert_eq!(
@@ -948,7 +948,7 @@ fn config_file_outcomes_replace_notice_and_clear_stale_values() {
 
     // A newer file seen first is a new appearance.
     let mut fresh = Problems::default();
-    reconcile(&mut fresh, &load(r#"{"version":2}"#));
+    reconcile(&mut fresh, &load(r#"{"version":3}"#));
     assert_eq!(shown(&fresh), vec![Problem::ConfigFromNewerYaw]);
     assert_eq!(fresh.take_notifications(false), vec![Problem::ConfigFromNewerYaw]);
     assert_eq!(fresh.take_notifications(false), Vec::new());

@@ -88,182 +88,177 @@ fn literal_background(theme: yaw_core::appearance::Theme) -> yaw_core::config::B
     }
 }
 
-/// The first-run configuration, written out here.
+/// The first-run configuration, written out here. Settings that version 1 files do not have keep
+/// their defaults; tests/config_v2.rs writes those out.
 fn literal_defaults() -> yaw_core::config::Config {
     use yaw_core::appearance::Theme;
-    use yaw_core::config::{Config, Schedule, ThemeSettings};
-    Config {
+    use yaw_core::config::{Config, Schedule};
+    let mut config = Config {
         start_with_windows: true,
         schedule: Schedule {
             light_start: time(7, 0),
             dark_start: time(19, 0),
         },
-        light: ThemeSettings {
-            background: literal_background(Theme::Light),
-        },
-        dark: ThemeSettings {
-            background: literal_background(Theme::Dark),
-        },
         recent_colors: vec![],
-    }
+        ..Config::default()
+    };
+    config.light.background = literal_background(Theme::Light);
+    config.dark.background = literal_background(Theme::Dark);
+    config
 }
 
-/// The configuration in tests/samples/config-v1.json (the DESIGN.md §7 example).
+/// The configuration in tests/samples/config-v1.json (the DESIGN.md §7 example). Settings that
+/// version 1 files do not have keep their defaults.
 fn sample_config() -> yaw_core::config::Config {
     use std::path::PathBuf;
     use yaw_core::appearance::{Color, Fit};
     use yaw_core::config::{
         Background, ColorSlideshow, Config, Mode, Picture, PictureSlideshow, Schedule, SingleColor, Source,
-        ThemeSettings,
     };
-    Config {
+    let mut config = Config {
         start_with_windows: true,
         schedule: Schedule {
             light_start: time(8, 0),
             dark_start: time(17, 0),
         },
-        light: ThemeSettings {
-            background: Background {
-                source: Source::Picture,
-                mode: Mode::Slideshow,
-                picture: Picture {
-                    path: None,
-                    fit: Fit::Fill,
-                    fill: Color::WHITE,
-                },
-                picture_slideshow: PictureSlideshow {
-                    folder: Some(PathBuf::from("C:\\Users\\<you>\\Pictures\\Day")),
-                    include_subfolders: false,
-                    interval_minutes: interval(1),
-                    shuffle: false,
-                    fit: Fit::Fill,
-                    fill: Color::WHITE,
-                },
-                color: SingleColor { value: Color::WHITE },
-                color_slideshow: ColorSlideshow {
-                    colors: vec![],
-                    interval_minutes: interval(5),
-                    shuffle: false,
-                },
-            },
-        },
-        dark: ThemeSettings {
-            background: Background {
-                source: Source::Color,
-                mode: Mode::Slideshow,
-                picture: Picture {
-                    path: None,
-                    fit: Fit::Fill,
-                    fill: Color::BLACK,
-                },
-                picture_slideshow: PictureSlideshow {
-                    folder: None,
-                    include_subfolders: false,
-                    interval_minutes: interval(5),
-                    shuffle: false,
-                    fit: Fit::Fill,
-                    fill: Color::BLACK,
-                },
-                color: SingleColor { value: Color::BLACK },
-                color_slideshow: ColorSlideshow {
-                    colors: vec![
-                        Color::rgb(0x1E, 0x3A, 0x8A),
-                        Color::rgb(0x4C, 0x4A, 0x48),
-                        Color::BLACK,
-                        Color::rgb(0x5C, 0x40, 0x33),
-                    ],
-                    interval_minutes: interval(2),
-                    shuffle: false,
-                },
-            },
-        },
         recent_colors: vec![],
-    }
+        ..Config::default()
+    };
+    config.light.background = Background {
+        source: Source::Picture,
+        mode: Mode::Slideshow,
+        picture: Picture {
+            path: None,
+            fit: Fit::Fill,
+            fill: Color::WHITE,
+        },
+        picture_slideshow: PictureSlideshow {
+            folder: Some(PathBuf::from("C:\\Users\\<you>\\Pictures\\Day")),
+            include_subfolders: false,
+            interval_minutes: interval(1),
+            shuffle: false,
+            fit: Fit::Fill,
+            fill: Color::WHITE,
+        },
+        color: SingleColor { value: Color::WHITE },
+        color_slideshow: ColorSlideshow {
+            colors: vec![],
+            interval_minutes: interval(5),
+            shuffle: false,
+        },
+    };
+    config.dark.background = Background {
+        source: Source::Color,
+        mode: Mode::Slideshow,
+        picture: Picture {
+            path: None,
+            fit: Fit::Fill,
+            fill: Color::BLACK,
+        },
+        picture_slideshow: PictureSlideshow {
+            folder: None,
+            include_subfolders: false,
+            interval_minutes: interval(5),
+            shuffle: false,
+            fit: Fit::Fill,
+            fill: Color::BLACK,
+        },
+        color: SingleColor { value: Color::BLACK },
+        color_slideshow: ColorSlideshow {
+            colors: vec![
+                Color::rgb(0x1E, 0x3A, 0x8A),
+                Color::rgb(0x4C, 0x4A, 0x48),
+                Color::BLACK,
+                Color::rgb(0x5C, 0x40, 0x33),
+            ],
+            interval_minutes: interval(2),
+            shuffle: false,
+        },
+    };
+    config
 }
 
 /// A valid configuration in which every setting differs from its default, with distinct times and
-/// populated lists (with a duplicate), so that every fallback is visible.
+/// populated lists (with a duplicate), so that every fallback is visible. Settings that version 1
+/// files do not have keep their defaults (tests/config_v2.rs covers them).
 fn rich_config() -> yaw_core::config::Config {
     use std::path::PathBuf;
     use yaw_core::appearance::{Color, Fit};
     use yaw_core::config::{
         Background, ColorSlideshow, Config, Mode, Picture, PictureSlideshow, Schedule, SingleColor, Source,
-        ThemeSettings,
     };
-    Config {
+    let mut config = Config {
         start_with_windows: false,
         schedule: Schedule {
             light_start: time(6, 30),
             dark_start: time(20, 15),
-        },
-        light: ThemeSettings {
-            background: Background {
-                source: Source::Picture,
-                mode: Mode::Slideshow,
-                picture: Picture {
-                    path: Some(PathBuf::from("Pictures/Day/morning.png")),
-                    fit: Fit::Center,
-                    fill: Color::rgb(0x12, 0x34, 0x56),
-                },
-                picture_slideshow: PictureSlideshow {
-                    folder: Some(PathBuf::from("Pictures/Day")),
-                    include_subfolders: true,
-                    interval_minutes: interval(30),
-                    shuffle: true,
-                    fit: Fit::Tile,
-                    fill: Color::rgb(0xAB, 0xCD, 0xEF),
-                },
-                color: SingleColor {
-                    value: Color::rgb(0xFE, 0xDC, 0xBA),
-                },
-                color_slideshow: ColorSlideshow {
-                    colors: vec![
-                        Color::rgb(0x11, 0x11, 0x11),
-                        Color::rgb(0x22, 0x22, 0x22),
-                        Color::rgb(0x11, 0x11, 0x11),
-                    ],
-                    interval_minutes: interval(15),
-                    shuffle: true,
-                },
-            },
-        },
-        dark: ThemeSettings {
-            background: Background {
-                source: Source::Color,
-                mode: Mode::Slideshow,
-                picture: Picture {
-                    path: Some(PathBuf::from("Pictures/Night/stars.jpg")),
-                    fit: Fit::Span,
-                    fill: Color::rgb(0x0A, 0x0B, 0x0C),
-                },
-                picture_slideshow: PictureSlideshow {
-                    folder: Some(PathBuf::from("Pictures/Night")),
-                    include_subfolders: true,
-                    interval_minutes: interval(45),
-                    shuffle: true,
-                    fit: Fit::Stretch,
-                    fill: Color::rgb(0x1E, 0x3A, 0x8A),
-                },
-                color: SingleColor {
-                    value: Color::rgb(0x4C, 0x4A, 0x48),
-                },
-                color_slideshow: ColorSlideshow {
-                    colors: vec![
-                        Color::rgb(0x1E, 0x3A, 0x8A),
-                        Color::rgb(0x4C, 0x4A, 0x48),
-                        Color::rgb(0x5C, 0x40, 0x33),
-                    ],
-                    interval_minutes: interval(2),
-                    shuffle: true,
-                },
-            },
         },
         recent_colors: vec![
             Color::rgb(0x01, 0x02, 0x03),
             Color::rgb(0xA0, 0xB0, 0xC0),
             Color::rgb(0x01, 0x02, 0x03),
         ],
-    }
+        ..Config::default()
+    };
+    config.light.background = Background {
+        source: Source::Picture,
+        mode: Mode::Slideshow,
+        picture: Picture {
+            path: Some(PathBuf::from("Pictures/Day/morning.png")),
+            fit: Fit::Center,
+            fill: Color::rgb(0x12, 0x34, 0x56),
+        },
+        picture_slideshow: PictureSlideshow {
+            folder: Some(PathBuf::from("Pictures/Day")),
+            include_subfolders: true,
+            interval_minutes: interval(30),
+            shuffle: true,
+            fit: Fit::Tile,
+            fill: Color::rgb(0xAB, 0xCD, 0xEF),
+        },
+        color: SingleColor {
+            value: Color::rgb(0xFE, 0xDC, 0xBA),
+        },
+        color_slideshow: ColorSlideshow {
+            colors: vec![
+                Color::rgb(0x11, 0x11, 0x11),
+                Color::rgb(0x22, 0x22, 0x22),
+                Color::rgb(0x11, 0x11, 0x11),
+            ],
+            interval_minutes: interval(15),
+            shuffle: true,
+        },
+    };
+    config.dark.background = Background {
+        source: Source::Color,
+        mode: Mode::Slideshow,
+        picture: Picture {
+            path: Some(PathBuf::from("Pictures/Night/stars.jpg")),
+            fit: Fit::Span,
+            fill: Color::rgb(0x0A, 0x0B, 0x0C),
+        },
+        picture_slideshow: PictureSlideshow {
+            folder: Some(PathBuf::from("Pictures/Night")),
+            include_subfolders: true,
+            interval_minutes: interval(45),
+            shuffle: true,
+            fit: Fit::Stretch,
+            fill: Color::rgb(0x1E, 0x3A, 0x8A),
+        },
+        color: SingleColor {
+            value: Color::rgb(0x4C, 0x4A, 0x48),
+        },
+        color_slideshow: ColorSlideshow {
+            colors: vec![
+                Color::rgb(0x1E, 0x3A, 0x8A),
+                Color::rgb(0x4C, 0x4A, 0x48),
+                Color::rgb(0x5C, 0x40, 0x33),
+            ],
+            interval_minutes: interval(2),
+            shuffle: true,
+        },
+    };
+    config
 }
 
 /// The written form of a valid configuration, as a JSON value to change.
@@ -400,7 +395,7 @@ type LeafReset = fn(&mut yaw_core::config::Background, yaw_core::appearance::The
 /// Every object container with its default subtree, written out here.
 fn container_defaults() -> Vec<(String, Reset)> {
     use yaw_core::appearance::Theme;
-    use yaw_core::config::{Config, Schedule, ThemeSettings};
+    use yaw_core::config::{Config, Schedule};
     let mut containers: Vec<(String, Reset)> = vec![
         (
             "/schedule".to_owned(),
@@ -414,17 +409,13 @@ fn container_defaults() -> Vec<(String, Reset)> {
         (
             "/light".to_owned(),
             Box::new(|c: &mut Config| {
-                c.light = ThemeSettings {
-                    background: literal_background(Theme::Light),
-                };
+                c.light.background = literal_background(Theme::Light);
             }),
         ),
         (
             "/dark".to_owned(),
             Box::new(|c: &mut Config| {
-                c.dark = ThemeSettings {
-                    background: literal_background(Theme::Dark),
-                };
+                c.dark.background = literal_background(Theme::Dark);
             }),
         ),
     ];
@@ -501,7 +492,7 @@ fn background_leaf_defaults() -> Vec<(&'static str, LeafReset)> {
 // ---------------------------------------------------------------------------------------------
 
 const DEFAULTS_JSON: &str = r##"{
-  "version": 1,
+  "version": 2,
   "startWithWindows": true,
   "schedule": {
     "lightStart": "07:00",
@@ -532,6 +523,10 @@ const DEFAULTS_JSON: &str = r##"{
         "intervalMinutes": 5,
         "shuffle": false
       }
+    },
+    "spread": {
+      "pictureSlideshow": "different",
+      "colorSlideshow": "same"
     }
   },
   "dark": {
@@ -559,8 +554,13 @@ const DEFAULTS_JSON: &str = r##"{
         "intervalMinutes": 5,
         "shuffle": false
       }
+    },
+    "spread": {
+      "pictureSlideshow": "different",
+      "colorSlideshow": "same"
     }
   },
+  "displays": {},
   "recentColors": []
 }
 "##;
@@ -570,7 +570,7 @@ fn defaults_match_first_run_json() {
     use yaw_core::appearance::Theme;
     use yaw_core::config::{Background, CONFIG_VERSION, Config, Schedule, ThemeSettings};
 
-    assert_eq!(CONFIG_VERSION, 1);
+    assert_eq!(CONFIG_VERSION, 2);
     assert_eq!(Config::default().to_json().unwrap(), DEFAULTS_JSON);
     assert_eq!(Config::default(), literal_defaults());
     assert_eq!(Schedule::default(), literal_defaults().schedule);
@@ -683,14 +683,102 @@ fn interval_accepts_only_supported_minutes() {
 
 const SAMPLE_V1: &[u8] = include_bytes!("samples/config-v1.json");
 
+/// config-v1.json as version 2 writes it: the same settings, each theme's default spread and no
+/// display settings.
+const MIGRATED_V1_JSON: &str = r##"{
+  "version": 2,
+  "startWithWindows": true,
+  "schedule": {
+    "lightStart": "08:00",
+    "darkStart": "17:00"
+  },
+  "light": {
+    "background": {
+      "source": "picture",
+      "mode": "slideshow",
+      "picture": {
+        "path": null,
+        "fit": "fill",
+        "fill": "#FFFFFF"
+      },
+      "pictureSlideshow": {
+        "folder": "C:\\Users\\<you>\\Pictures\\Day",
+        "includeSubfolders": false,
+        "intervalMinutes": 1,
+        "shuffle": false,
+        "fit": "fill",
+        "fill": "#FFFFFF"
+      },
+      "color": {
+        "value": "#FFFFFF"
+      },
+      "colorSlideshow": {
+        "colors": [],
+        "intervalMinutes": 5,
+        "shuffle": false
+      }
+    },
+    "spread": {
+      "pictureSlideshow": "different",
+      "colorSlideshow": "same"
+    }
+  },
+  "dark": {
+    "background": {
+      "source": "color",
+      "mode": "slideshow",
+      "picture": {
+        "path": null,
+        "fit": "fill",
+        "fill": "#000000"
+      },
+      "pictureSlideshow": {
+        "folder": null,
+        "includeSubfolders": false,
+        "intervalMinutes": 5,
+        "shuffle": false,
+        "fit": "fill",
+        "fill": "#000000"
+      },
+      "color": {
+        "value": "#000000"
+      },
+      "colorSlideshow": {
+        "colors": [
+          "#1E3A8A",
+          "#4C4A48",
+          "#000000",
+          "#5C4033"
+        ],
+        "intervalMinutes": 2,
+        "shuffle": false
+      }
+    },
+    "spread": {
+      "pictureSlideshow": "different",
+      "colorSlideshow": "same"
+    }
+  },
+  "displays": {},
+  "recentColors": []
+}
+"##;
+
 #[test]
-fn sample_v1_loads_and_rewrites_identically() {
+fn sample_v1_migrates_to_v2() {
     use yaw_core::config::Config;
 
     let loaded = Config::load(Some(SAMPLE_V1));
     assert_loaded(&loaded, &sample_config(), &[], "sample v1");
-    assert_eq!(loaded.config.to_json().unwrap().as_bytes(), SAMPLE_V1);
-    assert_eq!(sample_config().to_json().unwrap().as_bytes(), SAMPLE_V1);
+    let rewritten = loaded.config.to_json().unwrap();
+    assert_eq!(rewritten, MIGRATED_V1_JSON);
+    assert_eq!(sample_config().to_json().unwrap(), MIGRATED_V1_JSON);
+    assert_loaded(
+        &Config::load(Some(rewritten.as_bytes())),
+        &sample_config(),
+        &[],
+        "sample v1 rewritten",
+    );
 }
 
 #[test]
@@ -802,9 +890,9 @@ fn invalid_versions_are_set_aside_unreadable() {
 fn newer_versions_are_set_aside_before_field_validation() {
     use yaw_core::config::{LoadOutcome, SetAsideReason};
 
-    for (text, version) in [("2", 2), ("3", 3), ("18446744073709551615", u64::MAX)] {
+    for (text, version) in [("3", 3), ("4", 4), ("18446744073709551615", u64::MAX)] {
         let newer = LoadOutcome::SetAside(SetAsideReason::Newer { version });
-        // Settings that would be problems in a version 1 file.
+        // Settings that would be problems in a version 1 or 2 file.
         let invalid = format!(
             r#"{{"version": {text}, "startWithWindows": "x", "schedule": 5,
                 "light": {{"background": {{"source": "video"}}}}, "recentColors": [1]}}"#
@@ -829,6 +917,16 @@ fn version_one_allows_missing_settings() {
         &literal_defaults(),
         &[],
         "version only, LF",
+    );
+}
+
+#[test]
+fn version_two_allows_missing_settings() {
+    assert_loaded(
+        &load_text(r#"{ "version": 2 }"#),
+        &literal_defaults(),
+        &[],
+        "version 2 only",
     );
 }
 
@@ -938,7 +1036,7 @@ fn unknown_keys_are_ignored_at_every_depth() {
 
     // Known names at the wrong depth are unknown there.
     insert_unknown(&mut input, "", "background", json!("broken"));
-    insert_unknown(&mut input, "", "displays", json!([{ "background": "broken" }]));
+    insert_unknown(&mut input, "", "slideshows", json!([{ "background": "broken" }]));
     insert_unknown(&mut input, "/schedule", "background", json!(1));
     insert_unknown(&mut input, "/light", "source", json!(7));
     insert_unknown(&mut input, "/dark/background", "lightStart", json!("x"));

@@ -59,7 +59,14 @@ pub fn dialog(config: &Config, theme: Theme, kind: Dialog) -> DialogSpec {
 /// configured path replaced by a placeholder.
 pub fn details(snapshot: &Snapshot, build: Option<u32>) -> String {
     let mut config = snapshot.config.clone();
-    for bg in [&mut config.light.background, &mut config.dark.background] {
+    let backgrounds = [&mut config.light.background, &mut config.dark.background]
+        .into_iter()
+        .chain(config.displays.values_mut().flat_map(|display| {
+            [&mut display.light, &mut display.dark]
+                .into_iter()
+                .filter_map(|theme| theme.as_mut().map(|theme| &mut theme.background))
+        }));
+    for bg in backgrounds {
         if bg.picture.path.is_some() {
             bg.picture.path = Some(PICTURE_PLACEHOLDER.into());
         }

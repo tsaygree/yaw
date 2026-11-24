@@ -168,7 +168,7 @@ fn broken_config_is_set_aside_before_defaults_are_written() {
 #[test]
 fn newer_config_is_preserved_with_its_own_notice() {
     let world = World::with(&config());
-    let newer = br#"{ "version": 2, "startWithWindows": false }"#;
+    let newer = br#"{ "version": 3, "startWithWindows": false }"#;
     world.put_config_bytes(newer);
     let mut engine = start!(world, at("12:00"));
 

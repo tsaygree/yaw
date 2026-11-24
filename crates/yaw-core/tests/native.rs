@@ -240,7 +240,7 @@ fn details_redacts_all_remembered_paths_and_preserves_snapshot() {
     let parsed: serde_json::Value = serde_json::from_str(json).unwrap();
     let wanted: serde_json::Value = serde_json::from_str(&settings).unwrap();
     assert_eq!(parsed, wanted);
-    assert_eq!(parsed["version"], serde_json::json!(1));
+    assert_eq!(parsed["version"], serde_json::json!(2));
     assert_eq!(
         parsed["light"]["background"]["picture"]["path"],
         serde_json::json!("<picture>")

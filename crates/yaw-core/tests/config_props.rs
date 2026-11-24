@@ -239,10 +239,11 @@ fn background_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::config::
         .boxed()
 }
 
-/// Valid configurations. Light starts before Dark, so the two start times always differ.
+/// Valid configurations. Light starts before Dark, so the two start times always differ. Settings
+/// that version 1 files do not have keep their defaults (tests/config_v2_props.rs generates them).
 fn config_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::config::Config> {
     use proptest::prelude::*;
-    use yaw_core::config::{Config, Schedule, ThemeSettings};
+    use yaw_core::config::{Config, Schedule};
     let schedule = (0u16..1439)
         .prop_flat_map(|light| (Just(light), light + 1..1440))
         .prop_map(|(light, dark)| Schedule {
@@ -256,15 +257,17 @@ fn config_strategy() -> proptest::strategy::BoxedStrategy<yaw_core::config::Conf
         background_strategy(),
         colors_strategy(0),
     )
-        .prop_map(
-            |(start_with_windows, schedule, light, dark, recent_colors)| Config {
+        .prop_map(|(start_with_windows, schedule, light, dark, recent_colors)| {
+            let mut config = Config {
                 start_with_windows,
                 schedule,
-                light: ThemeSettings { background: light },
-                dark: ThemeSettings { background: dark },
                 recent_colors,
-            },
-        )
+                ..Config::default()
+            };
+            config.light.background = light;
+            config.dark.background = dark;
+            config
+        })
         .boxed()
 }
 
@@ -404,7 +407,7 @@ type Reset = Box<dyn Fn(&mut yaw_core::config::Config)>;
 /// Every single setting and container, with its kind and its explicit default.
 fn catalog() -> Vec<(String, Kind, Reset)> {
     use yaw_core::appearance::{Fit, Theme};
-    use yaw_core::config::{Config, Mode, Schedule, Source, ThemeSettings};
+    use yaw_core::config::{Config, Mode, Schedule, Source};
 
     let mut entries: Vec<(String, Kind, Reset)> = vec![
         (
@@ -435,20 +438,12 @@ fn catalog() -> Vec<(String, Kind, Reset)> {
         (
             "/light".into(),
             Kind::Container,
-            Box::new(|c: &mut Config| {
-                c.light = ThemeSettings {
-                    background: literal_background(Theme::Light),
-                }
-            }),
+            Box::new(|c: &mut Config| c.light.background = literal_background(Theme::Light)),
         ),
         (
             "/dark".into(),
             Kind::Container,
-            Box::new(|c: &mut Config| {
-                c.dark = ThemeSettings {
-                    background: literal_background(Theme::Dark),
-                }
-            }),
+            Box::new(|c: &mut Config| c.dark.background = literal_background(Theme::Dark)),
         ),
         (
             "/recentColors".into(),

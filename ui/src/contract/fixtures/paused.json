@@ -32,6 +32,10 @@
           "intervalMinutes": 5,
           "shuffle": false
         }
+      },
+      "spread": {
+        "pictureSlideshow": "different",
+        "colorSlideshow": "same"
       }
     },
     "dark": {
@@ -64,8 +68,13 @@
           "intervalMinutes": 2,
           "shuffle": false
         }
+      },
+      "spread": {
+        "pictureSlideshow": "different",
+        "colorSlideshow": "same"
       }
     },
+    "displays": {},
     "recentColors": []
   },
   "status": {

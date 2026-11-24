@@ -96,7 +96,7 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
 | **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
 | UI contract: path-free commands, pure routing and read-only snapshots | `yaw-core::contract` and `Engine::snapshot` |
-| **Interfaces:** `SystemTheme`, `Wallpaper`, `PictureFolder`, `Store`, `Autostart` | `yaw-core` (traits) |
+| **Interfaces:** `SystemTheme`, `Wallpaper`, `DisplayNames`, `PictureFolder`, `Store`, `Autostart` | `yaw-core` (traits) |
 | Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
 | Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
 | Risk-test commands (ROADMAP phase 1) | `yaw-windows/examples/` |
@@ -118,6 +118,8 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   The Windows layer waits a bounded time for that confirmation and otherwise returns a short-lived
   failure; an OS error does not promise rollback. `Autostart` registers or removes the per-user
   entry that starts YAW at sign-in; removing an absent entry succeeds.
+  `DisplayNames` returns connected displays' reported monitor names keyed by opaque hashes,
+  omitting unnamed displays and exposing no monitor paths or other raw display IDs.
 - **Folder and storage boundaries:** `PictureFolder` scans without extension filtering (the core
   filters), includes descendants only on request, and queries picture existence. Real scans skip
   descendant links/junctions, hidden/system entries and unreadable subfolders, with a depth limit of
@@ -556,7 +558,8 @@ YAW writes no logs. A problem is state, not a log line.
     `panic = "abort"`.
 - **Copy details (F11):** About copies the version, Windows build, current problems and the
   settings with paths replaced by placeholders, to the clipboard, only when clicked. Nothing
-  is written or sent. The pure formatter redacts every set picture and folder in both themes,
+  is written or sent. The pure formatter redacts every set picture and folder in both shared
+  themes and every per-display theme,
   including inactive selections; nulls and all other settings remain. Dialog, clipboard and
   Settings action failures are silent and leave settings unchanged.
 
@@ -1179,10 +1182,13 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
 - **Identity:** a display is recognised by a one-way hash of Windows' monitor path, plus its
   model name for the UI (§8). Plugging a monitor into a different port can make it look
   new; it then uses the shared settings, and its old settings stay listed.
+  Names come from `QueryDisplayConfig` / `DisplayConfigGetDeviceInfo`'s target monitor name,
+  with controls removed and surrounding whitespace trimmed; unavailable or blank names are omitted.
 
 ## 7. Configuration model
 
-`%LocalAppData%\Yaw\config.json`, version 1:
+`%LocalAppData%\Yaw\config.json` is currently written as version 2. This retained historical
+version 1 example shows the original shared settings, which still load:
 
 ```json
 {
@@ -1237,23 +1243,48 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
   supported version. Loaded invalid values are not automatically rewritten, so their problems remain
   until fixed.
 
-**Version 2 (M4)** adds per-display settings and the shared-slideshow option:
+**Version 2** adds per-display settings and the shared-slideshow option. The new fields
+below accompany the unchanged shared background fields (only additions are shown):
 
 ```json
 {
   "version": 2,
-  "light": { "background": { "pictureSlideshow": { "spread": "different" },
-                             "colorSlideshow":   { "spread": "same" } } },
-  "displays": [
-    { "key": "<one-way hash of the Windows monitor path>", "name": "OLED 27″",
+  "light": { "spread": { "pictureSlideshow": "different", "colorSlideshow": "same" } },
+  "dark": { "spread": { "pictureSlideshow": "different", "colorSlideshow": "same" } },
+  "displays": {
+    "<one-way hash of the Windows monitor path>": { "name": "OLED 27″",
       "light": { "background": { "…": "the display's own settings" } },
       "dark": null }
-  ]
+  }
 }
 ```
 
-`null` means the display uses the shared settings for that theme. (Only the new fields are
-shown.)
+`displays` is an object keyed by opaque display keys, written in sorted key order, rather
+than a list with repeated key fields. Shared spread belongs directly to each theme, outside
+its background; own display themes contain only a background. `same` means a shared slideshow
+uses the same picture or color on every participating display; `different` deals different
+items to them. Both themes default to different pictures and the same color. Displays default
+to an empty object. These values are persisted now; applying per-display settings and spread
+in the engine follows separately.
+
+Each display writes `name`, `light`, then `dark`, including explicit nulls. Missing/null names
+mean no reported name; any nonempty string is retained. Missing/null themes mean shared
+settings; an object means own settings, with missing background fields defaulting to that
+theme's white/black defaults, independently of customized shared settings. Invalid names or
+themes fall back independently. Invalid display entries (including empty keys) are dropped;
+an invalid displays container becomes empty. A missing spread defaults quietly; an invalid
+spread container defaults both leaves, while invalid leaves default separately. Only the
+case-sensitive values `same` and `different` are accepted. Problems follow schema order and
+display-key order, with dynamic pointer segments escaping `~` as `~0` and `/` as `~1`.
+
+Version 1 migrates purely in memory: root `displays` and each immediate shared theme's
+`spread` are discarded as formerly unknown fields, then the v2 reader supplies defaults.
+All other values still undergo normal validation. Valid v1 bytes stay on disk through startup
+and external reload; neither loading nor migration rewrites them. The next settings change
+writes version 2, with two-space indentation and one final LF. Versions 1 and 2 load; version
+3 and later are newer and set aside. Older v0.1 YAW treats v2 as newer and sets it aside.
+Runtime state stays version 1. Reset all resets both shared themes including spread and clears
+display settings, retaining startup and recent colors.
 
 `%LocalAppData%\Yaw\state.json` holds runtime state only:
 
@@ -1342,6 +1373,8 @@ the repo can be made public without cleanup.
   name, user name or usage history. Hardware IDs are never stored as they are: per-display
   settings identify a display by a one-way hash of its Windows monitor path, plus the
   monitor's model name for display in the UI. Both stay in `config.json` on this PC.
+  No other raw Windows display IDs, monitor paths, EDID manufacturer/product codes or connector
+  instances are stored or exposed by the display-name interface.
 - **No disk caches:** folder thumbnails and preview images are generated in Rust and kept in
   memory. The only generated images on disk are the drawn per-display pictures (M4, §5.3): one
   file per display, overwritten, because Windows needs a file to show. `icon.png` is a copy of
@@ -1841,3 +1874,4 @@ v0.1 (M4).
 | 2026-11-24 | Fixed icon: the diagonal split circle carries a white sun in its yellow half and a pale crescent in its blue half. The 16px sun and crescent and the 20px sun are pixel-snapped for legibility; from 24px the symbols use the exact reference geometry. Theme-following tray and window logos stay unchanged (maintainer decision). |
 | 2026-11-24 | The settings window continues to start WebView2 on open and end it on close (maintainer decision after measuring). With cached runtime files, median time to first content was 345 ms from Rust's open call in the release probe, and 335 ms from a second process launch in the installed app (315 ms from the solid window appearing): about 0.33 s overall, with about 0.25 s spent starting WebView2 in the probe and about 0.1 s on page load, listener registration, the first snapshot, render and paint. Sampled opens under full processor load took about 0.7 to 1 s; these observations are not upper bounds, and a first open with a cold OS file cache after reboot was not measured. Keeping the window hidden gave content in its first frame on reopen, saving about 0.3 s, but kept about 70 MB of private working set (about 100 MB committed in six observed WebView2 processes) while closed, compared with about 10 MB of private working set for YAW alone. Keeping only a blank webview saved about half as much for nearly the same memory; keeping only the environment object kept no browser process running. Hidden-window retention, prewarming at startup and delayed destruction are declined. The page also stays unchanged: no early first snapshot, static skeleton or lighter first render; listener registration and the first render together measured about 50 ms. The probe used a release build, the real UI and bridge, and fake Windows interfaces; the installed app confirmed the overall open time. |
 | 2026-11-24 | The installer's own key `HKCU\Software\YAW\YAW` (the install folder and the installer's language) stays after an uninstall that keeps the settings, as Tauri's uninstaller leaves it, and goes with them when "Delete the application data" is ticked. It holds no settings, and keeping it lets the next install offer the folder chosen before, as an upgrade does, so it is documented rather than removed in YAW's hook. Every uninstall removes the Settings > Apps uninstall entry. |
+| 2026-11-24 | Config v2 stores shared slideshow spread directly under each theme and display settings in an object keyed by opaque hashes. Defaults are different pictures and the same color; null own themes use shared settings. Pure v1 migration removes only formerly unknown v2 fields and preserves loaded bytes until a settings change. DisplayNames reads sanitized Windows target names, omits unavailable names and exposes only hashed keys; no other raw display IDs are stored. Copy details redacts paths in own themes too. The engine continues applying shared settings until per-display behavior is wired. |

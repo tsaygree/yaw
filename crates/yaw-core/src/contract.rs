@@ -139,8 +139,9 @@ pub fn request(command: Command, config: &Config) -> Request {
         Command::SetStartWithWindows { on } => updated.start_with_windows = on,
         Command::ResetAll => {
             updated.schedule = Schedule::default();
-            updated.light.background = Background::defaults(Theme::Light);
-            updated.dark.background = Background::defaults(Theme::Dark);
+            updated.light = config::ThemeSettings::defaults(Theme::Light);
+            updated.dark = config::ThemeSettings::defaults(Theme::Dark);
+            updated.displays.clear();
         }
         Command::SetBackground { theme, settings, .. } => {
             let bg = background_mut(&mut updated, theme);

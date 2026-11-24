@@ -9,6 +9,7 @@
 //! `system_events` turns Windows' wake, lock, unlock, clock and display messages into engine messages.
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 //! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.
+//! `display` reads monitor model names behind opaque display keys.
 //! `capability` provides a read-only report: HDR support from the Windows build, and whether WIC's WebP decoder works.
 //! `app_identity` registers YAW's per-user notification identity, so Windows shows its notifications (DESIGN.md §9.4).
 //! `backdrop` applies Mica to the settings window (DESIGN.md §9.6).
@@ -24,6 +25,8 @@ pub mod backdrop;
 pub mod capability;
 #[cfg(windows)]
 mod com;
+#[cfg(windows)]
+pub mod display;
 #[cfg(windows)]
 pub mod failure;
 #[cfg(windows)]

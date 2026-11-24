@@ -1,11 +1,20 @@
 //! Pure platform contracts. The engine owns ordering, retry policy and problem text.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
+
+/// Connected displays with a Windows-reported monitor name; unnamed displays are omitted.
+/// Keys are opaque hashes: monitor paths and other raw display IDs never cross this boundary.
+pub trait DisplayNames {
+    fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure>;
+}
 
 /// Whether retrying can help without an external change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

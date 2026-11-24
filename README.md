@@ -58,6 +58,8 @@ ones turn up.
 | Windows keeps its own records about an app that ran: Task Manager's startup switch, notification settings and history, tray icon settings. | YAW never writes them, and its uninstaller leaves them. Unless "Delete the application data" is ticked, the uninstaller also keeps the installer's key `HKCU\Software\YAW\YAW` (the install folder and the installer's language, offered again by the next install) along with your settings. |
 | Windows takes the exe, shortcut, installer, Settings > Apps and notification icons from fixed pictures; a notification identity keeps the icon it first knew. System icon metrics use system DPI, so Windows rescales on another monitor scale or after a scale change. | YAW switches its tray and window's small and big icons with the current theme and keeps the split circle with a small sun in its yellow half and a crescent in its blue half elsewhere. It selects dedicated sizes at system DPI; per-monitor icon refresh is not implemented. |
 | Windows may warn about or block unsigned downloads, including through Smart App Control when enabled. | Installers remain unsigned until code signing for the public release; review them before use. |
+| Windows' monitor path can change when a display moves to another port. | YAW hashes the path for identity; a changed path uses shared settings, while the old display settings stay remembered. |
+| Windows may not report a monitor model name. | YAW omits an unavailable or blank name; the hashed display identity still works. |
 
 ## Requirements
 

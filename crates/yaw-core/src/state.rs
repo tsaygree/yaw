@@ -28,8 +28,9 @@ pub struct State {
 }
 
 /// Opaque display identity; production uses a one-way monitor-path hash (§7, §8).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(transparent)]
+#[ts(type = "string")]
 pub struct DisplayKey(pub String);
 
 /// Shared and display-specific slideshow positions (§6.3, §6.7).

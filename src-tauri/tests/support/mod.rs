@@ -31,7 +31,7 @@ use yaw_core::config::{Background, Config, Interval, Mode, Schedule, Source, Tim
 use yaw_core::contract::{ProblemKind, Snapshot};
 use yaw_core::engine::{Message, Platform};
 use yaw_core::fakes::{Call, CallLog, FakePictureFolder, FakeStore, FakeSystemTheme, FakeWallpaper, Op};
-use yaw_core::interfaces::{Failure, Store, StoreFile, Wallpaper};
+use yaw_core::interfaces::{DisplayNames, Failure, Store, StoreFile, Wallpaper};
 use yaw_core::slideshow::Random;
 use yaw_core::state::{DisplayKey, OwnBackground, State, WindowsRotation};
 
@@ -743,6 +743,12 @@ pub struct ProbeWallpaper {
     pub fake: FakeWallpaper,
     pub events: Sender<Event>,
     pub on_drop: Option<Box<dyn FnOnce()>>,
+}
+
+impl DisplayNames for ProbeWallpaper {
+    fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure> {
+        self.fake.display_names()
+    }
 }
 
 impl Wallpaper for ProbeWallpaper {

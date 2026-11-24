@@ -326,6 +326,100 @@ pub fn step<T: Item>(
     })
 }
 
+/// A dealer position and the cards allocated in display order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dealt<T> {
+    pub position: SlideshowState<T>,
+    pub cards: Vec<T>,
+}
+
+/// Allocate cards while avoiding retained values until every distinct value is taken.
+pub fn deal<T: Item>(
+    position: &SlideshowState<T>,
+    items: &[T],
+    play: Play,
+    at: Timestamp,
+    random: &mut impl Random,
+    kept: &[T],
+    count: usize,
+) -> Result<Dealt<T>, NoItems> {
+    let mut listed = Set::default();
+    let distinct: Vec<_> = items.iter().filter(|v| listed.insert(*v)).cloned().collect();
+    if distinct.is_empty() {
+        return Err(NoItems);
+    }
+    if count == 0 {
+        return Ok(Dealt {
+            position: position.clone(),
+            cards: Vec::new(),
+        });
+    }
+    let mut taken: Set<T> = kept.iter().filter(|v| listed.contains(*v)).cloned().collect();
+    let mut result = position.clone();
+    let current = result.current.as_ref().map(|v| &v.item);
+    let mut seen = Set::default();
+    result
+        .bag
+        .retain(|v| listed.contains(v) && Some(v) != current && seen.insert(v.clone()));
+    let mut cards = Vec::new();
+    for _ in 0..count {
+        if taken.len() == distinct.len() {
+            taken.clear();
+        }
+        let chosen = if play.shuffle {
+            if !result.bag.iter().any(|v| !taken.contains(v)) {
+                let fresh = step(
+                    &SlideshowState {
+                        current: result.current.clone(),
+                        bag: Vec::new(),
+                    },
+                    &distinct,
+                    play,
+                    at,
+                    random,
+                )?;
+                result.bag = fresh
+                    .current
+                    .into_iter()
+                    .map(|v| v.item)
+                    .chain(fresh.bag)
+                    .collect();
+            }
+            let index = result
+                .bag
+                .iter()
+                .position(|v| !taken.contains(v))
+                .ok_or(NoItems)?;
+            result.bag.remove(index)
+        } else {
+            let start = result.current.as_ref().map_or(0, |v| {
+                distinct
+                    .iter()
+                    .position(|x| x == &v.item)
+                    .map(|i| (i + 1) % distinct.len())
+                    .unwrap_or_else(|| {
+                        let index = T::resume(&distinct, &v.item);
+                        if index < distinct.len() { index } else { 0 }
+                    })
+            });
+            let chosen = (0..distinct.len())
+                .filter_map(|i| distinct.get((start + i) % distinct.len()))
+                .find(|v| !taken.contains(*v))
+                .ok_or(NoItems)?
+                .clone();
+            result.bag.clear();
+            chosen
+        };
+        taken.insert(chosen.clone());
+        cards.push(chosen.clone());
+        result.current = Some(Shown { item: chosen, at });
+    }
+    Ok(Dealt {
+        position: result,
+        cards,
+    })
+}
+
 // One bounded draw, with bucket counts differing by at most one among 2^64 inputs.
 // This negligible per-draw bias is not a bound on a full permutation's distribution.
 fn below(bound: usize, random: &mut impl Random) -> usize {

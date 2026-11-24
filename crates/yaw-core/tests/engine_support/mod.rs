@@ -18,7 +18,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 use yaw_core::appearance::{Color, Fit, Theme};
 use yaw_core::config::{Background, Config, Interval, LoadOutcome, Mode, Schedule, Source, TimeOfDay};
 use yaw_core::fakes::{Call, CallLog, FakePictureFolder, FakeStore, FakeSystemTheme, FakeWallpaper, Op};
-use yaw_core::interfaces::{Failure, PictureFormat, Store, StoreFile, Wallpaper};
+use yaw_core::interfaces::{DisplayNames, Failure, PictureFormat, Store, StoreFile, Wallpaper};
 use yaw_core::problems::BackgroundSetting;
 use yaw_core::slideshow::Random;
 use yaw_core::state::{DisplayKey, OwnBackground, State, WindowsRotation};
@@ -406,6 +406,12 @@ pub struct TestWallpaper {
     targets: Rc<RefCell<Vec<(DisplayKey, Failure)>>>,
 }
 
+impl DisplayNames for TestWallpaper {
+    fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure> {
+        self.fake.display_names()
+    }
+}
+
 impl Wallpaper for TestWallpaper {
     fn displays(&mut self) -> Result<Vec<DisplayKey>, Failure> {
         self.fake.displays()
@@ -684,4 +690,184 @@ pub fn assert_in_order(calls: &[Call], wanted: &[Call]) {
             None => panic!("{call:?} after position {from} in {calls:?}"),
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Several displays and per-display settings (DESIGN.md §6.7)
+// ---------------------------------------------------------------------------------------------
+
+use yaw_core::config::{DisplaySettings, DisplayTheme, Spread};
+use yaw_core::state::{AppliedBackground, Shown, SlideshowState, ThemeSlideshows};
+
+/// A third synthetic display.
+pub fn c() -> DisplayKey {
+    key("C")
+}
+
+/// Displays A (U), B (U2) and C (U3) with the user's original fit and color.
+pub fn three_displays() -> OwnBackground {
+    OwnBackground {
+        pictures: BTreeMap::from([(a(), Some(path(U))), (b(), Some(path(U2))), (c(), Some(path(U3)))]),
+        fit: ORIG_FIT,
+        color: ORIG_COLOR,
+        rotation: None,
+    }
+}
+
+/// A desktop with these displays' pictures and the given shared fit and color.
+pub fn desktop_of(pictures: &[(DisplayKey, Option<&str>)], fit: Fit, color: Color) -> OwnBackground {
+    OwnBackground {
+        pictures: pictures
+            .iter()
+            .map(|(display, picture)| (display.clone(), picture.map(path)))
+            .collect(),
+        fit,
+        color,
+        rotation: None,
+    }
+}
+
+/// `display`'s own settings of `theme`.
+pub fn own_setting(display: &DisplayKey, theme: Theme) -> BackgroundSetting {
+    BackgroundSetting {
+        theme,
+        display: Some(display.clone()),
+    }
+}
+
+/// `config` with `display`'s own `theme` background set (Some) or removed (None). The entry is
+/// created when missing and kept (with its name) when both themes become None.
+pub fn set_own(
+    mut config: Config,
+    display: &DisplayKey,
+    theme: Theme,
+    background: Option<Background>,
+) -> Config {
+    let entry = config.displays.entry(display.clone()).or_insert(DisplaySettings {
+        name: None,
+        light: None,
+        dark: None,
+    });
+    let value = background.map(|background| DisplayTheme { background });
+    match theme {
+        Theme::Light => entry.light = value,
+        Theme::Dark => entry.dark = value,
+    }
+    config
+}
+
+/// `config` with `display`'s entry named `name` (created without own settings when missing).
+pub fn set_name(mut config: Config, display: &DisplayKey, name: &str) -> Config {
+    config
+        .displays
+        .entry(display.clone())
+        .or_insert(DisplaySettings {
+            name: None,
+            light: None,
+            dark: None,
+        })
+        .name = Some(name.to_string());
+    config
+}
+
+/// `config` with `theme`'s picture and color slideshow spreads.
+pub fn set_spread(mut config: Config, theme: Theme, picture: Spread, color: Spread) -> Config {
+    let settings = match theme {
+        Theme::Light => &mut config.light,
+        Theme::Dark => &mut config.dark,
+    };
+    settings.spread.picture_slideshow = picture;
+    settings.spread.color_slideshow = color;
+    config
+}
+
+/// A position showing `item` since `at`, with an empty bag.
+pub fn shown_since<T>(item: T, at: &Zoned) -> SlideshowState<T> {
+    SlideshowState {
+        current: Some(Shown {
+            item,
+            at: at.timestamp(),
+        }),
+        bag: Vec::new(),
+    }
+}
+
+/// `display`'s positions for `theme` (None when the state has no entry for the display).
+pub fn display_slot(state: &State, display: &DisplayKey, theme: Theme) -> Option<ThemeSlideshows> {
+    state.slideshows.displays.get(display).map(|set| match theme {
+        Theme::Light => set.light.clone(),
+        Theme::Dark => set.dark.clone(),
+    })
+}
+
+/// `display`'s picture position for `theme`, None without an entry.
+pub fn picture_slot(state: &State, display: &DisplayKey, theme: Theme) -> Option<SlideshowState<PathBuf>> {
+    display_slot(state, display, theme).map(|slot| slot.picture)
+}
+
+/// `display`'s color position for `theme`, None without an entry.
+pub fn color_slot(state: &State, display: &DisplayKey, theme: Theme) -> Option<SlideshowState<Color>> {
+    display_slot(state, display, theme).map(|slot| slot.color)
+}
+
+/// The shared positions for `theme`.
+pub fn shared_slot(state: &State, theme: Theme) -> ThemeSlideshows {
+    match theme {
+        Theme::Light => state.slideshows.shared.light.clone(),
+        Theme::Dark => state.slideshows.shared.dark.clone(),
+    }
+}
+
+/// A requested picture value.
+pub fn applied_picture(picture: &Path, fit: Fit, fill: Color) -> AppliedBackground {
+    AppliedBackground::Picture {
+        path: picture.to_path_buf(),
+        fit,
+        fill,
+    }
+}
+
+/// A requested color value.
+pub fn applied_color(value: Color) -> AppliedBackground {
+    AppliedBackground::Color { value }
+}
+
+/// The last-applied value of `display` (None when absent).
+pub fn last_of(state: &State, display: &DisplayKey) -> Option<AppliedBackground> {
+    state.last_applied.backgrounds.get(display).cloned()
+}
+
+/// Every SetPicture call, in order.
+pub fn set_pictures_of(calls: &[Call]) -> Vec<Call> {
+    calls
+        .iter()
+        .filter(|call| matches!(call, Call::SetPicture { .. }))
+        .cloned()
+        .collect()
+}
+
+/// Whether any call is a global fit/color change, a clear or a rotation start.
+pub fn global_calls(calls: &[Call]) -> Vec<Call> {
+    calls
+        .iter()
+        .filter(|call| {
+            matches!(
+                call,
+                Call::SetFit(_) | Call::SetColor(_) | Call::ClearPicture { .. } | Call::StartRotation(_)
+            )
+        })
+        .cloned()
+        .collect()
+}
+
+/// Every call of the wallpaper aimed at `display`.
+pub fn calls_on(calls: &[Call], display: &DisplayKey) -> Vec<Call> {
+    calls
+        .iter()
+        .filter(|call| match call {
+            Call::SetPicture { display: d, .. } | Call::ClearPicture { display: d } => d == display,
+            _ => false,
+        })
+        .cloned()
+        .collect()
 }

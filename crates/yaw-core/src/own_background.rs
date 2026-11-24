@@ -154,6 +154,11 @@ impl ConfiguredPictures {
         for background in [&config.light.background, &config.dark.background] {
             set.add(background);
         }
+        for display in config.displays.values() {
+            for theme in [&display.light, &display.dark].into_iter().flatten() {
+                set.add(&theme.background);
+            }
+        }
         set
     }
 
@@ -234,6 +239,101 @@ pub enum Recovery {
     Nothing,
     DropFallbacks,
     Apply(GroupStep),
+}
+
+/// Why a saved own picture cannot be restored without changing other displays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unshown {
+    Spotlight,
+    Missing(PathBuf),
+    NoPicture,
+}
+
+/// Pictures-only restoration and snapshot for a mixed group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MixedTakeover {
+    pub snapshot: Option<OwnBackground>,
+    pub restore: BTreeMap<DisplayKey, PathBuf>,
+    pub unshown: BTreeMap<DisplayKey, Unshown>,
+    pub untouched: BTreeSet<DisplayKey>,
+}
+
+/// Classify a saved picture without probing files under Spotlight.
+pub fn unshown(
+    saved: &OwnBackground,
+    display: &DisplayKey,
+    mut exists: impl FnMut(&Path) -> bool,
+) -> Option<Unshown> {
+    if saved.rotation == Some(WindowsRotation::Spotlight) {
+        return Some(Unshown::Spotlight);
+    }
+    match intended(saved, display) {
+        None => Some(Unshown::NoPicture),
+        Some(path) if !exists(&path) => Some(Unshown::Missing(path)),
+        Some(_) => None,
+    }
+}
+
+/// Preserve global ownership values and restore only each entering Own picture.
+pub fn take_over_mixed(
+    input: GroupInput<'_>,
+    configured: &ConfiguredPictures,
+    mut exists: impl FnMut(&Path) -> bool,
+) -> MixedTakeover {
+    let mut snapshot = input.saved.cloned().unwrap_or_else(|| input.screen.clone());
+    if let Some(saved) = input.saved {
+        for (display, picture) in &input.screen.pictures {
+            let exact_restored = restored(&input, display) && *picture == intended(saved, display);
+            if !input.last_applied.unfinished.contains(display)
+                && !fallback(&input, display)
+                && !exact_restored
+                && !shows_yaw(
+                    picture,
+                    input.screen,
+                    &input.last_applied.backgrounds,
+                    Some(configured),
+                )
+            {
+                snapshot.pictures.insert(display.clone(), picture.clone());
+            }
+        }
+    }
+    let mut result = MixedTakeover {
+        snapshot: Some(snapshot.clone()),
+        restore: BTreeMap::new(),
+        unshown: BTreeMap::new(),
+        untouched: BTreeSet::new(),
+    };
+    for (display, value) in input.changes {
+        if *value != AppliedBackground::Own {
+            continue;
+        }
+        if input.saved.is_none() {
+            if input.screen.pictures.get(display).is_some_and(Option::is_some) {
+                result.untouched.insert(display.clone());
+            }
+        } else if let Some(reason) = unshown(&snapshot, display, &mut exists) {
+            result.unshown.insert(display.clone(), reason);
+        } else if let Some(path) = intended(&snapshot, display) {
+            result.restore.insert(display.clone(), path);
+        }
+    }
+    result
+}
+
+/// End only evaluated periods, keeping disconnected same-theme settings alive.
+pub fn end_periods(
+    problems: &mut Problems,
+    theme: crate::appearance::Theme,
+    evaluated: &[BackgroundSetting],
+    active: &[BackgroundSetting],
+) {
+    let ended: Vec<_> = problems.current().map(Problem::check).filter(|check| {
+        matches!(check, Check::OwnBackground(at) if at.theme != theme || (evaluated.contains(at) && !active.contains(at)))
+    }).collect();
+    for check in ended {
+        problems.clear(&check);
+    }
 }
 
 fn intended(saved: &OwnBackground, display: &DisplayKey) -> Option<PathBuf> {

@@ -811,6 +811,19 @@ Windows sets the picture **per display** (`SetWallpaper(monitorId, path)`), but 
 (`SetPosition`) and the background color (`SetBackgroundColor`) are **one setting for all
 displays**.
 
+The engine currently applies per-display selections natively; drawing below is the next
+stage. The first target picture using shared settings supplies Windows' fit and empty-space
+color, otherwise the first target picture in display-key order does. If all connected
+values are YAW colors, the same lead rule supplies Windows' color. A color beside pictures
+or "Don't change" makes no native color call in this interim stage.
+
+A display held by an unavailable selection or by paused Next remains part of the context.
+While any display is held, YAW changes neither Windows' fit nor color and starts no rotation.
+A changed picture path may still be applied, recorded with the actual native fit and color;
+a same-path fit/color edit waits without a call or a new unfinished mark. The requested
+look is retried once no display is held. Desired per-display looks can differ from Windows'
+single native look until drawing is available.
+
 - **Native when possible:** if the displays' fit and empty-space color can share Windows'
   single fit and color, YAW just sets a picture per display. Windows' shared fit and color
   come from the column's shared settings (§6.7).
@@ -947,8 +960,22 @@ the background on screen and applies their result.
   reading that still showed YAW's previous background would save it as the user's, so the
   `Wallpaper` interface reports a change as done only once a reading shows it.
 - The snapshot lives in `state.json` on this PC only (§7).
-- Several displays (M4): Windows' fit and color are shared by all displays, so the snapshot
-  holds the shared values that were on screen; per-display settings (§6.7) may refine this.
+- **Mixed displays:** when an Own target has any connected display outside the Own targets,
+  including a held display, restoration is pictures-only. Each entering display gets its own
+  intended existing picture; no global color fallback or rotation runs. The snapshot keeps
+  its saved fit, color and rotation. Global user-look edits during mixed operation are not
+  saved, also when finished Own and YAW displays coexist or a connected change is unfinished.
+  Raw Windows fit/color remain separate from this normalized ownership reading.
+  Spotlight, a missing intended picture, or no saved picture leaves the display unfinished,
+  with no finished Own marker and no wallpaper call. Spotlight/missing-picture problems show
+  at its setting; no picture has no diagnostic. Each message rechecks the reason without
+  reading the screen merely for a still-unshown display; an unchanged reason writes nothing.
+  When its picture returns, it can be restored independently. All-Own without held displays
+  uses the ordinary group restore and fallback above. With no snapshot yet, YAW captures the
+  original screen before changing YAW targets: Own displays already showing pictures are
+  untouched and finished, while those without pictures stay unfinished.
+  Configured-picture protection includes both own themes of every display, disconnected
+  ones too, regardless of their current source or mode.
 
 ## 6. Behaviour rules
 
@@ -1066,6 +1093,29 @@ saves the position.
 - While YAW is paused, automatic slideshow movement stops (§6.4). **Next background**
   still moves the on-screen theme's slideshow one step and restarts its N minutes, even
   while the session is locked. It does not switch the theme or end the pause.
+- Own display slideshows have independent positions, bags and deadlines. Next steps every
+  connected slideshow setting in use. Paused Next uses the last-applied theme and holds
+  every non-slideshow display, including pending single-picture and fit/color edits.
+  Activation still uses show semantics while locked; ordinary locked checks do not move
+  an active slideshow. A message shares raw scans, including failures, by folder and
+  subfolder flag, and successful header checks and the WebP answer; each consuming setting
+  retains its own counts, skips and problems.
+- **Different on each:** with at least two shared followers, the shared position is the
+  dealer and its remaining bag is the shared round. Each follower's display slot stores
+  its card at the dealer's instant, with an empty bag. A due unlocked check, activation
+  when due, or Next deals a full group in key order. Retained valid cards keep their time;
+  joiners and invalid/refused cards receive late cards at the old instant. If no card is
+  retained but a follower already shows the valid, unexpired dealer card, the first such
+  follower keeps it. Allocations avoid kept and newly dealt values until all distinct
+  values are taken, then repetition is allowed. A lasting refusal replaces only the
+  refused card, by a late card from the dealer as the allocation left it, at the
+  allocation's instant; when every card kept from before is refused, the group is
+  allocated again by these rules. Temporary checks commit no allocation. Membership is
+  remembered in memory; restart accepts every valid timestamp-matching saved card,
+  including duplicates.
+  Departures or hand-edited duplicate cards can therefore remain duplicated until the
+  next full step; unrelated edits preserve membership. Same or a sole follower uses the
+  ordinary shared position and does not write display slots.
 
 ### 6.4 Manual control
 
@@ -1148,6 +1198,11 @@ more; `{pointer}` is where the value sits in `config.json`, such as `/light/back
 FolderMissing, FolderUnreadable, FolderEmpty, PictureMissing, PictureNotApplied, PicturesSkipped,
 HdrNeedsNewerWindows, WebpDecoderMissing and WebpDecoderFailsToStart also clear when that setting's
 picture, folder, subfolder inclusion, source or type changes, including for an inactive theme.
+Each own setting has independent checks identified by theme and display key. Removing an
+own setting clears all its checks and playback cache. An Own period lasts while a connected
+display resolves to that setting's "Don't change", even when held, unfinished or excluded
+by paused Next. Evaluation clears ended periods only for the evaluated settings and other
+themes; disconnected same-theme own settings retain their periods until evaluated or removed.
 StateReset is not shown on a first run.
 InvalidValue, SameStartTimes and DarkBeforeLight also clear after YAW successfully writes the corrected config.
 
@@ -1184,6 +1239,10 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
   new; it then uses the shared settings, and its old settings stay listed.
   Names come from `QueryDisplayConfig` / `DisplayConfigGetDeviceInfo`'s target monitor name,
   with controls removed and surrounding whitespace trimmed; unavailable or blank names are omitted.
+  With stored display entries, the engine refreshes reported names on first evaluation,
+  display-change events and changes to the entry keys. A failed read retries next message
+  without a problem. Unreported names remain, and unchanged names do not rewrite config.
+  With no entries there is no name query or name-driven rewrite of historical v1 settings.
 
 ## 7. Configuration model
 
@@ -1264,8 +1323,8 @@ than a list with repeated key fields. Shared spread belongs directly to each the
 its background; own display themes contain only a background. `same` means a shared slideshow
 uses the same picture or color on every participating display; `different` deals different
 items to them. Both themes default to different pictures and the same color. Displays default
-to an empty object. These values are persisted now; applying per-display settings and spread
-in the engine follows separately.
+to an empty object. The engine resolves these settings independently for each connected
+display and theme; with no shared followers it does not compute the shared selection.
 
 Each display writes `name`, `light`, then `dark`, including explicit nulls. Missing/null names
 mean no reported name; any nonempty string is retained. Missing/null themes mean shared
@@ -1291,6 +1350,8 @@ display settings, retaining startup and recent colors.
 - the position of each picture/color slideshow, for each theme, shared and keyed per
   display: positions identify item values, not indices, and bags preserve the remaining
   round's order (§6.3);
+- a display slot stores either its own slideshow position or its shared Different card
+  at the dealer instant with an empty bag; disconnected positions remain saved;
 - the manual switch and pause, which can coexist (§6.4): time fields are absolute UTC
   instants; a timed pause stores its end instant, while a manual switch and a next-switch
   pause store a `since` anchor and the rules recalculate their next scheduled switch;
@@ -1875,3 +1936,4 @@ v0.1 (M4).
 | 2026-11-24 | The settings window continues to start WebView2 on open and end it on close (maintainer decision after measuring). With cached runtime files, median time to first content was 345 ms from Rust's open call in the release probe, and 335 ms from a second process launch in the installed app (315 ms from the solid window appearing): about 0.33 s overall, with about 0.25 s spent starting WebView2 in the probe and about 0.1 s on page load, listener registration, the first snapshot, render and paint. Sampled opens under full processor load took about 0.7 to 1 s; these observations are not upper bounds, and a first open with a cold OS file cache after reboot was not measured. Keeping the window hidden gave content in its first frame on reopen, saving about 0.3 s, but kept about 70 MB of private working set (about 100 MB committed in six observed WebView2 processes) while closed, compared with about 10 MB of private working set for YAW alone. Keeping only a blank webview saved about half as much for nearly the same memory; keeping only the environment object kept no browser process running. Hidden-window retention, prewarming at startup and delayed destruction are declined. The page also stays unchanged: no early first snapshot, static skeleton or lighter first render; listener registration and the first render together measured about 50 ms. The probe used a release build, the real UI and bridge, and fake Windows interfaces; the installed app confirmed the overall open time. |
 | 2026-11-24 | The installer's own key `HKCU\Software\YAW\YAW` (the install folder and the installer's language) stays after an uninstall that keeps the settings, as Tauri's uninstaller leaves it, and goes with them when "Delete the application data" is ticked. It holds no settings, and keeping it lets the next install offer the folder chosen before, as an upgrade does, so it is documented rather than removed in YAW's hook. Every uninstall removes the Settings > Apps uninstall entry. |
 | 2026-11-24 | Config v2 stores shared slideshow spread directly under each theme and display settings in an object keyed by opaque hashes. Defaults are different pictures and the same color; null own themes use shared settings. Pure v1 migration removes only formerly unknown v2 fields and preserves loaded bytes until a settings change. DisplayNames reads sanitized Windows target names, omits unavailable names and exposes only hashed keys; no other raw display IDs are stored. Copy details redacts paths in own themes too. The engine continues applying shared settings until per-display behavior is wired. |
+| 2026-11-24 | Per-display engine settings resolve per theme, with independent playback and problems. Shared Different uses one dealer and retained display cards, late cards for joiners, and restart preservation including departure duplicates until the next full step. Native application uses the lead picture/color until drawing; held displays block global look changes and defer look edits. Mixed Own restores only pictures, freezes saved global values and keeps unshown targets unfinished; Own problem lifetimes follow resolved settings, including held displays. Configured protection includes every own theme; stored names refresh on startup, display events and entry-key changes. |

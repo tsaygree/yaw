@@ -5,7 +5,9 @@ use crate::contract::{Current, Snapshot, Status, ThemeView};
 use crate::schedule;
 use crate::state::Pause;
 
-impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine<T, W, F, S, R> {
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+    Engine<T, W, F, S, R>
+{
     /// Read the presentation model without advancing the engine or querying the platform.
     pub fn snapshot(&self, now: &Zoned) -> Snapshot {
         Snapshot {

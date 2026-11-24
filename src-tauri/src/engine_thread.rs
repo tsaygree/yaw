@@ -10,7 +10,7 @@ use std::time::Duration;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use yaw_core::contract::{Command, Snapshot};
 use yaw_core::engine::{Capabilities, Message, Platform};
-use yaw_core::interfaces::{Failure, PictureFolder, Store, SystemTheme, Wallpaper};
+use yaw_core::interfaces::{DisplayNames, Failure, PictureFolder, Store, SystemTheme, Wallpaper};
 use yaw_core::slideshow::Random;
 
 pub const SAFETY_CHECK: Duration = Duration::from_secs(60);
@@ -174,7 +174,7 @@ impl EngineThread {
 pub fn spawn<T, W, F, S, R, M, P, C, E, A, H, G>(setup: Setup<M, P, C, E, A>) -> io::Result<EngineThread>
 where
     T: SystemTheme + 'static,
-    W: Wallpaper + 'static,
+    W: Wallpaper + DisplayNames + 'static,
     F: PictureFolder + 'static,
     S: Store + 'static,
     R: Random + 'static,

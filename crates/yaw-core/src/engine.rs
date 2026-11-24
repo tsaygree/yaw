@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
-use crate::interfaces::{Autostart, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder};
+use crate::interfaces::{Autostart, DisplayNames, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder};
 use crate::manual_control::{self, Apply};
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
 use crate::slideshow::{self, Random};
@@ -73,6 +73,7 @@ struct Playback {
     pictures: Option<crate::contract::PictureCount>,
     refreshed: Option<Background>,
     skipped: BTreeSet<PathBuf>,
+    members: Option<BTreeSet<crate::state::DisplayKey>>,
 }
 
 /// Owns the model, retry state and ordering of every platform operation.
@@ -88,11 +89,18 @@ pub struct Engine<T, W, F, S, R> {
     files: files::Files,
     light: Playback,
     dark: Playback,
+    own_playback: BTreeMap<crate::state::DisplayKey, (Playback, Playback)>,
+    empty_playback: Playback,
+    empty_position: ThemeSlideshows,
+    connected: BTreeSet<crate::state::DisplayKey>,
+    names_pending: bool,
     locked: bool,
     next_check: Timestamp,
 }
 
-impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine<T, W, F, S, R> {
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+    Engine<T, W, F, S, R>
+{
     /// Load both files and run the sign-in check, retrying failures on later messages.
     pub fn start(platform: Platform<T, W, F, S>, random: R, capabilities: Capabilities, now: &Zoned) -> Self {
         let mut engine = Self {
@@ -106,6 +114,11 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             files: files::Files::default(),
             light: Playback::default(),
             dark: Playback::default(),
+            own_playback: BTreeMap::new(),
+            empty_playback: Playback::default(),
+            empty_position: ThemeSlideshows::default(),
+            connected: BTreeSet::new(),
+            names_pending: true,
             locked: false,
             next_check: now.timestamp(),
         };
@@ -123,6 +136,9 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
         if !self.read_files() {
             self.publish_storage();
             return;
+        }
+        if message == Message::DisplaysChanged {
+            self.names_pending = true;
         }
         let next = message == Message::NextBackground;
         let mut apply = Apply::Recheck;
@@ -148,6 +164,17 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             Message::Locked => self.locked = true,
             Message::Unlocked => self.locked = false,
             _ => {}
+        }
+        if self.names_pending
+            && !self.config.displays.is_empty()
+            && let Ok(names) = self.platform.wallpaper.display_names()
+        {
+            for (key, name) in names {
+                if let Some(entry) = self.config.displays.get_mut(&key) {
+                    entry.name = Some(name);
+                }
+            }
+            self.names_pending = false;
         }
         self.save_config();
         self.apply_autostart();
@@ -180,10 +207,6 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
             && control.pause.is_some()
             && once.is_none()
             && let Some(theme) = self.state.last_applied.theme
-            && matches!(
-                (self.background(theme).source, self.background(theme).mode),
-                (Source::Picture | Source::Color, Mode::Slideshow)
-            )
         {
             self.backgrounds(theme, false, true, now.timestamp());
         }
@@ -196,18 +219,21 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                 now.timestamp(),
             );
             if !self.locked {
-                let bg = self.background(desired);
-                let pos = self.position(desired);
-                let deadline = match (bg.source, bg.mode) {
-                    (Source::Picture, Mode::Slideshow) => {
-                        slideshow::next_change(&pos.picture, bg.picture_slideshow.interval_minutes)
-                    }
-                    (Source::Color, Mode::Slideshow) => {
-                        slideshow::next_change(&pos.color, bg.color_slideshow.interval_minutes)
-                    }
-                    _ => None,
-                };
-                self.deadline(deadline, now.timestamp());
+                let settings: Vec<_> = self.connected.iter().map(|d| self.resolved(desired, d)).collect();
+                for at in settings {
+                    let bg = self.setting_background(&at);
+                    let pos = self.setting_position(&at);
+                    let deadline = match (bg.source, bg.mode) {
+                        (Source::Picture, Mode::Slideshow) => {
+                            slideshow::next_change(&pos.picture, bg.picture_slideshow.interval_minutes)
+                        }
+                        (Source::Color, Mode::Slideshow) => {
+                            slideshow::next_change(&pos.color, bg.color_slideshow.interval_minutes)
+                        }
+                        _ => None,
+                    };
+                    self.deadline(deadline, now.timestamp());
+                }
             }
         }
         self.publish_storage();
@@ -281,7 +307,80 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
         }
     }
 
+    fn resolved(&self, theme: Theme, display: &crate::state::DisplayKey) -> BackgroundSetting {
+        let own = self.config.displays.get(display).and_then(|d| match theme {
+            Theme::Light => d.light.as_ref(),
+            Theme::Dark => d.dark.as_ref(),
+        });
+        BackgroundSetting {
+            theme,
+            display: own.map(|_| display.clone()),
+        }
+    }
+    fn setting_background(&self, at: &BackgroundSetting) -> &Background {
+        at.display
+            .as_ref()
+            .and_then(|key| self.config.displays.get(key))
+            .and_then(|d| match at.theme {
+                Theme::Light => d.light.as_ref(),
+                Theme::Dark => d.dark.as_ref(),
+            })
+            .map(|d| &d.background)
+            .unwrap_or_else(|| self.background(at.theme))
+    }
+    fn setting_position(&self, at: &BackgroundSetting) -> &ThemeSlideshows {
+        if let Some(key) = &at.display {
+            return self
+                .state
+                .slideshows
+                .displays
+                .get(key)
+                .map(|v| match at.theme {
+                    Theme::Light => &v.light,
+                    Theme::Dark => &v.dark,
+                })
+                .unwrap_or(&self.empty_position);
+        }
+        self.position(at.theme)
+    }
+    fn setting_position_mut(&mut self, at: &BackgroundSetting) -> &mut ThemeSlideshows {
+        if let Some(key) = &at.display {
+            let v = self.state.slideshows.displays.entry(key.clone()).or_default();
+            return match at.theme {
+                Theme::Light => &mut v.light,
+                Theme::Dark => &mut v.dark,
+            };
+        }
+        self.position_mut(at.theme)
+    }
+    fn setting_playback(&self, at: &BackgroundSetting) -> &Playback {
+        if let Some(key) = &at.display {
+            return self
+                .own_playback
+                .get(key)
+                .map(|v| match at.theme {
+                    Theme::Light => &v.0,
+                    Theme::Dark => &v.1,
+                })
+                .unwrap_or(&self.empty_playback);
+        }
+        self.playback(at.theme)
+    }
+    fn setting_playback_mut(&mut self, at: &BackgroundSetting) -> &mut Playback {
+        if let Some(key) = &at.display {
+            let v = self.own_playback.entry(key.clone()).or_default();
+            return match at.theme {
+                Theme::Light => &mut v.0,
+                Theme::Dark => &mut v.1,
+            };
+        }
+        self.playback_mut(at.theme)
+    }
+
     fn replace_config(&mut self, config: Config) {
+        if !self.config.displays.keys().eq(config.displays.keys()) {
+            self.names_pending = true;
+        }
         for theme in [Theme::Light, Theme::Dark] {
             let old = self.background(theme);
             let new = match theme {
@@ -307,6 +406,72 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
                 self.playback_mut(theme).pictures = None;
             }
         }
+        let keys: BTreeSet<_> = self
+            .config
+            .displays
+            .keys()
+            .chain(config.displays.keys())
+            .cloned()
+            .collect();
+        for key in keys {
+            for theme in [Theme::Light, Theme::Dark] {
+                let background = |config: &Config| {
+                    config
+                        .displays
+                        .get(&key)
+                        .and_then(|d| match theme {
+                            Theme::Light => d.light.clone(),
+                            Theme::Dark => d.dark.clone(),
+                        })
+                        .map(|d| d.background)
+                };
+                let old = background(&self.config);
+                let new = background(&config);
+                let at = BackgroundSetting {
+                    theme,
+                    display: Some(key.clone()),
+                };
+                if old.is_some() != new.is_some() {
+                    let checks: Vec<_> = self.problems.current().map(Problem::check).filter(|c| matches!(c,Check::Folder(a) | Check::Picture(a) | Check::Hdr(a) | Check::Webp(a) | Check::Wallpaper(a) | Check::OwnBackground(a) if *a == at)).collect();
+                    for check in checks {
+                        self.problems.clear(&check);
+                    }
+                    *self.setting_playback_mut(&at) = Playback::default();
+                } else if let (Some(old), Some(new)) = (old, new)
+                    && selection_changed(&old, &new)
+                {
+                    for check in [
+                        Check::Folder(at.clone()),
+                        Check::Picture(at.clone()),
+                        Check::Hdr(at.clone()),
+                        Check::Webp(at.clone()),
+                    ] {
+                        self.problems.clear(&check);
+                    }
+                    let playback = self.setting_playback_mut(&at);
+                    playback.skipped.clear();
+                    playback.pictures = None;
+                    playback.refreshed = None;
+                }
+            }
+        }
+        for theme in [Theme::Light, Theme::Dark] {
+            let old = match theme {
+                Theme::Light => &self.config.light,
+                Theme::Dark => &self.config.dark,
+            };
+            let new = match theme {
+                Theme::Light => &config.light,
+                Theme::Dark => &config.dark,
+            };
+            if self.files.config_read
+                && (old.background.source != new.background.source
+                    || old.background.mode != new.background.mode
+                    || old.spread != new.spread)
+            {
+                self.playback_mut(theme).members = Some(BTreeSet::new());
+            }
+        }
         self.config = config;
     }
 }
@@ -316,7 +481,7 @@ impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine
 #[derive(Default)]
 struct Outcomes {
     checks: Vec<(Check, Option<(Problem, crate::interfaces::FailureKind)>)>,
-    wallpaper_failure: bool,
+    wallpaper_failure: Vec<BackgroundSetting>,
 }
 
 impl Outcomes {
@@ -334,9 +499,9 @@ impl Outcomes {
         self.set(check, None);
     }
     fn wallpaper(&mut self, at: &BackgroundSetting, error: crate::interfaces::Failure) {
-        if !self.wallpaper_failure {
+        if !self.wallpaper_failure.contains(at) {
             self.record(Problem::WallpaperNotApplied(at.clone()), error.kind);
-            self.wallpaper_failure = true;
+            self.wallpaper_failure.push(at.clone());
         }
     }
     fn publish(self, problems: &mut Problems) {
@@ -347,4 +512,12 @@ impl Outcomes {
             }
         }
     }
+}
+
+fn selection_changed(old: &Background, new: &Background) -> bool {
+    old.source != new.source
+        || old.mode != new.mode
+        || old.picture.path != new.picture.path
+        || old.picture_slideshow.folder != new.picture_slideshow.folder
+        || old.picture_slideshow.include_subfolders != new.picture_slideshow.include_subfolders
 }

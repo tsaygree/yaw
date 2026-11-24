@@ -8,7 +8,7 @@ use crate::interfaces::{Failure, FailureKind, StoreFile};
 pub(super) struct Files {
     pub(super) failure: Option<FailureKind>,
     stamp: Option<Option<Timestamp>>,
-    config_read: bool,
+    pub(super) config_read: bool,
     state_read: bool,
     first_run: bool,
     config_saved: Option<Config>,
@@ -34,7 +34,9 @@ impl Files {
     }
 }
 
-impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine<T, W, F, S, R> {
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+    Engine<T, W, F, S, R>
+{
     pub(super) fn read_files(&mut self) -> bool {
         self.files.same_stamp = false;
         self.files.aside_attempted = false;

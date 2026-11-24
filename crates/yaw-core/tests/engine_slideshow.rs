@@ -84,9 +84,9 @@ fn picture_step_is_inclusive_at_deadline() {
     assert_in_order(
         &calls,
         &[
+            Call::Displays,
             scan(DAY, false),
             Call::Check(day("a.jpg")),
-            Call::Displays,
             Call::Current,
             set_picture(&a(), &day("a.jpg")),
         ],

@@ -2,7 +2,9 @@
 
 use super::*;
 
-impl<T: SystemTheme, W: Wallpaper, F: PictureFolder, S: Store, R: Random> Engine<T, W, F, S, R> {
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+    Engine<T, W, F, S, R>
+{
     /// Set or remove the entry when the setting differs from what this run last set successfully.
     /// A success clears the problem; a failure records it and forgets the value, so the next message retries.
     pub(super) fn apply_autostart(&mut self) {

@@ -183,7 +183,7 @@ impl Bridge {
 /// - `--no-proxy-server`: proxy auto-detection (a `wpad` lookup);
 /// - `--host-resolver-rules`: every host name but `localhost` (the dev server in debug builds) is unknown.
 /// - `--disable-gpu`: WebView2 draws with Windows' software renderer; loading the graphics driver into
-///   a new GPU process at every open held the first frame about 0.4 s.
+///   a new GPU process delayed the page's first content by about 0.2 s in measurements on 2026-11-23.
 ///
 /// wry's `--autoplay-policy` is left out: YAW plays no media.
 const BROWSER_ARGUMENTS: &str = concat!(

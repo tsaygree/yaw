@@ -5,6 +5,7 @@ import type { Fit } from '../contract/generated/Fit';
 import type { PictureCount } from '../contract/generated/PictureCount';
 import type { PreviewImage } from '../contract/generated/PreviewImage';
 import type { Schedule } from '../contract/generated/Schedule';
+import type { Snapshot } from '../contract/generated/Snapshot';
 import type { Status } from '../contract/generated/Status';
 import type { Theme } from '../contract/generated/Theme';
 import type { ThemeView } from '../contract/generated/ThemeView';
@@ -128,6 +129,51 @@ export const FIT_CHOICES: readonly Choice<Fit>[] = [
   { value: 'center', label: 'Center' },
   { value: 'span', label: 'Span' },
 ];
+
+/** Whether a connected listed display has its own settings for `theme`. */
+const connectedOwn = (snapshot: Snapshot, theme: Theme): boolean =>
+  snapshot.displays.some(
+    (display) => display.connected && (snapshot.config.displays[display.key]?.[theme] ?? null) !== null,
+  );
+
+/**
+ * The fit choices of the column (`key` null) or of a display's own editor: Span needs every connected display to
+ * use the column's settings, and a display with its own settings never spans (DESIGN.md §5.3, §9.5).
+ */
+export function fitChoices(snapshot: Snapshot, theme: Theme, key: string | null): Choice<Fit>[] {
+  let span: Choice<Fit> | null = null;
+  if (key !== null)
+    span = { value: 'span', label: "Span (a display with its own settings can't span)", disabled: true };
+  else if (connectedOwn(snapshot, theme))
+    span = {
+      value: 'span',
+      label: 'Span (needs every connected display to use these settings)',
+      disabled: true,
+    };
+  return FIT_CHOICES.map((choice) => (choice.value === 'span' && span !== null ? span : choice));
+}
+
+/** The note under a saved Span that shows as Fill, else null. */
+export function spanNote(snapshot: Snapshot, theme: Theme, key: string | null, fit: Fit): string | null {
+  if (fit !== 'span') return null;
+  if (key !== null) return 'Span shows as Fill on a display with its own settings.';
+  return connectedOwn(snapshot, theme)
+    ? 'Span shows as Fill while a connected display has its own settings.'
+    : null;
+}
+
+/** The note of a display's own settings that show HDR pictures, else null (DESIGN.md §5.3). */
+export function hdrNote(background: Background, pictures: PictureCount | null): string | null {
+  if (background.source !== 'picture') return null;
+  const hdr =
+    background.mode === 'single'
+      ? background.picture.path !== null && /\.jxr$/i.test(background.picture.path)
+      : (pictures?.hdr ?? 0) > 0;
+  return hdr
+    ? "HDR pictures (.jxr) stay HDR, so YAW can't draw this display's own fit or empty-space color into them. " +
+        "They're shown with the fit and color Windows shares across displays. Other pictures use this display's settings."
+    : null;
+}
 
 /** Whether a fit can leave empty space around the picture. */
 export const showsEmptySpace = (fit: Fit): boolean => fit === 'fit' || fit === 'center';

@@ -2,15 +2,8 @@ import { createSignal, onCleanup, Show } from 'solid-js';
 import type { Backend } from './backend';
 import type { Snapshot } from './contract/generated/Snapshot';
 import { ScheduleCard } from './schedule/ScheduleCard';
+import { NO_CACHES, receivePreview, receiveThumbnails, showSnapshot } from './theme/cache';
 import { ThemeCard } from './theme/ThemeCard';
-import {
-  keep,
-  keepPreview,
-  type Latest,
-  NO_PREVIEWS,
-  NO_THUMBNAILS,
-  type Previews,
-} from './theme/thumbnails';
 import { createNoticeBar, type Notice } from './window/notices';
 import { ProblemLines } from './window/ProblemLines';
 import { place } from './window/problems';
@@ -25,12 +18,16 @@ import { WindowNotices } from './window/WindowNotices';
 export function App(props: { backend: Backend }) {
   // Read once: a prop given as a call (main.tsx) is a getter that would build a new backend on every read.
   const backend = props.backend;
-  const [snapshot, setSnapshot] = createSignal<Snapshot>();
+  const [snapshot, setShown] = createSignal<Snapshot>();
+  // The previews the shown snapshot asks for (DESIGN.md §4.3); payloads that come early wait for it.
+  const [caches, setCaches] = createSignal(NO_CACHES);
+  const setSnapshot = (next: Snapshot) => {
+    setCaches((current) => showSnapshot(current, next));
+    setShown(next);
+  };
   onCleanup(backend.onSnapshot(setSnapshot));
-  const [thumbnails, setThumbnails] = createSignal<Latest>(NO_THUMBNAILS);
-  onCleanup(backend.onThumbnails((payload) => setThumbnails((latest) => keep(latest, payload))));
-  const [previews, setPreviews] = createSignal<Previews>(NO_PREVIEWS);
-  onCleanup(backend.onPreview((payload) => setPreviews((latest) => keepPreview(latest, payload))));
+  onCleanup(backend.onThumbnails((payload) => setCaches((current) => receiveThumbnails(current, payload))));
+  onCleanup(backend.onPreview((payload) => setCaches((current) => receivePreview(current, payload))));
   void backend.send({ type: 'getSnapshot' }).then(setSnapshot);
   // Every reply carries the full snapshot after the command (DESIGN.md §4.3).
   const send: Backend['send'] = (command) =>
@@ -56,20 +53,8 @@ export function App(props: { backend: Backend }) {
               <ProblemLines at="schedule" problems={place(value().problems).schedule} send={send} />
             </ScheduleCard>
             <div class="cols">
-              <ThemeCard
-                theme="light"
-                snapshot={value()}
-                send={send}
-                thumbnails={thumbnails().light}
-                preview={previews().light}
-              />
-              <ThemeCard
-                theme="dark"
-                snapshot={value()}
-                send={send}
-                thumbnails={thumbnails().dark}
-                preview={previews().dark}
-              />
+              <ThemeCard theme="light" snapshot={value()} send={send} caches={caches()} bar={bar} />
+              <ThemeCard theme="dark" snapshot={value()} send={send} caches={caches()} bar={bar} />
             </div>
             <WindowFooter
               snapshot={value()}

@@ -1,5 +1,5 @@
 // The preview image of a theme's current picture (DESIGN.md §4.3, §9.2): the newest `preview` payload kept per
-// theme, and the preview drawing a picture from its own preview image when that is of the current path and has
+// picture path, and the preview drawing a picture from its own preview image when that is of the current path and has
 // an image, else from its folder thumbnail, else nothing. The modules are pure (no Solid, no DOM); they are
 // imported inside each test. Inputs are synthetic and frozen: nothing may change them.
 import { expect, test } from 'vitest';
@@ -34,25 +34,25 @@ const thumbs: Thumbnails = deepFreeze({
   pictures: [{ path: P, hdr: false, image: T }],
 });
 
-test('keepPreview keeps the newest preview image per theme', async () => {
-  const { keepPreview, NO_PREVIEWS } = await import('../src/theme/thumbnails');
-  expect(NO_PREVIEWS).toEqual({ light: null, dark: null });
-  expect(Object.isFrozen(NO_PREVIEWS)).toBe(true);
-
+test("keeps each picture's newest preview image by its path", async () => {
+  const { emptyCache, lookup, receive, show } = await import('../src/theme/cache');
+  const B_PATH = `${DAY}/b.jpg`;
   const light1 = preview('light', P, X);
-  const dark1 = preview('dark', `${DAY}/night.jpg`, null);
-  const light2 = preview('light', `${DAY}/b.jpg`, T);
+  const other = preview('light', B_PATH, null);
+  const light2 = preview('light', P, T);
 
-  const first = keepPreview(NO_PREVIEWS, light1);
-  expect(first).toEqual({ light: light1, dark: null });
-  const both = keepPreview(first, dark1);
-  expect(both).toEqual({ light: light1, dark: dark1 });
-  const newer = keepPreview(both, light2);
-  expect(newer).toEqual({ light: light2, dark: dark1 });
+  let cache = show(emptyCache<PreviewImage>(), [P, B_PATH]);
+  cache = receive(cache, P, light1);
+  cache = receive(cache, B_PATH, other);
+  expect(lookup(cache, P)).toBe(light1);
+  expect(lookup(cache, B_PATH)).toBe(other);
 
-  // The inputs are unchanged.
-  expect(NO_PREVIEWS).toEqual({ light: null, dark: null });
-  expect(first).toEqual({ light: light1, dark: null });
+  const newer = receive(cache, P, light2);
+  expect(lookup(newer, P)).toBe(light2);
+  expect(lookup(newer, B_PATH)).toBe(other);
+
+  // The input is unchanged.
+  expect(lookup(cache, P)).toBe(light1);
 });
 
 test("previewOf shows the current picture's preview image, else its folder thumbnail", async () => {

@@ -103,6 +103,7 @@
     },
     "pictures": null
   },
+  "displays": [],
   "problems": [],
   "capabilities": {
     "hdr": true,

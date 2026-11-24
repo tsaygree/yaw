@@ -156,8 +156,27 @@ pub fn view(update: Option<&Update>) -> View {
                     &snapshot.config.dark.background,
                 ),
             };
-            let slideshow = background.mode == Mode::Slideshow
-                && matches!(background.source, Source::Picture | Source::Color);
+            let is_slideshow = |background: &yaw_core::config::Background| {
+                background.mode == Mode::Slideshow
+                    && matches!(background.source, Source::Picture | Source::Color)
+            };
+            // A connected listed display's own slideshow of the shown theme also steps (DESIGN.md §9.5).
+            let own_slideshow = snapshot
+                .displays
+                .iter()
+                .filter(|view| view.connected)
+                .any(|view| {
+                    snapshot
+                        .config
+                        .displays
+                        .get(&view.key)
+                        .and_then(|entry| match status.theme {
+                            Theme::Light => entry.light.as_ref(),
+                            Theme::Dark => entry.dark.as_ref(),
+                        })
+                        .is_some_and(|own| is_slideshow(&own.background))
+                });
+            let slideshow = is_slideshow(background) || own_slideshow;
             let pause = if status.paused {
                 action(Item::Resume, "Resume", true)
             } else {

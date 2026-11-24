@@ -94,6 +94,7 @@
     },
     "pictures": null
   },
+  "displays": [],
   "problems": [
     {
       "kind": "invalidValue",

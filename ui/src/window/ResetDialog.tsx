@@ -1,8 +1,11 @@
 import { Dialog } from '../controls/Dialog';
 import { RESET } from './footer';
 
-/** Asks before Reset all (DESIGN.md §9.1, F10). Focus starts on Cancel, and Esc cancels. */
-export function ResetDialog(props: { onCancel: () => void; onReset: () => void }) {
+/**
+ * Asks before Reset all (DESIGN.md §9.1, F10). Focus starts on Cancel, and Esc cancels. `extra` follows the body
+ * while displays have their own settings.
+ */
+export function ResetDialog(props: { extra?: string; onCancel: () => void; onReset: () => void }) {
   return (
     <Dialog
       title={RESET.title}
@@ -12,7 +15,10 @@ export function ResetDialog(props: { onCancel: () => void; onReset: () => void }
       onDismiss={props.onCancel}
       focusDismiss
     >
-      <p class="note">{RESET.body}</p>
+      <p class="note">
+        {RESET.body}
+        {props.extra ?? ''}
+      </p>
       <p class="note">{RESET.keeps}</p>
     </Dialog>
   );

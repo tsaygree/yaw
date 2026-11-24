@@ -7,7 +7,9 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
-use crate::interfaces::{Autostart, DisplayNames, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder};
+use crate::interfaces::{
+    Autostart, DisplayNames, DisplayPlace, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder,
+};
 use crate::manual_control::{self, Apply};
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
 use crate::slideshow::{self, Random};
@@ -15,6 +17,7 @@ use crate::state::{State, ThemeSlideshows};
 
 mod autostart;
 mod backgrounds;
+mod displays;
 mod files;
 mod playback;
 mod snapshot;
@@ -66,6 +69,14 @@ pub enum Message {
     Settings(Config),
     /// Apply a native selection after reconciling files.
     Chosen(Theme, crate::contract::Chosen),
+    /// Give a listed display its own copy of the theme's shared settings.
+    CustomizeDisplay(crate::state::DisplayKey, Theme),
+    /// Drop a display's own settings of the theme.
+    UseSharedSettings(crate::state::DisplayKey, Theme),
+    /// Bring back the own settings dropped last.
+    UndoUseSharedSettings(crate::state::DisplayKey, Theme),
+    /// Apply a native selection to a display's own settings of the theme.
+    DisplayChosen(crate::state::DisplayKey, Theme, crate::contract::Chosen),
 }
 
 #[derive(Default)]
@@ -94,6 +105,12 @@ pub struct Engine<T, W, F, S, R> {
     empty_position: ThemeSlideshows,
     connected: BTreeSet<crate::state::DisplayKey>,
     names_pending: bool,
+    /// The last layout read successfully; None until one succeeds.
+    layout: Option<Vec<DisplayPlace>>,
+    /// Whether the layout is read at the end of the next message.
+    layout_due: bool,
+    /// The own settings Use the settings above again dropped last (Undo, never persisted).
+    dropped: Option<displays::Dropped>,
     locked: bool,
     next_check: Timestamp,
 }
@@ -119,6 +136,9 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             empty_position: ThemeSlideshows::default(),
             connected: BTreeSet::new(),
             names_pending: true,
+            layout: None,
+            layout_due: true,
+            dropped: None,
             locked: false,
             next_check: now.timestamp(),
         };
@@ -139,6 +159,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
         }
         if message == Message::DisplaysChanged {
             self.names_pending = true;
+            self.layout_due = true;
         }
         let next = message == Message::NextBackground;
         let mut apply = Apply::Recheck;
@@ -148,6 +169,13 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                 if let Message::Settings(config) = crate::contract::chosen(&self.config, theme, chosen) {
                     self.replace_config(config);
                 }
+            }
+            Message::CustomizeDisplay(key, theme) => self.customize(key, theme),
+            Message::UseSharedSettings(key, theme) => self.use_shared(key, theme),
+            Message::UndoUseSharedSettings(key, theme) => self.undo_use_shared(key, theme),
+            Message::DisplayChosen(key, theme, chosen) => {
+                let config = crate::contract::display_chosen(&self.config, &key, theme, chosen);
+                self.replace_config(config);
             }
             Message::Control(action) => {
                 let outcome = manual_control::handle(
@@ -211,6 +239,12 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             self.backgrounds(theme, false, true, now.timestamp());
         }
         self.save_state();
+        if self.layout_due
+            && let Ok(places) = self.platform.wallpaper.display_layout()
+        {
+            self.layout = Some(places);
+            self.layout_due = false;
+        }
         if let Some(pause) = control.pause {
             self.deadline(pause.until, now.timestamp());
         } else {

@@ -1,15 +1,16 @@
-//! Read-only monitor names. Raw Windows records stay inside this adapter.
+//! Read-only monitor names and the display layout. Raw Windows records stay inside this adapter: only the
+//! hashed key, the cleaned name and the desktop rectangle leave it.
 
 use std::collections::BTreeMap;
 use windows::Win32::Devices::Display::{
-    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
-    DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo, GetDisplayConfigBufferSizes,
-    QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
+    DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE,
+    DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+    GetDisplayConfigBufferSizes, QDC_ONLY_ACTIVE_PATHS, QueryDisplayConfig,
 };
 use windows::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_DATA, ERROR_SUCCESS, WIN32_ERROR,
 };
-use yaw_core::interfaces::{DisplayNames, Failure, FailureCause};
+use yaw_core::interfaces::{DisplayNames, DisplayPlace, Failure, FailureCause};
 use yaw_core::state::DisplayKey;
 
 use crate::failure::check_win32;
@@ -65,7 +66,99 @@ pub fn names_with<T>(
     Err(Failure::short_lived(FailureCause::NotReady))
 }
 
+/// One active path as the layout read sees it: its monitor device path and reported name, and its source mode's
+/// desktop rectangle (left, top, width, height), None when the path's source mode index is invalid.
+pub struct PathRecord {
+    pub path: String,
+    pub name: String,
+    pub rect: Option<(i32, i32, u32, u32)>,
+}
+
+/// Hash each path into its display key (`display_key`, errors propagate as in `names_from`), clean the name with
+/// `model_name`, skip records without a rectangle, keep the first record of each key; sorted by key.
+pub fn places_from(records: impl IntoIterator<Item = PathRecord>) -> Result<Vec<DisplayPlace>, Failure> {
+    let mut places = BTreeMap::new();
+    for record in records {
+        let Some((left, top, width, height)) = record.rect else {
+            continue;
+        };
+        let key = display_key(&record.path)?;
+        places.entry(key.clone()).or_insert(DisplayPlace {
+            key,
+            name: model_name(&record.name),
+            left,
+            top,
+            width,
+            height,
+        });
+    }
+    Ok(places.into_values().collect())
+}
+
+/// The read policy of `names_with`: at most three queries on ERROR_INSUFFICIENT_BUFFER, then ShortLived NotReady;
+/// ERROR_ACCESS_DENIED is ShortLived NotReady; another code goes through `check_win32` (an Ok mapping gives an
+/// empty list); a record that fails is skipped.
+pub fn layout_with<T>(
+    mut query: impl FnMut() -> Result<Vec<T>, WIN32_ERROR>,
+    mut record: impl FnMut(&T) -> Result<PathRecord, WIN32_ERROR>,
+) -> Result<Vec<DisplayPlace>, Failure> {
+    for _ in 0..3 {
+        match query() {
+            Ok(paths) => return places_from(paths.iter().filter_map(|path| record(path).ok())),
+            Err(ERROR_INSUFFICIENT_BUFFER) => continue,
+            Err(ERROR_ACCESS_DENIED) => return Err(Failure::short_lived(FailureCause::NotReady)),
+            Err(code) => {
+                check_win32(code)?;
+                return Ok(Vec::new());
+            }
+        }
+    }
+    Err(Failure::short_lived(FailureCause::NotReady))
+}
+
+/// The real read: one QueryDisplayConfig of active paths and modes (source mode via the path's mode index; an
+/// index out of range or not a source mode gives None), names through DisplayConfigGetDeviceInfo as `target_name`.
+pub fn layout() -> Result<Vec<DisplayPlace>, Failure> {
+    layout_with(query_active_layout, |(path, rect)| {
+        let (path_text, name) = target_name(path)?;
+        Ok(PathRecord {
+            path: path_text,
+            name,
+            rect: *rect,
+        })
+    })
+}
+
+type Rect = (i32, i32, u32, u32);
+
+fn query_active_layout() -> Result<Vec<(DISPLAYCONFIG_PATH_INFO, Option<Rect>)>, WIN32_ERROR> {
+    let (paths, modes) = query_active()?;
+    Ok(paths
+        .into_iter()
+        .map(|path| {
+            // SAFETY: without QDC_VIRTUAL_MODE_AWARE, Windows fills the union's plain mode index; every bit
+            // pattern is a valid u32.
+            let index = unsafe { path.sourceInfo.Anonymous.modeInfoIdx };
+            let rect = usize::try_from(index)
+                .ok()
+                .and_then(|index| modes.get(index))
+                .filter(|mode| mode.infoType == DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE)
+                .map(|mode| {
+                    // SAFETY: the mode's type says the union holds a source mode; every bit pattern of its
+                    // plain integer fields is valid.
+                    let source = unsafe { mode.Anonymous.sourceMode };
+                    (source.position.x, source.position.y, source.width, source.height)
+                });
+            (path, rect)
+        })
+        .collect())
+}
+
 fn query_active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, WIN32_ERROR> {
+    query_active().map(|(paths, _)| paths)
+}
+
+fn query_active() -> Result<(Vec<DISPLAYCONFIG_PATH_INFO>, Vec<DISPLAYCONFIG_MODE_INFO>), WIN32_ERROR> {
     let mut path_count = 0;
     let mut mode_count = 0;
     // SAFETY: both count pointers are valid for writes for the duration of the call.
@@ -103,7 +196,8 @@ fn query_active_paths() -> Result<Vec<DISPLAYCONFIG_PATH_INFO>, WIN32_ERROR> {
         return Err(ERROR_INVALID_DATA);
     }
     paths.truncate(used_paths);
-    Ok(paths)
+    modes.truncate(used_modes);
+    Ok((paths, modes))
 }
 
 fn target_name(path: &DISPLAYCONFIG_PATH_INFO) -> Result<(String, String), WIN32_ERROR> {
@@ -127,5 +221,9 @@ fn target_name(path: &DISPLAYCONFIG_PATH_INFO) -> Result<(String, String), WIN32
 impl DisplayNames for WindowsWallpaper {
     fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure> {
         names_with(query_active_paths, target_name)
+    }
+
+    fn display_layout(&mut self) -> Result<Vec<DisplayPlace>, Failure> {
+        layout()
     }
 }

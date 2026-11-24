@@ -1,24 +1,18 @@
-import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 import type { Backend } from '../backend';
-import { ColorRows } from '../colors/ColorRows';
-import { writesFor } from '../colors/writes';
-import type { Mode } from '../contract/generated/Mode';
-import type { PreviewImage } from '../contract/generated/PreviewImage';
 import type { Snapshot } from '../contract/generated/Snapshot';
-import type { Source } from '../contract/generated/Source';
 import type { Theme } from '../contract/generated/Theme';
-import type { Thumbnails } from '../contract/generated/Thumbnails';
 import { Button } from '../controls/Button';
 import { Moon, Sun } from '../controls/icons';
-import type { Choice } from '../controls/Segmented';
-import { Segmented } from '../controls/Segmented';
-import { ProblemRow } from '../window/ProblemLines';
-import { place, themeFields } from '../window/problems';
-import { setMode, setSource, switchCommand } from './edit';
-import { createBackgroundEditor } from './editor';
-import { PictureRows } from './PictureRows';
+import { DisplaysList } from '../displays/DisplaysList';
+import { splitDisplayProblems } from '../displays/problems';
+import { notUsedNow, notUsedText, showList } from '../displays/view';
+import type { NoticeBar } from '../window/notices';
+import { place } from '../window/problems';
+import { BackgroundRows } from './BackgroundRows';
+import { type Caches, previewFor, thumbnailsFor } from './cache';
+import { switchCommand } from './edit';
 import { Preview } from './Preview';
-import { Timing } from './Timing';
 import { matching } from './thumbnails';
 import {
   type Caption,
@@ -35,52 +29,49 @@ function only<K extends Caption['kind']>(value: Caption, kind: K): Extract<Capti
   return value.kind === kind ? (value as Extract<Caption, { kind: K }>) : undefined;
 }
 
-const SOURCES: readonly Choice<Source>[] = [
-  { value: 'none', label: "Don't change" },
-  { value: 'picture', label: 'Picture' },
-  { value: 'color', label: 'Color' },
-];
-const MODES: readonly Choice<Mode>[] = [
-  { value: 'single', label: 'Single' },
-  { value: 'slideshow', label: 'Slideshow' },
-];
-
 /**
- * One theme's column (DESIGN.md §9.2): the preview, the caption and the switch button, then the background
- * settings. Edits show at once and go through the window's one write queue.
+ * One theme's column (DESIGN.md §9.2, §9.5): the preview, the caption and the switch button, then the background
+ * settings, then the Displays list while it shows. Edits show at once and go through the window's one write queue.
  */
 export function ThemeCard(props: {
   theme: Theme;
   snapshot: Snapshot;
   send: Backend['send'];
-  thumbnails: Thumbnails | null;
-  preview: PreviewImage | null;
+  caches: Caches;
+  bar: NoticeBar;
 }) {
   const saved = () => props.snapshot.config[props.theme].background;
   const view = () => props.snapshot[props.theme];
   const active = () => props.snapshot.status.theme === props.theme;
-  const [revision, setRevision] = createSignal(0);
-  const editor = createBackgroundEditor({
-    theme: props.theme,
-    background: saved,
-    writes: writesFor(props.send),
-    onChange: () => setRevision((n) => n + 1),
-  });
-  onCleanup(() => editor.dispose());
-  const shown = () => {
-    revision();
-    return editor.shown();
+  const matched = () => {
+    const slideshow = saved().pictureSlideshow;
+    return matching(
+      thumbnailsFor(props.caches, props.theme, slideshow.folder, slideshow.includeSubfolders),
+      saved(),
+    );
   };
-  const matched = () => matching(props.thumbnails, saved());
+  const preview = () => {
+    const current = view().current;
+    return current.kind === 'picture' ? previewFor(props.caches, props.theme, current.path) : null;
+  };
   const action = () => switchAction(props.snapshot.status, props.theme);
   const cap = () => caption(saved(), view());
-  const placed = () => themeFields(place(props.snapshot.problems)[props.theme], shown());
+  // Which display rows are expanded; kept here so a row reopens after Undo even when the list was hidden.
+  const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
+  const setRowOpen = (key: string, value: boolean) =>
+    setOpen((keys) => {
+      const next = new Set(keys);
+      if (value) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  const split = () => splitDisplayProblems(place(props.snapshot.problems)[props.theme], props.snapshot);
   return (
     <section class="card theme" classList={{ active: active() }}>
       <div class="th-top">
         <Preview
           theme={props.theme}
-          model={previewOf(view(), matched(), props.preview)}
+          model={previewOf(view(), matched(), preview())}
           badge={slideshowBadge(saved())}
         />
         <div class="th-info">
@@ -136,69 +127,35 @@ export function ThemeCard(props: {
           </Button>
         </div>
       </div>
-      <div class="rows">
-        <div class="row">
-          <div class="lbl">Background</div>
-          <div>
-            <Segmented
-              label="Background"
-              options={SOURCES}
-              value={shown().source}
-              onChange={(v) => editor.edit(setSource(v))}
-            />
-          </div>
+      <Show when={notUsedNow(props.snapshot, props.theme)}>
+        <div class="scope">
+          <span class="tag">Not used now</span>
+          <span class="muted">{notUsedText(props.theme)}</span>
         </div>
-        <ProblemRow at={props.theme} problems={placed().background} send={props.send} />
-        <Show when={shown().source !== 'none'}>
-          <div class="row">
-            <div class="lbl">Type</div>
-            <div>
-              <Segmented
-                label="Type"
-                options={MODES}
-                value={shown().mode}
-                onChange={(v) => editor.edit(setMode(v))}
-              />
-            </div>
-          </div>
-        </Show>
-        <Switch>
-          <Match when={shown().source === 'none'}>
-            <div class="row full">
-              <p class="note">
-                YAW leaves the background to you in this period. When it starts, YAW puts back the background
-                you had before YAW changed it. If you change the background yourself during this period, YAW
-                keeps your change.
-              </p>
-            </div>
-          </Match>
-          <Match when={shown().source === 'picture'}>
-            <PictureRows
-              theme={props.theme}
-              shown={shown}
-              editor={editor}
-              view={view()}
-              matched={matched()}
-              send={props.send}
-              problems={placed().path}
-            />
-          </Match>
-          <Match when={shown().source === 'color'}>
-            <ColorRows theme={props.theme} snapshot={props.snapshot} send={props.send} />
-            <Show when={shown().mode === 'slideshow'}>
-              <div class="row">
-                <div class="lbl">Change every</div>
-                <Timing
-                  part="colorSlideshow"
-                  value={shown().colorSlideshow.intervalMinutes}
-                  shuffle={shown().colorSlideshow.shuffle}
-                  editor={editor}
-                />
-              </div>
-            </Show>
-          </Match>
-        </Switch>
-      </div>
+      </Show>
+      <BackgroundRows
+        theme={props.theme}
+        display={null}
+        snapshot={props.snapshot}
+        send={props.send}
+        saved={saved}
+        view={view}
+        thumbnails={(folder, include) => thumbnailsFor(props.caches, props.theme, folder, include)}
+        problems={() => split().column}
+        dim={notUsedNow(props.snapshot, props.theme)}
+      />
+      <Show when={showList(props.snapshot)}>
+        <DisplaysList
+          theme={props.theme}
+          snapshot={props.snapshot}
+          send={props.send}
+          caches={props.caches}
+          bar={props.bar}
+          problems={split().rows}
+          open={open()}
+          setOpen={setRowOpen}
+        />
+      </Show>
     </section>
   );
 }

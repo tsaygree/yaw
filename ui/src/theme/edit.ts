@@ -6,6 +6,7 @@ import type { Command } from '../contract/generated/Command';
 import type { Fit } from '../contract/generated/Fit';
 import type { Mode } from '../contract/generated/Mode';
 import type { Source } from '../contract/generated/Source';
+import type { Target } from '../contract/generated/Target';
 import type { Theme } from '../contract/generated/Theme';
 
 /** The parts of a background that hold a picture's fit and empty-space color. */
@@ -105,19 +106,27 @@ export function withSettings(background: Background, settings: BackgroundSetting
   };
 }
 
-/** Saves a theme's background settings for every display; never carries a path. */
-export const backgroundCommand = (theme: Theme, settings: BackgroundSettings): Command => ({
+/** Saves a theme's background settings for the target (the shared settings by default); never carries a path. */
+export const backgroundCommand = (
+  theme: Theme,
+  settings: BackgroundSettings,
+  target: Target = { kind: 'shared' },
+): Extract<Command, { type: 'setBackground' }> => ({
   type: 'setBackground',
-  target: { kind: 'shared' },
+  target: { ...target },
   theme,
   settings: copy(settings),
 });
 
-/** Asks Rust to open the picture or folder dialog for a theme. */
-export const chooseCommand = (theme: Theme, kind: 'picture' | 'folder'): Command =>
+/** Asks Rust to open the picture or folder dialog for a theme's target (the shared settings by default). */
+export const chooseCommand = (
+  theme: Theme,
+  kind: 'picture' | 'folder',
+  target: Target = { kind: 'shared' },
+): Command =>
   kind === 'picture'
-    ? { type: 'choosePicture', target: { kind: 'shared' }, theme }
-    : { type: 'chooseFolder', target: { kind: 'shared' }, theme };
+    ? { type: 'choosePicture', target: { ...target }, theme }
+    : { type: 'chooseFolder', target: { ...target }, theme };
 
 /** Switches to a theme now, or goes back to the schedule. */
 export const switchCommand = (action: 'switch' | 'back', theme: Theme): Command =>

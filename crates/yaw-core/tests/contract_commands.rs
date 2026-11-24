@@ -408,11 +408,15 @@ fn invalid_command_values_are_rejected() {
     rejected.push(changed(valid_background.clone(), "/theme", json!("dusk")));
     rejected.push(json!({ "type": "switchNow", "theme": "dusk" }));
     rejected.push(json!({ "type": "pause", "kind": "forever" }));
-    // Display targets are M4: no command takes one in v1.
-    let display = json!({ "kind": "display", "key": "A" });
-    rejected.push(changed(valid_background.clone(), "/target", display.clone()));
-    rejected.push(json!({ "type": "choosePicture", "target": display.clone(), "theme": "light" }));
-    rejected.push(json!({ "type": "chooseFolder", "target": display, "theme": "dark" }));
+    // Malformed targets.
+    for target in [
+        json!({ "kind": "display" }),
+        json!({ "kind": "display", "key": 5 }),
+        json!({ "kind": "screen", "key": "A" }),
+    ] {
+        rejected.push(changed(valid_background.clone(), "/target", target.clone()));
+        rejected.push(json!({ "type": "choosePicture", "target": target, "theme": "light" }));
+    }
     // Every field is required.
     for pointer in [
         "/target",
@@ -446,6 +450,19 @@ fn invalid_command_values_are_rejected() {
 
     for value in &rejected {
         assert!(parse(value).is_err(), "{value} is refused");
+    }
+
+    // Display targets are part of the M4 wire.
+    let display = json!({ "kind": "display", "key": "A" });
+    for wire in [
+        changed(valid_background.clone(), "/target", display.clone()),
+        json!({ "type": "choosePicture", "target": display.clone(), "theme": "light" }),
+        json!({ "type": "chooseFolder", "target": display.clone(), "theme": "dark" }),
+    ] {
+        let command = parse(&wire).unwrap_or_else(|error| panic!("{wire}: {error}"));
+        let written = serde_json::to_value(&command).unwrap();
+        assert_eq!(written, wire);
+        assert_eq!(written["target"], display);
     }
 
     // The boundaries are accepted.

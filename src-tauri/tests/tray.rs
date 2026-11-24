@@ -11,9 +11,10 @@
 //! send, routed like the window's (§4.3); the warning dot's pixels; and the content and app identity
 //! of the notifications.
 //!
-//! The tray module is imported inside each test, so that this file stands alone. Snapshots are
-//! literals built here from synthetic values; expected labels are literals written here. Paths are
-//! placeholders that are never touched. No tray icon, menu or notification is created.
+//! The tray module is imported inside each test, so that this file stands alone. Snapshots start
+//! from an engine snapshot on the core's fakes and take synthetic values; expected labels are
+//! literals written here. Paths are placeholders that are never touched. No tray icon, menu or
+//! notification is created.
 
 use std::path::Path;
 
@@ -22,38 +23,87 @@ use yaw_core::config::{Config, Mode, Source, TimeOfDay};
 use yaw_core::contract::{Current, ProblemKind, ProblemPlace, ProblemView, Snapshot, Status, ThemeView};
 use yaw_core::engine::Capabilities;
 
-/// A snapshot with the given status and `problems` ThemeNotApplied problems.
-fn snapshot(theme: Theme, paused: bool, tray: &str, config: Config, problems: usize) -> Snapshot {
-    Snapshot {
-        version: String::new(),
-        time: TimeOfDay::new(12, 0).unwrap(),
-        config,
-        status: Status {
-            theme,
-            manual: false,
-            paused,
-            text: String::new(),
-            tray: tray.into(),
-        },
-        light: ThemeView {
-            current: Current::Nothing,
-            pictures: None,
-        },
-        dark: ThemeView {
-            current: Current::Nothing,
-            pictures: None,
-        },
-        problems: (0..problems)
-            .map(|_| ProblemView {
-                kind: ProblemKind::ThemeNotApplied,
-                text: "x".into(),
-                at: ProblemPlace::Schedule,
-                action: None,
-            })
-            .collect(),
-        capabilities: Capabilities::default(),
-        revision: 0,
+/// A snapshot read from an engine on the core's fakes (an empty desktop, a zero random generator,
+/// default capabilities, 2026-11-14 12:00 UTC): the starting point of the snapshots here, so they
+/// hold every field a snapshot has.
+fn engine_snapshot() -> Snapshot {
+    use std::collections::BTreeMap;
+
+    use yaw_core::appearance::{Color, Fit};
+    use yaw_core::engine::{Engine, Platform};
+    use yaw_core::fakes::{
+        CallLog, FakeAutostart, FakePictureFolder, FakeStore, FakeSystemTheme, FakeWallpaper,
+    };
+    use yaw_core::slideshow::Random;
+    use yaw_core::state::OwnBackground;
+
+    struct Zero;
+
+    impl Random for Zero {
+        fn next_u64(&mut self) -> u64 {
+            0
+        }
     }
+
+    let log = CallLog::new();
+    let desktop = OwnBackground {
+        pictures: BTreeMap::new(),
+        fit: Fit::Fill,
+        color: Color::BLACK,
+        rotation: None,
+    };
+    let now = "2026-11-14T12:00:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .to_zoned(jiff::tz::TimeZone::UTC);
+    let engine = Engine::start(
+        Platform {
+            theme: FakeSystemTheme::new(&log),
+            wallpaper: FakeWallpaper::new(&log, desktop),
+            folder: FakePictureFolder::new(&log),
+            store: FakeStore::new(&log),
+            autostart: Box::new(FakeAutostart::new()),
+        },
+        Zero,
+        Capabilities::default(),
+        &now,
+    );
+    engine.snapshot(&now)
+}
+
+/// A snapshot with the given status and `problems` ThemeNotApplied problems, starting from an
+/// engine snapshot.
+fn snapshot(theme: Theme, paused: bool, tray: &str, config: Config, problems: usize) -> Snapshot {
+    let mut snapshot = engine_snapshot();
+    snapshot.version = String::new();
+    snapshot.time = TimeOfDay::new(12, 0).unwrap();
+    snapshot.config = config;
+    snapshot.status = Status {
+        theme,
+        manual: false,
+        paused,
+        text: String::new(),
+        tray: tray.into(),
+    };
+    snapshot.light = ThemeView {
+        current: Current::Nothing,
+        pictures: None,
+    };
+    snapshot.dark = ThemeView {
+        current: Current::Nothing,
+        pictures: None,
+    };
+    snapshot.problems = (0..problems)
+        .map(|_| ProblemView {
+            kind: ProblemKind::ThemeNotApplied,
+            text: "x".into(),
+            at: ProblemPlace::Schedule,
+            action: None,
+        })
+        .collect();
+    snapshot.capabilities = Capabilities::default();
+    snapshot.revision = 0;
+    snapshot
 }
 
 /// The default configuration with `theme`'s background set to `source` and `mode`.

@@ -140,6 +140,51 @@ fn native_reply<R: Runtime>(
             }
             inbox.command(Command::GetSnapshot).map_err(|_| UNAVAILABLE)
         }
+        Some(
+            Request::ChooseDisplayPicture(ref key, theme) | Request::ChooseDisplayFolder(ref key, theme),
+        ) => {
+            let Some(requests) = app.try_state::<Requests>() else {
+                return Ok(answer.snapshot);
+            };
+            let Some(_guard) = requests.acquire() else {
+                return Ok(answer.snapshot);
+            };
+            let picture = matches!(answer.shell, Some(Request::ChooseDisplayPicture(..)));
+            let spec = native::display_dialog(
+                &answer.snapshot,
+                key,
+                theme,
+                if picture { Dialog::Picture } else { Dialog::Folder },
+            );
+            let selected = if picture {
+                native.choose_picture(owner(), &spec)
+            } else {
+                native.choose_folder(owner(), &spec)
+            };
+            let inbox = app.try_state::<Inbox>().ok_or(UNAVAILABLE)?;
+            if let Ok(Some(path)) = selected {
+                let chosen = if picture {
+                    Chosen::Picture(path)
+                } else {
+                    Chosen::Folder(path)
+                };
+                if !inbox.send(Message::DisplayChosen(key.clone(), theme, chosen)) {
+                    return Err(UNAVAILABLE);
+                }
+            }
+            inbox.command(Command::GetSnapshot).map_err(|_| UNAVAILABLE)
+        }
+        Some(Request::IdentifyDisplays) => {
+            let numbers: Vec<_> = answer
+                .snapshot
+                .displays
+                .iter()
+                .filter(|view| view.connected)
+                .map(|view| (view.key.clone(), view.number))
+                .collect();
+            let _ = native.identify_displays(&numbers);
+            Ok(answer.snapshot)
+        }
         Some(Request::CopyDetails) => {
             let text = native::details(&answer.snapshot, native.windows_build());
             let _ = native.copy_text(owner(), &text);

@@ -1,6 +1,6 @@
 //! Pure folder previews, current-picture preview images and their wire payloads.
 use crate::appearance::Theme;
-use crate::config::{Mode, Source};
+use crate::config::{Background, Mode, Source};
 use crate::contract::{Current, PictureCount, PreviewImage, Snapshot, Thumbnail, Thumbnails};
 use crate::engine::Capabilities;
 use crate::interfaces::WebpDecoder;
@@ -75,6 +75,89 @@ pub fn wanted(snapshot: &Snapshot) -> [Option<Preview>; 2] {
         })
     })
 }
+/// A display's own background of `theme` in the snapshot's configuration.
+fn own_background<'a>(
+    snapshot: &'a Snapshot,
+    key: &crate::state::DisplayKey,
+    theme: Theme,
+) -> Option<&'a Background> {
+    let entry = snapshot.config.displays.get(key)?;
+    match theme {
+        Theme::Light => entry.light.as_ref(),
+        Theme::Dark => entry.dark.as_ref(),
+    }
+    .map(|own| &own.background)
+}
+
+/// Each theme's folder previews, Light then Dark: the column's picture slideshow folder (as `wanted`), then each
+/// listed display's own picture slideshow folder in `snapshot.displays` order, without repeating a
+/// (folder, include_subfolders) pair. An own entry's `count` is that display's `pictures`.
+pub fn wanted_lists(snapshot: &Snapshot) -> [Vec<Preview>; 2] {
+    let [light, dark] = wanted(snapshot);
+    [(Theme::Light, light), (Theme::Dark, dark)].map(|(theme, column)| {
+        let mut list: Vec<Preview> = column.into_iter().collect();
+        for view in &snapshot.displays {
+            let Some(bg) = own_background(snapshot, &view.key, theme) else {
+                continue;
+            };
+            if bg.source != Source::Picture || bg.mode != Mode::Slideshow {
+                continue;
+            }
+            let Some(folder) = &bg.picture_slideshow.folder else {
+                continue;
+            };
+            let include_subfolders = bg.picture_slideshow.include_subfolders;
+            if list
+                .iter()
+                .any(|seen| seen.folder == *folder && seen.include_subfolders == include_subfolders)
+            {
+                continue;
+            }
+            let own = match theme {
+                Theme::Light => &view.light,
+                Theme::Dark => &view.dark,
+            };
+            list.push(Preview {
+                theme,
+                folder: folder.clone(),
+                include_subfolders,
+                capabilities: snapshot.capabilities,
+                count: own.pictures,
+            });
+        }
+        list
+    })
+}
+
+/// Each theme's current pictures to preview, Light then Dark: the column's current picture (as `current_pictures`),
+/// then each listed display's current picture in `snapshot.displays` order (own or follower), without repeating a
+/// path; only pictures of a listed format under the snapshot's capabilities.
+pub fn current_picture_lists(snapshot: &Snapshot) -> [Vec<CurrentPicture>; 2] {
+    [(Theme::Light, &snapshot.light), (Theme::Dark, &snapshot.dark)].map(|(theme, column)| {
+        let mut list: Vec<CurrentPicture> = Vec::new();
+        let views =
+            std::iter::once(&column.current).chain(snapshot.displays.iter().map(|view| match theme {
+                Theme::Light => &view.light.current,
+                Theme::Dark => &view.dark.current,
+            }));
+        for current in views {
+            let Current::Picture { path, .. } = current else {
+                continue;
+            };
+            if list.iter().any(|seen| seen.path == *path)
+                || pictures(vec![path.clone()], snapshot.capabilities).is_empty()
+            {
+                continue;
+            }
+            list.push(CurrentPicture {
+                theme,
+                path: path.clone(),
+            });
+        }
+        list
+    })
+}
+
 /// The first [`COUNT`] pictures of a scan, by the engine's slideshow rules; never shuffled.
 pub fn pictures(paths: Vec<PathBuf>, capabilities: Capabilities) -> Vec<PathBuf> {
     let mut filtered = crate::slideshow::pictures(paths, capabilities.hdr);

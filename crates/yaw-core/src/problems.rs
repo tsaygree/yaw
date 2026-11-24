@@ -209,6 +209,8 @@ impl Problem {
                     Setting::Background(BackgroundSetting::shared(Theme::Light))
                 } else if under("/dark") {
                     Setting::Background(BackgroundSetting::shared(Theme::Dark))
+                } else if let Some(at) = display_setting(pointer) {
+                    Setting::Background(at)
                 } else {
                     Setting::Window
                 }
@@ -433,4 +435,23 @@ impl Problems {
         }
         notifications
     }
+}
+
+/// The own background setting a `/displays/<key>/light` or `/displays/<key>/dark` pointer (or one below either)
+/// names; the key segment is unescaped as RFC 6901 says.
+fn display_setting(pointer: &str) -> Option<BackgroundSetting> {
+    let rest = pointer.strip_prefix("/displays/")?;
+    let mut segments = rest.splitn(3, '/');
+    let key = segments.next().filter(|key| !key.is_empty())?;
+    let theme = match segments.next()? {
+        "light" => Theme::Light,
+        "dark" => Theme::Dark,
+        _ => return None,
+    };
+    Some(BackgroundSetting {
+        theme,
+        display: Some(crate::state::DisplayKey(
+            key.replace("~1", "/").replace("~0", "~"),
+        )),
+    })
 }

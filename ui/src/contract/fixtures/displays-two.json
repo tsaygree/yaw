@@ -1,0 +1,201 @@
+{
+  "version": "0.1.0",
+  "time": "13:45",
+  "config": {
+    "startWithWindows": true,
+    "schedule": {
+      "lightStart": "08:00",
+      "darkStart": "17:00"
+    },
+    "light": {
+      "background": {
+        "source": "picture",
+        "mode": "slideshow",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictureSlideshow": {
+          "folder": "C:/Users/you/Pictures/Day",
+          "includeSubfolders": false,
+          "intervalMinutes": 1,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "color": {
+          "value": "#FFFFFF"
+        },
+        "colorSlideshow": {
+          "colors": [],
+          "intervalMinutes": 5,
+          "shuffle": false
+        }
+      },
+      "spread": {
+        "pictureSlideshow": "different",
+        "colorSlideshow": "same"
+      }
+    },
+    "dark": {
+      "background": {
+        "source": "color",
+        "mode": "slideshow",
+        "picture": {
+          "path": null,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "pictureSlideshow": {
+          "folder": null,
+          "includeSubfolders": false,
+          "intervalMinutes": 5,
+          "shuffle": false,
+          "fit": "fill",
+          "fill": "#000000"
+        },
+        "color": {
+          "value": "#000000"
+        },
+        "colorSlideshow": {
+          "colors": [
+            "#1E3A8A",
+            "#4C4A48",
+            "#000000",
+            "#5C4033"
+          ],
+          "intervalMinutes": 2,
+          "shuffle": false
+        }
+      },
+      "spread": {
+        "pictureSlideshow": "different",
+        "colorSlideshow": "same"
+      }
+    },
+    "displays": {
+      "B": {
+        "name": "OLED 27",
+        "light": {
+          "background": {
+            "source": "picture",
+            "mode": "slideshow",
+            "picture": {
+              "path": null,
+              "fit": "fill",
+              "fill": "#FFFFFF"
+            },
+            "pictureSlideshow": {
+              "folder": "C:/Users/you/Pictures/HDR",
+              "includeSubfolders": false,
+              "intervalMinutes": 1,
+              "shuffle": false,
+              "fit": "fill",
+              "fill": "#FFFFFF"
+            },
+            "color": {
+              "value": "#FFFFFF"
+            },
+            "colorSlideshow": {
+              "colors": [],
+              "intervalMinutes": 5,
+              "shuffle": false
+            }
+          }
+        },
+        "dark": null
+      }
+    },
+    "recentColors": []
+  },
+  "status": {
+    "theme": "light",
+    "manual": false,
+    "paused": false,
+    "text": "Light now. Dark starts at 17:00, in 3 h 15 min.",
+    "tray": "Light until 17:00"
+  },
+  "light": {
+    "current": {
+      "kind": "picture",
+      "path": "C:/Users/you/Pictures/Day/a.jpg",
+      "fit": "fill",
+      "fill": "#FFFFFF"
+    },
+    "pictures": {
+      "pictures": 3,
+      "hdr": 1
+    }
+  },
+  "dark": {
+    "current": {
+      "kind": "color",
+      "value": "#1E3A8A"
+    },
+    "pictures": null
+  },
+  "displays": [
+    {
+      "key": "A",
+      "number": 1,
+      "name": "IPS 27",
+      "connected": true,
+      "size": {
+        "width": 2560,
+        "height": 1440
+      },
+      "light": {
+        "current": {
+          "kind": "picture",
+          "path": "C:/Users/you/Pictures/Day/a.jpg",
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictures": null
+      },
+      "dark": {
+        "current": {
+          "kind": "color",
+          "value": "#1E3A8A"
+        },
+        "pictures": null
+      }
+    },
+    {
+      "key": "B",
+      "number": 2,
+      "name": "OLED 27",
+      "connected": true,
+      "size": {
+        "width": 2560,
+        "height": 1440
+      },
+      "light": {
+        "current": {
+          "kind": "picture",
+          "path": "C:/Users/you/Pictures/HDR/aurora.jxr",
+          "fit": "fill",
+          "fill": "#FFFFFF"
+        },
+        "pictures": {
+          "pictures": 3,
+          "hdr": 2
+        }
+      },
+      "dark": {
+        "current": {
+          "kind": "color",
+          "value": "#1E3A8A"
+        },
+        "pictures": null
+      }
+    }
+  ],
+  "problems": [],
+  "capabilities": {
+    "hdr": true,
+    "webp": "works"
+  },
+  "revision": 0
+}

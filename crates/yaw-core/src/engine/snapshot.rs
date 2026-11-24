@@ -1,7 +1,7 @@
 //! Pure presentation of the evaluated engine model.
 use super::*;
 use crate::config::TimeOfDay;
-use crate::contract::{Current, Snapshot, Status, ThemeView};
+use crate::contract::{Snapshot, Status, ThemeView};
 use crate::schedule;
 use crate::state::Pause;
 
@@ -18,6 +18,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             status: self.status(now),
             light: self.theme_view(Theme::Light),
             dark: self.theme_view(Theme::Dark),
+            displays: self.display_views(),
             problems: self.problems.current().map(Into::into).collect(),
             capabilities: self.capabilities,
             revision: 0,
@@ -26,49 +27,8 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
 
     fn theme_view(&self, theme: Theme) -> ThemeView {
         let bg = self.background(theme);
-        let pos = self.position(theme);
-        let current = match (bg.source, bg.mode) {
-            (Source::None, _) => Current::Own,
-            (Source::Color, Mode::Single) => Current::Color {
-                value: bg.color.value,
-            },
-            (Source::Picture, Mode::Single) => {
-                bg.picture
-                    .path
-                    .as_ref()
-                    .map_or(Current::Nothing, |path| Current::Picture {
-                        path: path.clone(),
-                        fit: bg.picture.fit,
-                        fill: bg.picture.fill,
-                    })
-            }
-            (Source::Color, Mode::Slideshow) => pos
-                .color
-                .current
-                .as_ref()
-                .filter(|shown| bg.color_slideshow.colors.contains(&shown.item))
-                .map_or(Current::Nothing, |shown| Current::Color { value: shown.item }),
-            (Source::Picture, Mode::Slideshow) => pos
-                .picture
-                .current
-                .as_ref()
-                .filter(|shown| {
-                    bg.picture_slideshow.folder.as_ref().is_some_and(|folder| {
-                        if bg.picture_slideshow.include_subfolders {
-                            shown.item != *folder && shown.item.starts_with(folder)
-                        } else {
-                            shown.item.parent() == Some(folder.as_path())
-                        }
-                    })
-                })
-                .map_or(Current::Nothing, |shown| Current::Picture {
-                    path: shown.item.clone(),
-                    fit: bg.picture_slideshow.fit,
-                    fill: bg.picture_slideshow.fill,
-                }),
-        };
         ThemeView {
-            current,
+            current: super::displays::current_of(bg, self.position(theme)),
             pictures: if bg.source == Source::Picture && bg.mode == Mode::Slideshow {
                 self.playback(theme).pictures
             } else {

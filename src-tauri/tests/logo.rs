@@ -15,7 +15,8 @@
 //!
 //! The logo module is imported inside each test, so that this file stands alone. Expected colours,
 //! pixels and sizes are literals written here; ICO files for the reader are synthetic and built here.
-//! No tray, window, notification, engine or registry is used.
+//! Snapshots start from an engine snapshot on the core's fakes. No tray, window, notification or
+//! registry is used.
 
 use std::fs;
 use std::path::Path;
@@ -338,31 +339,80 @@ fn ico_reader_rejects_malformed_containers_without_panics() {
     }
 }
 
-/// A snapshot whose "On now" badge shows `theme`, with the given flags, configuration and time.
-fn snapshot(theme: Theme, manual: bool, paused: bool, config: Config, time: TimeOfDay) -> Snapshot {
-    Snapshot {
-        version: String::new(),
-        time,
-        config,
-        status: Status {
-            theme,
-            manual,
-            paused,
-            text: String::new(),
-            tray: String::new(),
-        },
-        light: ThemeView {
-            current: Current::Nothing,
-            pictures: None,
-        },
-        dark: ThemeView {
-            current: Current::Nothing,
-            pictures: None,
-        },
-        problems: Vec::new(),
-        capabilities: Capabilities::default(),
-        revision: 0,
+/// A snapshot read from an engine on the core's fakes (an empty desktop, a zero random generator,
+/// default capabilities, 2026-11-14 12:00 UTC): the starting point of the snapshots here, so they
+/// hold every field a snapshot has.
+fn engine_snapshot() -> Snapshot {
+    use std::collections::BTreeMap;
+
+    use yaw_core::appearance::{Color, Fit};
+    use yaw_core::engine::{Engine, Platform};
+    use yaw_core::fakes::{
+        CallLog, FakeAutostart, FakePictureFolder, FakeStore, FakeSystemTheme, FakeWallpaper,
+    };
+    use yaw_core::slideshow::Random;
+    use yaw_core::state::OwnBackground;
+
+    struct Zero;
+
+    impl Random for Zero {
+        fn next_u64(&mut self) -> u64 {
+            0
+        }
     }
+
+    let log = CallLog::new();
+    let desktop = OwnBackground {
+        pictures: BTreeMap::new(),
+        fit: Fit::Fill,
+        color: Color::BLACK,
+        rotation: None,
+    };
+    let now = "2026-11-14T12:00:00Z"
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .to_zoned(jiff::tz::TimeZone::UTC);
+    let engine = Engine::start(
+        Platform {
+            theme: FakeSystemTheme::new(&log),
+            wallpaper: FakeWallpaper::new(&log, desktop),
+            folder: FakePictureFolder::new(&log),
+            store: FakeStore::new(&log),
+            autostart: Box::new(FakeAutostart::new()),
+        },
+        Zero,
+        Capabilities::default(),
+        &now,
+    );
+    engine.snapshot(&now)
+}
+
+/// A snapshot whose "On now" badge shows `theme`, with the given flags, configuration and time,
+/// starting from an engine snapshot.
+fn snapshot(theme: Theme, manual: bool, paused: bool, config: Config, time: TimeOfDay) -> Snapshot {
+    let mut snapshot = engine_snapshot();
+    snapshot.version = String::new();
+    snapshot.time = time;
+    snapshot.config = config;
+    snapshot.status = Status {
+        theme,
+        manual,
+        paused,
+        text: String::new(),
+        tray: String::new(),
+    };
+    snapshot.light = ThemeView {
+        current: Current::Nothing,
+        pictures: None,
+    };
+    snapshot.dark = ThemeView {
+        current: Current::Nothing,
+        pictures: None,
+    };
+    snapshot.problems = Vec::new();
+    snapshot.capabilities = Capabilities::default();
+    snapshot.revision = 0;
+    snapshot
 }
 
 #[test]

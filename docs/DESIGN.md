@@ -119,7 +119,10 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   failure; an OS error does not promise rollback. `Autostart` registers or removes the per-user
   entry that starts YAW at sign-in; removing an absent entry succeeds.
   `DisplayNames` returns connected displays' reported monitor names keyed by opaque hashes,
-  omitting unnamed displays and exposing no monitor paths or other raw display IDs.
+  omitting unnamed displays and exposing no monitor paths or other raw display IDs. Its provided method
+  `display_layout` returns a `DisplayPlace` per connected display: the hashed key, the reported name and the
+  desktop rectangle in physical pixels; an implementation without it reports Lasting/Unsupported, so the fakes
+  that only forward names list no displays.
 - **Folder and storage boundaries:** `PictureFolder` scans without extension filtering (the core
   filters), includes descendants only on request, and queries picture existence. Real scans skip
   descendant links/junctions, hidden/system entries and unreadable subfolders, with a depth limit of
@@ -240,9 +243,10 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
  tray menu      ──── same Command enum, sent straight to the engine
 ```
 
-The v1 contract lives in `yaw_core::contract`. Commands use a camelCase `type` tag
-and camelCase fields. Nested unions use a `kind` tag; the only v1 target is
-`{"kind":"shared"}`. The command enum contains no paths or display keys.
+The contract lives in `yaw_core::contract`. Commands use a camelCase `type` tag
+and camelCase fields. Nested unions use a `kind` tag; a target is `{"kind":"shared"}` (the column's
+settings) or `{"kind":"display","key":"<display key>"}` (a display's own settings of the theme). The command
+enum contains no paths.
 
 | Command type | Fields and behavior |
 |---|---|
@@ -257,6 +261,16 @@ and camelCase fields. Nested unions use a `kind` tag; the only v1 target is
 | `resetAll` | Reset schedule and backgrounds; retain startup, recent colors and runtime rules/positions. |
 | `copyDetails`, `openBackgroundSettings` | Shell requests for clipboard details or Windows Settings. |
 | `addRecentColor` | `color`: puts it first in the recent colors, drops an earlier copy and keeps at most 8. |
+| `customizeDisplay`, `useSharedSettings`, `undoUseSharedSettings` | `key`, `theme`; engine messages of the same names (§6.7). |
+| `setSpread` | `theme`, `slideshow` (`picture` or `color`), `spread` (`same` or `different`): sets only that spread. |
+| `identifyDisplays` | Rust shows each connected listed display's number on its screen (§9.1). |
+
+A display target changes only that display's own settings of the theme, with the shared case's field rules;
+without own settings for the theme, `setBackground` and the Browse commands return the unchanged snapshot.
+Browse with a display target becomes the shell request `ChooseDisplayPicture` / `ChooseDisplayFolder`; its
+dialog (`native::display_dialog`) names the display ("Choose a picture for Light on display 2") and starts in the
+own picture's or folder's place, and `display_chosen` puts the chosen path into that own setting only (engine
+message `DisplayChosen`). `identifyDisplays` is the shell request `IdentifyDisplays`.
 
 `request(command, config)` purely routes to an engine message or a shell request.
 `chosen(config, theme, chosen)` accepts a Rust-only native dialog path and changes only that
@@ -272,6 +286,7 @@ Every reply and update carries a full `Snapshot`:
 | `config` | Complete settings with display-only paths, without the config file version. |
 | `status` | Effective `theme`, evaluated `manual`/`paused` flags, ready-made `text` and `tray`. |
 | `light`, `dark` | `current` preview and nullable `pictures` count for each theme. |
+| `displays` | The listed displays in number order (§6.7), empty until the first layout read succeeds: `key`, `number`, `name` (reported while connected, else the stored one, else null), `connected`, `size` (while connected) and per theme `current` and `pictures`. A display's own setting shows its own current by the rules below and its own picture count; a display that follows the column shows the column's current, or, in a Different group of two or more connected followers, its own valid card. |
 | `problems` | Ordered kind/text/place/action views from the existing problem methods. |
 | `revision` | Strictly increasing shell hand-out identity, independently allocated for every report and reply; direct engine snapshots use 0. |
 | `capabilities` | `hdr`: whether Windows shows HDR (`.jxr`) pictures, true from build 26100 (Windows 11 24H2). `webp`: Windows' WebP decoder, `works`, `missing` or `failsToStart`; the engine keeps it current. |
@@ -327,6 +342,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   UTC, a fixed date and synthetic forward-slash paths make the output deterministic on every OS.
   `contract_thumbnail_fixtures` also writes `fixtures/thumbnails/normal.json` with synthetic PNG data.
   `contract_preview_fixtures` writes `fixtures/previews/normal.json`: the current picture's preview image.
+  `contract_display_fixtures` writes the `displays-*` fixtures (two, three, a disconnected and a single own
+  display, and two after "Use the settings above again") with their thumbnails and preview images.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
 - **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
@@ -334,8 +351,6 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   with its current snapshot, unchanged, and records the command; it doesn't imitate the engine, because the UI
   never works out state. Only `vite build --mode browser` builds it (into `ui/dist-browser/`); the app's build
   contains neither the fake nor the fixtures.
-- **Deferred:** displays and per-display commands/previews (M4). v1 exposes only shared per-theme
-  previews and the HDR and WebP capabilities.
 - **Editing feel:** while dragging a handle or typing a number, the UI keeps a local draft
   and sends the command on release, or 300 ms after typing stops.
 - **Capabilities:** `yaw_windows::capability` reads the Windows build through `RtlGetVersion`;
@@ -386,10 +401,15 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   at any slideshow position), decoded into a 416-pixel box. Its demand is theme and path only, so a
   slideshow step decodes one picture and never rescans the folder. Each theme has a folder worker
   and a current-picture worker; neither waits for the other. No disk cache or retained payload exists.
+  Each theme's demand is a list: the column's folder (or current picture), then each listed display's own
+  picture slideshow folder (or current picture) in list order, without repeats (`thumbnails::wanted_lists`,
+  `current_picture_lists`). A job works through its list with the same guarantees per item (the ticket is
+  checked before every scan and decode, one event per item); a newer demand cancels the rest of a running list.
   Tauri tracing stays off: event script work is posted rather than waiting for the main thread.
-  A payload may precede its snapshot reply; consumers subscribe first and retain early payloads
-  until the folder/subfolder identity (thumbnails) or the current picture's path (preview images)
-  matches the displayed snapshot.
+  A payload may precede its snapshot reply. The UI keeps, per theme and kind, the payloads the shown snapshot
+  asks for (by folder and subfolder choice, or by picture path), drops one as soon as a shown snapshot no longer
+  asks for it, and keeps the newest `EARLY_KEPT` = 8 payloads no snapshot has asked for yet, so an early payload
+  waits for its snapshot and the memory stays bounded.
 
 ### 4.4 Storage
 
@@ -1243,6 +1263,19 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
   display-change events and changes to the entry keys. A failed read retries next message
   without a problem. Unreported names remain, and unchanged names do not rewrite config.
   With no entries there is no name query or name-driven rewrite of historical v1 settings.
+- **Numbers:** YAW numbers the displays itself, from the layout Windows reports (`display_layout`), read at
+  start, after each display change and until a read succeeds, never by a snapshot: connected displays first, the
+  one at the desktop's origin (the main display) first, then by left edge, top edge and key; then displays that
+  aren't connected but have own settings, by key. Windows' own numbers aren't available to apps (README, "Windows
+  limits"), so Identify displays shows YAW's numbers.
+- **Customize** gives a listed display (connected, or with an entry) a copy of the theme's shared settings and its
+  reported name. For a shared slideshow it seeds the display's position from the shared one (current with its
+  instant, and the bag), unless the display shows its own Different card, which it keeps. The message then
+  continues like any settings change, so the display goes on showing what it showed: nothing moves unless ordinary
+  evaluation would move it (a due step, a removed picture, the group of the remaining followers).
+- **Use the settings above again** drops a display's own settings of the theme, and an entry left without own
+  settings. **Undo** brings the last dropped settings back once (with the entry's name if the entry was removed);
+  it is kept in memory only, one at a time, and a newer drop replaces it.
 
 ## 7. Configuration model
 
@@ -1505,14 +1538,17 @@ One window, no navigation, no tabs:
   field while that column shows a picture background. Start with Windows's show under its toggle. The rest are
   notices at the top of the window, which stay while the problem lasts. A problem with an action shows its button,
   such as **Open Settings**.
-- **Footer:** the Start with Windows toggle, "Changes are saved automatically.", Identify displays (M4, with two or
-  more displays), **Reset all…** and **About YAW**.
+- **Footer:** the Start with Windows toggle, "Changes are saved automatically.", **Identify displays** (with two
+  or more listed displays), **Reset all…** and **About YAW**.
+  - Identify displays shows each connected listed display's number at the bottom left of its screen for about
+    2.5 s: topmost, click-through windows that never take the focus; a second click replaces them. YAW reads the
+    layout again for it; failures show nothing.
   - Reset all asks first ("Reset all settings?", with the defaults it restores; focus starts on Cancel, and Esc
     cancels). After the reply, the bar says "All settings are back to their defaults." (F10).
   - About shows the version and **Copy details** (F11). Copy details gives no "Copied" message, because its reply
     doesn't say whether the clipboard took the text (§4.5).
 - **Notifications in the window** appear as a bar at the top, with × to close and **Undo** where it applies. No
-  notification has Undo in v1; from M4, "Use the settings above again" will. A new notification replaces the bar.
+  notification has Undo in v1; "Use the settings above again" does (§9.5). A new notification replaces the bar.
   The bar closes by itself after 9 s, but not while the pointer is over it or focus is in it.
 - **Window:** opens at 1080 x 800 and can't be made smaller than 500 x 400, the size at which every
   card fits (narrower than 960 px the columns stack; the content scrolls). The content has 20 px of
@@ -1625,20 +1661,31 @@ Exit
 
 ### 9.5 Displays list (M4)
 
-With two or more displays, each theme column ends with a **Displays** list:
+With two or more listed displays, or a listed display with own settings for either theme (so a single display's
+own settings stay reachable), each theme column ends with a **Displays** list:
 
-- one row per display: a small live preview of what it shows, its number and name, and a
-  status line;
+- one row per listed display, in number order: a small preview of what it shows in the display's shape, its
+  number and name ("Display 3" without a name), and a status line, with " · not connected" for a display that
+  isn't connected (dimmed);
 - a display that uses the column's settings is a grayed row ("Uses the settings above") with
-  a **Customize** button;
+  a **Customize** button; after its reply the row expands;
 - a customized display is a normal row with a summary ("Own: HDR folder, every 1 min,
   Fill"); it starts collapsed and expands to its own settings, which end with **Use the
-  settings above again**;
-- the shared-slideshow option (*the same / different on each*) sits at the top of the list;
+  settings above again**; after its reply the row collapses and the bar says "Display 2 uses the shared Light
+  settings again." with **Undo**, which reopens the row;
+- the spread line (*the same / different pictures or colors*) sits at the top of the list while the column shows
+  a slideshow on two or more connected displays that use it;
+- a display's problems show at its row: under its head, or, expanded, under its own Background row and path field;
+  problems of displays that aren't listed stay in the column;
+- while no connected display uses the column's settings, the column shows "Not used now" ("Every display has its
+  own Light settings below. These apply to displays you connect later.") and its rows are dimmed;
+- Span needs every connected display to use the column's settings: while a connected display has own settings,
+  the column's Span is disabled and a saved Span shows as Fill with a note; a display's own fit never offers Span;
 - where a display's own fit or empty-space color can't apply to HDR pictures, its settings
-  show a note (§5.3).
+  show a note (§5.3);
+- Reset all adds " Displays lose their own settings." while a display has own settings.
 
-With one display there is no list, and the window is the single-display one.
+With one listed display and no own settings there is no list, and the window is the single-display one.
 
 ### 9.6 Style and controls
 
@@ -1937,3 +1984,4 @@ v0.1 (M4).
 | 2026-11-24 | The installer's own key `HKCU\Software\YAW\YAW` (the install folder and the installer's language) stays after an uninstall that keeps the settings, as Tauri's uninstaller leaves it, and goes with them when "Delete the application data" is ticked. It holds no settings, and keeping it lets the next install offer the folder chosen before, as an upgrade does, so it is documented rather than removed in YAW's hook. Every uninstall removes the Settings > Apps uninstall entry. |
 | 2026-11-24 | Config v2 stores shared slideshow spread directly under each theme and display settings in an object keyed by opaque hashes. Defaults are different pictures and the same color; null own themes use shared settings. Pure v1 migration removes only formerly unknown v2 fields and preserves loaded bytes until a settings change. DisplayNames reads sanitized Windows target names, omits unavailable names and exposes only hashed keys; no other raw display IDs are stored. Copy details redacts paths in own themes too. The engine continues applying shared settings until per-display behavior is wired. |
 | 2026-11-24 | Per-display engine settings resolve per theme, with independent playback and problems. Shared Different uses one dealer and retained display cards, late cards for joiners, and restart preservation including departure duplicates until the next full step. Native application uses the lead picture/color until drawing; held displays block global look changes and defer look edits. Mixed Own restores only pictures, freezes saved global values and keeps unshown targets unfinished; Own problem lifetimes follow resolved settings, including held displays. Configured protection includes every own theme; stored names refresh on startup, display events and entry-key changes. |
+| 2026-11-25 | The Displays list: YAW numbers displays itself from the layout Windows reports (connected displays first, the main display first, then left to right, top to bottom and by key; then not-connected displays with own settings), read through a provided `DisplayNames::display_layout` method so names-only implementations list nothing; Identify displays shows those numbers in topmost, click-through labels. The list also shows for a single listed display with own settings, so they stay reachable. Customize copies the shared settings and seeds the display's position so it continues; Use the settings above again has a one-step, in-memory Undo. The window offers Span only while no connected display has own settings and shows the HDR note for a display's own HDR pictures; the engine's rules for both are in §5.3. The label's look (a dark rounded box with the white number, bottom left, a sixth of the display's shorter side) is provisional until the maintainer has seen it on real screens. |

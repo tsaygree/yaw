@@ -1,6 +1,6 @@
-// The thumbnails a theme column shows (DESIGN.md §9.2): the newest payload kept per theme, a payload used only
-// while it matches the saved folder and subfolder choice, and the strip built from it. The module is pure (no
-// Solid, no DOM); it is imported inside each test. Inputs are synthetic and frozen: nothing may change them.
+// The thumbnails a theme column shows (DESIGN.md §9.2): the newest payload kept per folder identity, a payload
+// used only while it matches the saved folder and subfolder choice, and the strip built from it. The modules are
+// pure (no Solid, no DOM); they are imported inside each test. Inputs are synthetic and frozen: nothing may change them.
 import { describe, expect, test } from 'vitest';
 import type { Background } from '../src/contract/generated/Background';
 import type { Current } from '../src/contract/generated/Current';
@@ -56,30 +56,31 @@ const saved = (source: Source, mode: Mode, folder: string | null, includeSubfold
 const picture = (path: string): Current => ({ kind: 'picture', path, fit: 'fill', fill: '#000000' });
 
 describe('theme thumbnails', () => {
-  test('keeps the newest payload per theme', async () => {
-    const { keep, NO_THUMBNAILS } = await import('../src/theme/thumbnails');
-    expect(NO_THUMBNAILS).toStrictEqual({ light: null, dark: null });
+  test("keeps each folder's newest payload by its identity", async () => {
+    const { emptyCache, folderId, lookup, receive, show } = await import('../src/theme/cache');
+    const day = folderId(DAY, false);
+    const night = folderId(`${DAY}/Night`, false);
+    const sub = folderId(DAY, true);
+    expect(new Set([day, night, sub]).size).toBe(3);
     const a = payload('light');
-    const b = payload('dark', `${DAY}/Night`);
-    const c = payload('light', `${DAY}/Other`);
+    const b = payload('light', `${DAY}/Night`);
+    const c = payload('light', DAY, true);
     const snapshots = [a, b, c].map((value) => structuredClone(value));
 
-    const first = keep(NO_THUMBNAILS, a);
-    expect(first.light).toBe(a);
-    expect(first.dark).toBeNull();
-    expect(NO_THUMBNAILS).toStrictEqual({ light: null, dark: null });
+    let cache = show(emptyCache<Thumbnails>(), [day, night, sub]);
+    cache = receive(cache, day, a);
+    cache = receive(cache, night, b);
+    cache = receive(cache, sub, c);
+    expect(lookup(cache, day)).toBe(a);
+    expect(lookup(cache, night)).toBe(b);
+    expect(lookup(cache, sub)).toBe(c);
 
-    const second = keep(deepFreeze(first), b);
-    expect(second.light).toBe(a);
-    expect(second.dark).toBe(b);
-    expect(first.light).toBe(a);
-    expect(first.dark).toBeNull();
-
-    const third = keep(deepFreeze(second), c);
-    expect(third.light).toBe(c);
-    expect(third.dark).toBe(b);
-    expect(second.light).toBe(a);
-    expect(second.dark).toBe(b);
+    const a2 = payload('light');
+    const newer = receive(cache, day, a2);
+    expect(lookup(newer, day)).toBe(a2);
+    expect(lookup(newer, night)).toBe(b);
+    expect(lookup(newer, sub)).toBe(c);
+    expect(lookup(cache, day)).toBe(a);
 
     expect([a, b, c]).toStrictEqual(snapshots);
   });

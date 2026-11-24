@@ -10,10 +10,32 @@ use jiff::Timestamp;
 use crate::appearance::{Color, Fit, Theme};
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
+/// A connected display: its key (as in `Wallpaper::displays`), its reported name and its desktop rectangle in
+/// physical pixels.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DisplayPlace {
+    /// The display's opaque key.
+    pub key: DisplayKey,
+    /// The Windows-reported monitor name, if any.
+    pub name: Option<String>,
+    /// Left edge in desktop coordinates.
+    pub left: i32,
+    /// Top edge in desktop coordinates.
+    pub top: i32,
+    /// Width in physical pixels.
+    pub width: u32,
+    /// Height in physical pixels.
+    pub height: u32,
+}
+
 /// Connected displays with a Windows-reported monitor name; unnamed displays are omitted.
 /// Keys are opaque hashes: monitor paths and other raw display IDs never cross this boundary.
 pub trait DisplayNames {
     fn display_names(&mut self) -> Result<BTreeMap<DisplayKey, String>, Failure>;
+    /// Connected displays with their reported names and rectangles. Implementations without it have no layout.
+    fn display_layout(&mut self) -> Result<Vec<DisplayPlace>, Failure> {
+        Err(Failure::lasting(FailureCause::Unsupported))
+    }
 }
 
 /// Whether retrying can help without an external change.

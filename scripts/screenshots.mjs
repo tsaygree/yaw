@@ -160,6 +160,33 @@ export function windowPageFindings(name, dom) {
   return findings;
 }
 
+export const DISPLAY_PAGES = ['displays-open', 'displays-undo'];
+export function displayPageUrl(origin, name) {
+  return `${origin}/browser.html?page=${encodeURIComponent(name)}`;
+}
+const USE_AGAIN_TEXT = 'Use the settings above again';
+const USED_SHARED_TEXT = 'Display 2 uses the shared Light settings again.';
+export function displayPageFindings(name, dom) {
+  const tags = tagsOf(dom);
+  const findings = [];
+  if (!tags.some((tag) => tag.attributes.get('data-page') === name))
+    findings.push(`${name}: the ${name} page is missing from the rendered page`);
+  if (name === 'displays-open') {
+    if (!tags.some((tag) => tag.attributes.get('aria-expanded') === 'true'))
+      findings.push('displays-open: an expanded display row is missing from the rendered page');
+    if (!dom.includes(escapeText(USE_AGAIN_TEXT)))
+      findings.push(`displays-open: "${USE_AGAIN_TEXT}" is missing from the rendered page`);
+  }
+  if (name === 'displays-undo') {
+    if (!dom.includes(escapeText(USED_SHARED_TEXT)))
+      findings.push(`displays-undo: "${USED_SHARED_TEXT}" is missing from the rendered page`);
+    const buttons = [...dom.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/g)].map((match) => match[1].trim());
+    if (!buttons.includes('Undo'))
+      findings.push('displays-undo: the Undo button is missing from the rendered page');
+  }
+  return findings;
+}
+
 export function renderFindings(name, snapshot, dom) {
   const findings = [];
   if (!dom.includes(escapeText(snapshot.status.text)))
@@ -354,8 +381,8 @@ async function main() {
     });
     const origin = `http://127.0.0.1:${server.address().port}`;
     // Every fixture asked for, then (in a run without --fixture) the controls page of §9.6, the colors pages, the
-    // theme page and the window pages. The names "controls", "colors", "color-picker", "theme", "reset", "about"
-    // and "reset-done" are reserved for those pages' output files.
+    // theme page, the window pages and the display pages. The names "controls", "colors", "color-picker", "theme",
+    // "reset", "about", "reset-done", "displays-open" and "displays-undo" are reserved for those pages' output files.
     const pages = selected.map((name) => ({
       name,
       url: pageUrl(origin, name),
@@ -371,6 +398,12 @@ async function main() {
       pages.push({ name: THEME_PAGE, url: themePageUrl(origin), check: themePageFindings });
       for (const name of WINDOW_PAGES)
         pages.push({ name, url: windowPageUrl(origin, name), check: (dom) => windowPageFindings(name, dom) });
+      for (const name of DISPLAY_PAGES)
+        pages.push({
+          name,
+          url: displayPageUrl(origin, name),
+          check: (dom) => displayPageFindings(name, dom),
+        });
     }
     let run = 0;
     for (const { name, url, check } of pages) {

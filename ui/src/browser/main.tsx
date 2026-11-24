@@ -4,6 +4,7 @@ import { App } from '../App';
 import '../styles.css';
 import { ColorsPage } from './colors';
 import { ControlsPage } from './controls';
+import { DisplaysPage } from './displays';
 import { createFakeBackend } from './fake-backend';
 import { fixtureFromSearch } from './fixtures';
 import { previewFixture } from './preview-fixtures';
@@ -31,6 +32,13 @@ else if (
   const page = new URLSearchParams(location.search).get('page') ?? 'reset';
   root.dataset.page = page;
   render(() => <WindowPage page={page} />, root);
+} else if (
+  root &&
+  ['displays-open', 'displays-undo'].includes(new URLSearchParams(location.search).get('page') ?? '')
+) {
+  const page = new URLSearchParams(location.search).get('page') ?? 'displays-open';
+  root.dataset.page = page;
+  render(() => <DisplaysPage page={page} />, root);
 } else {
   const choice = fixtureFromSearch(location.search);
   const backend = 'snapshot' in choice ? createFakeBackend(choice.snapshot) : null;

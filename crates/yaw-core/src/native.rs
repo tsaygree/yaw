@@ -2,6 +2,7 @@
 use crate::appearance::Theme;
 use crate::config::Config;
 use crate::contract::{ProblemPlace, Snapshot};
+use crate::state::DisplayKey;
 use std::path::PathBuf;
 
 /// What Copy details shows instead of a configured picture path (DESIGN.md §4.5).
@@ -52,6 +53,49 @@ pub fn dialog(config: &Config, theme: Theme, kind: Dialog) -> DialogSpec {
             title: format!("Choose a folder for the {name} slideshow"),
             filter: None,
             start: bg.picture_slideshow.folder.clone(),
+        },
+    }
+}
+/// The dialog for a display's own `theme` settings: the shared dialog's filter; titles
+/// "Choose a picture for Light on display 2" / "Choose a folder for the Light slideshow on display 2" (the listed
+/// number from `snapshot.displays`), "... on this display" when the key isn't listed; start folder from the own
+/// picture's folder / the own slideshow folder, None without own settings.
+pub fn display_dialog(snapshot: &Snapshot, key: &DisplayKey, theme: Theme, kind: Dialog) -> DialogSpec {
+    let name = match theme {
+        Theme::Light => "Light",
+        Theme::Dark => "Dark",
+    };
+    let display = snapshot
+        .displays
+        .iter()
+        .find(|view| view.key == *key)
+        .map_or_else(
+            || "this display".to_string(),
+            |view| format!("display {}", view.number),
+        );
+    let own = snapshot
+        .config
+        .displays
+        .get(key)
+        .and_then(|entry| match theme {
+            Theme::Light => entry.light.as_ref(),
+            Theme::Dark => entry.dark.as_ref(),
+        })
+        .map(|own| &own.background);
+    let shared = dialog(&snapshot.config, theme, kind);
+    match kind {
+        Dialog::Picture => DialogSpec {
+            title: format!("Choose a picture for {name} on {display}"),
+            filter: shared.filter,
+            start: own
+                .and_then(|bg| bg.picture.path.as_ref())
+                .and_then(|path| path.parent())
+                .map(Into::into),
+        },
+        Dialog::Folder => DialogSpec {
+            title: format!("Choose a folder for the {name} slideshow on {display}"),
+            filter: shared.filter,
+            start: own.and_then(|bg| bg.picture_slideshow.folder.clone()),
         },
     }
 }

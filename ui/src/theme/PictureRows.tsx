@@ -1,12 +1,15 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import type { Backend } from '../backend';
 import type { Background } from '../contract/generated/Background';
+import type { Fit } from '../contract/generated/Fit';
 import type { ProblemView } from '../contract/generated/ProblemView';
+import type { Target } from '../contract/generated/Target';
 import type { Theme } from '../contract/generated/Theme';
 import type { ThemeView } from '../contract/generated/ThemeView';
 import type { Thumbnails } from '../contract/generated/Thumbnails';
 import { Button } from '../controls/Button';
 import { Dropdown } from '../controls/Dropdown';
+import type { Choice } from '../controls/Segmented';
 import { ProblemRow } from '../window/ProblemLines';
 import { Checkbox } from './Checkbox';
 import { EmptySpace } from './EmptySpace';
@@ -15,7 +18,7 @@ import type { BackgroundEditor } from './editor';
 import { ThumbStrip } from './ThumbStrip';
 import { Timing } from './Timing';
 import { strip } from './thumbnails';
-import { countText, FIT_CHOICES, showsEmptySpace } from './view';
+import { countText, showsEmptySpace } from './view';
 
 // A path field: the chosen path (or "Not chosen") and Browse…, which asks Rust to open the dialog.
 function PathField(props: { path: string | null; onBrowse: () => void }) {
@@ -31,19 +34,25 @@ function PathField(props: { path: string | null; onBrowse: () => void }) {
   );
 }
 
-/** The rows of a picture background: the picture or folder, the folder's pictures, timing, fit and empty space. */
+/**
+ * The rows of a picture background of one setting (the column's, or a display's own): the picture or folder, the
+ * folder's pictures, timing, fit with its notes, and empty space.
+ */
 export function PictureRows(props: {
   theme: Theme;
+  target: Target;
   shown: () => Background;
   editor: BackgroundEditor;
   view: ThemeView;
   matched: Thumbnails | null;
   send: Backend['send'];
   problems: readonly ProblemView[];
+  fitChoices: readonly Choice<Fit>[];
+  notes: (fit: Fit) => (string | null)[];
 }) {
   const part = () => (props.shown().mode === 'single' ? 'picture' : 'pictureSlideshow');
   const browse = (kind: 'picture' | 'folder') => {
-    void props.send(chooseCommand(props.theme, kind)).catch(() => {});
+    void props.send(chooseCommand(props.theme, kind, props.target)).catch(() => {});
   };
   return (
     <>
@@ -95,12 +104,20 @@ export function PictureRows(props: {
         <div>
           <Dropdown
             label="Fit"
-            options={FIT_CHOICES}
+            options={props.fitChoices}
             value={props.shown()[part()].fit}
             onChange={(v) => props.editor.edit(setFit(part(), v))}
           />
         </div>
       </div>
+      <For each={props.notes(props.shown()[part()].fit).filter((note): note is string => note !== null)}>
+        {(note) => (
+          <div class="row">
+            <div class="lbl" />
+            <p class="note">{note}</p>
+          </div>
+        )}
+      </For>
       <Show when={showsEmptySpace(props.shown()[part()].fit)}>
         <div class="row">
           <div class="lbl">Empty space</div>

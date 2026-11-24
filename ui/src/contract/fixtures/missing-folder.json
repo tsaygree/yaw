@@ -97,6 +97,7 @@
     },
     "pictures": null
   },
+  "displays": [],
   "problems": [
     {
       "kind": "folderMissing",

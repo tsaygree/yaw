@@ -60,6 +60,7 @@ ones turn up.
 | Windows may warn about or block unsigned downloads, including through Smart App Control when enabled. | Installers remain unsigned until code signing for the public release; review them before use. |
 | Windows' monitor path can change when a display moves to another port. | YAW hashes the path for identity; a changed path uses shared settings, while the old display settings stay remembered. |
 | Windows may not report a monitor model name. | YAW omits an unavailable or blank name; the hashed display identity still works. |
+| Windows' own display numbers (the ones its Settings show) aren't available to apps. | YAW numbers displays itself: the main display first, then left to right. Identify displays shows YAW's numbers on the screens, so the numbers in the window can be matched to the displays. |
 
 ## Requirements
 

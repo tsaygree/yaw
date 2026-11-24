@@ -1,5 +1,6 @@
 import type { Background } from '../contract/generated/Background';
 import type { Color } from '../contract/generated/Color';
+import type { Target } from '../contract/generated/Target';
 import type { Theme } from '../contract/generated/Theme';
 import { addRecentColorCommand, type ColorPart, partOf, pickCustom, setBackgroundCommand } from './edit';
 import type { Writes } from './writes';
@@ -14,6 +15,8 @@ export function createColorEditor(options: {
   background: () => Background;
   writes: Writes;
   onChange: () => void;
+  /** Where the edits go; the shared settings by default. */
+  target?: Target;
 }): ColorEditor {
   let projection: ColorPart | null = null;
   let disposed = false;
@@ -30,7 +33,9 @@ export function createColorEditor(options: {
     if (part === null) return;
     projection = part;
     options.onChange();
-    options.writes.push(() => setBackgroundCommand(options.theme, options.background(), part));
+    options.writes.push(() =>
+      setBackgroundCommand(options.theme, options.background(), part, options.target),
+    );
   };
   return {
     shown,

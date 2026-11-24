@@ -4,6 +4,7 @@ import type { Color } from '../contract/generated/Color';
 import type { Command } from '../contract/generated/Command';
 import type { Current } from '../contract/generated/Current';
 import type { Mode } from '../contract/generated/Mode';
+import type { Target } from '../contract/generated/Target';
 import type { Theme } from '../contract/generated/Theme';
 import { sameColor } from './color';
 export const PALETTE: readonly Color[] = [
@@ -89,9 +90,14 @@ export function settingsOf(bg: Background, part: ColorPart): BackgroundSettings 
     },
   };
 }
-export const setBackgroundCommand = (theme: Theme, background: Background, part: ColorPart): Command => ({
+export const setBackgroundCommand = (
+  theme: Theme,
+  background: Background,
+  part: ColorPart,
+  target: Target = { kind: 'shared' },
+): Command => ({
   type: 'setBackground',
-  target: { kind: 'shared' },
+  target: { ...target },
   theme,
   settings: settingsOf(background, part),
 });

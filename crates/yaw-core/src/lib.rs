@@ -11,6 +11,7 @@
 pub mod appearance;
 pub mod config;
 pub mod contract;
+pub mod displays;
 pub mod engine;
 #[cfg(feature = "testing")]
 pub mod fakes;

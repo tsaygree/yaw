@@ -9,8 +9,8 @@ use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
 use crate::interfaces::{
-    Autostart, DisplayNames, Failure, FailureCause, PictureFolder, PictureFormat, Store, StoreFile,
-    SystemTheme, Wallpaper, WebpDecoder,
+    Autostart, DisplayNames, DisplayPlace, Failure, FailureCause, PictureFolder, PictureFormat, Store,
+    StoreFile, SystemTheme, Wallpaper, WebpDecoder,
 };
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 
@@ -19,6 +19,8 @@ use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
 pub enum Op {
     /// Read connected display names.
     DisplayNames,
+    /// Read the connected displays' layout.
+    DisplayLayout,
     /// Apply a theme.
     ApplyTheme,
     /// List displays.
@@ -58,6 +60,8 @@ pub enum Op {
 pub enum Call {
     /// Connected-display names query.
     DisplayNames,
+    /// Connected-display layout query.
+    DisplayLayout,
     /// Requested theme.
     ApplyTheme(Theme),
     /// Connected-display query.
@@ -110,6 +114,7 @@ impl Call {
     pub fn op(&self) -> Op {
         match self {
             Self::DisplayNames => Op::DisplayNames,
+            Self::DisplayLayout => Op::DisplayLayout,
             Self::ApplyTheme(_) => Op::ApplyTheme,
             Self::Displays => Op::Displays,
             Self::Current => Op::Current,
@@ -212,12 +217,16 @@ impl SystemTheme for FakeSystemTheme {
     }
 }
 
+/// A display rectangle: left, top, width, height.
+type Rect = (i32, i32, u32, u32);
+
 /// Shared desktop model; picture-map keys are the connected displays.
 #[derive(Debug, Clone)]
 pub struct FakeWallpaper {
     log: CallLog,
     desktop: Rc<RefCell<OwnBackground>>,
     names: Rc<RefCell<BTreeMap<DisplayKey, String>>>,
+    places: Rc<RefCell<BTreeMap<DisplayKey, Rect>>>,
 }
 
 impl FakeWallpaper {
@@ -227,6 +236,7 @@ impl FakeWallpaper {
             log: log.clone(),
             desktop: Rc::new(RefCell::new(desktop)),
             names: Rc::new(RefCell::new(BTreeMap::new())),
+            places: Rc::new(RefCell::new(BTreeMap::new())),
         }
     }
 
@@ -243,6 +253,13 @@ impl FakeWallpaper {
     /// Replace reported names without logging; disconnected names remain stored.
     pub fn set_names(&self, names: BTreeMap<DisplayKey, String>) {
         *self.names.borrow_mut() = names;
+    }
+
+    /// Set a display's desktop rectangle without logging; kept for disconnected keys too.
+    pub fn set_place(&self, display: &DisplayKey, left: i32, top: i32, width: u32, height: u32) {
+        self.places
+            .borrow_mut()
+            .insert(display.clone(), (left, top, width, height));
     }
 
     fn change_picture(&self, display: &DisplayKey, picture: Option<PathBuf>) -> Result<(), Failure> {
@@ -267,6 +284,35 @@ impl DisplayNames for FakeWallpaper {
             .iter()
             .filter(|(key, _)| desktop.pictures.contains_key(*key))
             .map(|(key, name)| (key.clone(), name.clone()))
+            .collect())
+    }
+
+    fn display_layout(&mut self) -> Result<Vec<DisplayPlace>, Failure> {
+        self.log.record(Call::DisplayLayout)?;
+        let desktop = self.desktop.borrow();
+        let names = self.names.borrow();
+        let places = self.places.borrow();
+        Ok(desktop
+            .pictures
+            .keys()
+            .enumerate()
+            .map(|(index, key)| {
+                let default = (
+                    i32::try_from(index).unwrap_or(i32::MAX).saturating_mul(1920),
+                    0,
+                    1920,
+                    1080,
+                );
+                let (left, top, width, height) = places.get(key).copied().unwrap_or(default);
+                DisplayPlace {
+                    key: key.clone(),
+                    name: names.get(key).cloned(),
+                    left,
+                    top,
+                    width,
+                    height,
+                }
+            })
             .collect())
     }
 }

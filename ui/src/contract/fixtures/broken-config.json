@@ -91,6 +91,7 @@
     },
     "pictures": null
   },
+  "displays": [],
   "problems": [
     {
       "kind": "configUnreadable",

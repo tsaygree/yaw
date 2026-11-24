@@ -3,6 +3,7 @@ import { addRecentColorCommand } from '../colors/edit';
 import type { Writes } from '../colors/writes';
 import type { Background } from '../contract/generated/Background';
 import type { Color } from '../contract/generated/Color';
+import type { Target } from '../contract/generated/Target';
 import type { Theme } from '../contract/generated/Theme';
 import { backgroundCommand, type Patch, type PicturePart, setFill, settingsFrom, withSettings } from './edit';
 
@@ -23,6 +24,8 @@ export function createBackgroundEditor(options: {
   background: () => Background;
   writes: Writes;
   onChange: () => void;
+  /** Where the edits go; the shared settings by default. */
+  target?: Target;
 }): BackgroundEditor {
   let pending: Patch[] = [];
   let disposed = false;
@@ -47,7 +50,9 @@ export function createBackgroundEditor(options: {
     if (JSON.stringify(after) === JSON.stringify(before)) return;
     pending = [...pending, patch];
     options.onChange();
-    options.writes.push(() => backgroundCommand(options.theme, patch(settingsFrom(options.background()))));
+    options.writes.push(() =>
+      backgroundCommand(options.theme, patch(settingsFrom(options.background())), options.target),
+    );
   };
   return {
     shown,

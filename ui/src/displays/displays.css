@@ -1,0 +1,150 @@
+/* The Displays list (DESIGN.md §9.5), from the mockup's displays section. */
+.dsec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+
+.dsec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+
+.ds-spread {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
+.drow {
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.drow.own {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.drow-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.drow-head {
+  cursor: pointer;
+}
+
+button.drow-head:hover {
+  background: var(--hover);
+}
+
+button.drow-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.dpv {
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--stroke2);
+}
+
+.dname {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.dname .small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drow.own .dname .small {
+  color: var(--accent);
+}
+
+.drow.follows .dname,
+.drow.off .dname {
+  opacity: 0.55;
+}
+
+.drow.off .dpv {
+  opacity: 0.5;
+}
+
+.drow .chev {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  color: var(--text2);
+}
+
+.drow .chev.up {
+  transform: rotate(180deg);
+}
+
+.drow-problems:empty {
+  display: none;
+}
+
+.drow-problems {
+  padding: 0 10px 8px;
+}
+
+.dedit {
+  padding: 2px 12px 10px;
+  border-top: 1px solid var(--stroke);
+}
+
+.dedit .rows {
+  border-top: 0;
+  padding-top: 6px;
+}
+
+.dedit-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.scope {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  margin: 0 0 10px;
+}
+
+.rows.dim {
+  opacity: 0.5;
+  transition: opacity 0.15s;
+}
+
+.rows.dim:hover {
+  opacity: 0.8;
+}

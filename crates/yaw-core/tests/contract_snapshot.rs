@@ -186,11 +186,13 @@ fn snapshot_wire_shape_includes_config_and_capabilities() {
             "status",
             "light",
             "dark",
+            "displays",
             "problems",
             "capabilities",
             "revision"
         ])
     );
+    assert_eq!(wire["displays"], json!([]));
     // A snapshot read straight from the engine has revision 0; the shell sets the real one.
     assert_eq!(wire["revision"], json!(0));
     assert_eq!(wire["version"], json!(env!("CARGO_PKG_VERSION")));

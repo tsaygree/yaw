@@ -1,10 +1,11 @@
 //! The window's path-free commands and read-only presentation model.
 
 use crate::appearance::{Color, Fit, Theme};
-use crate::config::{self, Background, Config, Interval, Mode, Schedule, Source, TimeOfDay};
+use crate::config::{self, Background, Config, Interval, Mode, Schedule, Source, Spread, TimeOfDay};
 use crate::engine::{Capabilities, Message};
 use crate::manual_control::{Action, PauseKind};
 use crate::problems::{self, Problem, Setting};
+use crate::state::DisplayKey;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use ts_rs::TS;
@@ -48,12 +49,39 @@ pub enum Command {
     AddRecentColor {
         color: Color,
     },
+    CustomizeDisplay {
+        key: DisplayKey,
+        theme: Theme,
+    },
+    UseSharedSettings {
+        key: DisplayKey,
+        theme: Theme,
+    },
+    UndoUseSharedSettings {
+        key: DisplayKey,
+        theme: Theme,
+    },
+    SetSpread {
+        theme: Theme,
+        slideshow: SlideshowKind,
+        spread: Spread,
+    },
+    IdentifyDisplays,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Target {
     Shared,
+    Display { key: DisplayKey },
+}
+
+/// Which shared slideshow a `setSpread` changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum SlideshowKind {
+    Picture,
+    Color,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -92,6 +120,9 @@ pub enum Request {
     Engine(Message),
     ChoosePicture(Theme),
     ChooseFolder(Theme),
+    ChooseDisplayPicture(DisplayKey, Theme),
+    ChooseDisplayFolder(DisplayKey, Theme),
+    IdentifyDisplays,
     CopyDetails,
     OpenBackgroundSettings,
 }
@@ -109,13 +140,83 @@ fn background_mut(config: &mut Config, theme: Theme) -> &mut Background {
     }
 }
 
+fn own_mut<'a>(config: &'a mut Config, key: &DisplayKey, theme: Theme) -> Option<&'a mut Background> {
+    let display = config.displays.get_mut(key)?;
+    let own = match theme {
+        Theme::Light => display.light.as_mut(),
+        Theme::Dark => display.dark.as_mut(),
+    };
+    own.map(|own| &mut own.background)
+}
+
+fn has_own(config: &Config, key: &DisplayKey, theme: Theme) -> bool {
+    config.displays.get(key).is_some_and(|display| match theme {
+        Theme::Light => display.light.is_some(),
+        Theme::Dark => display.dark.is_some(),
+    })
+}
+
+fn set_background(bg: &mut Background, settings: BackgroundSettings) {
+    bg.source = settings.source;
+    bg.mode = settings.mode;
+    bg.picture.fit = settings.picture.fit;
+    bg.picture.fill = settings.picture.fill;
+    bg.picture_slideshow.include_subfolders = settings.picture_slideshow.include_subfolders;
+    bg.picture_slideshow.interval_minutes = settings.picture_slideshow.interval_minutes;
+    bg.picture_slideshow.shuffle = settings.picture_slideshow.shuffle;
+    bg.picture_slideshow.fit = settings.picture_slideshow.fit;
+    bg.picture_slideshow.fill = settings.picture_slideshow.fill;
+    bg.color = settings.color;
+    bg.color_slideshow = settings.color_slideshow;
+}
+
 /// Route a validated command without accessing any platform interface.
 pub fn request(command: Command, config: &Config) -> Request {
     let mut updated = config.clone();
     match command {
         Command::GetSnapshot => return Request::Snapshot,
-        Command::ChoosePicture { theme, .. } => return Request::ChoosePicture(theme),
-        Command::ChooseFolder { theme, .. } => return Request::ChooseFolder(theme),
+        Command::ChoosePicture { target, theme } => {
+            return match target {
+                Target::Shared => Request::ChoosePicture(theme),
+                Target::Display { key } if has_own(config, &key, theme) => {
+                    Request::ChooseDisplayPicture(key, theme)
+                }
+                Target::Display { .. } => Request::Snapshot,
+            };
+        }
+        Command::ChooseFolder { target, theme } => {
+            return match target {
+                Target::Shared => Request::ChooseFolder(theme),
+                Target::Display { key } if has_own(config, &key, theme) => {
+                    Request::ChooseDisplayFolder(key, theme)
+                }
+                Target::Display { .. } => Request::Snapshot,
+            };
+        }
+        Command::IdentifyDisplays => return Request::IdentifyDisplays,
+        Command::CustomizeDisplay { key, theme } => {
+            return Request::Engine(Message::CustomizeDisplay(key, theme));
+        }
+        Command::UseSharedSettings { key, theme } => {
+            return Request::Engine(Message::UseSharedSettings(key, theme));
+        }
+        Command::UndoUseSharedSettings { key, theme } => {
+            return Request::Engine(Message::UndoUseSharedSettings(key, theme));
+        }
+        Command::SetSpread {
+            theme,
+            slideshow,
+            spread,
+        } => {
+            let settings = match theme {
+                Theme::Light => &mut updated.light.spread,
+                Theme::Dark => &mut updated.dark.spread,
+            };
+            match slideshow {
+                SlideshowKind::Picture => settings.picture_slideshow = spread,
+                SlideshowKind::Color => settings.color_slideshow = spread,
+            }
+        }
         Command::CopyDetails => return Request::CopyDetails,
         Command::OpenBackgroundSettings => return Request::OpenBackgroundSettings,
         Command::SwitchNow { theme } => return Request::Engine(Message::Control(Action::SwitchNow(theme))),
@@ -143,19 +244,19 @@ pub fn request(command: Command, config: &Config) -> Request {
             updated.dark = config::ThemeSettings::defaults(Theme::Dark);
             updated.displays.clear();
         }
-        Command::SetBackground { theme, settings, .. } => {
-            let bg = background_mut(&mut updated, theme);
-            bg.source = settings.source;
-            bg.mode = settings.mode;
-            bg.picture.fit = settings.picture.fit;
-            bg.picture.fill = settings.picture.fill;
-            bg.picture_slideshow.include_subfolders = settings.picture_slideshow.include_subfolders;
-            bg.picture_slideshow.interval_minutes = settings.picture_slideshow.interval_minutes;
-            bg.picture_slideshow.shuffle = settings.picture_slideshow.shuffle;
-            bg.picture_slideshow.fit = settings.picture_slideshow.fit;
-            bg.picture_slideshow.fill = settings.picture_slideshow.fill;
-            bg.color = settings.color;
-            bg.color_slideshow = settings.color_slideshow;
+        Command::SetBackground {
+            target,
+            theme,
+            settings,
+        } => {
+            let bg = match target {
+                Target::Shared => background_mut(&mut updated, theme),
+                Target::Display { key } => match own_mut(&mut updated, &key, theme) {
+                    Some(bg) => bg,
+                    None => return Request::Snapshot,
+                },
+            };
+            set_background(bg, settings);
         }
         Command::AddRecentColor { color } => {
             updated.recent_colors = std::iter::once(color)
@@ -178,6 +279,19 @@ pub fn chosen(config: &Config, theme: Theme, chosen: Chosen) -> Message {
     Message::Settings(updated)
 }
 
+/// Incorporate a native dialog result into a display's own settings of `theme`; without own settings for
+/// `theme` the configuration is returned unchanged.
+pub fn display_chosen(config: &Config, key: &DisplayKey, theme: Theme, chosen: Chosen) -> Config {
+    let mut updated = config.clone();
+    if let Some(bg) = own_mut(&mut updated, key, theme) {
+        match chosen {
+            Chosen::Picture(path) => bg.picture.path = Some(path),
+            Chosen::Folder(path) => bg.picture_slideshow.folder = Some(path),
+        }
+    }
+    updated
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -187,6 +301,7 @@ pub struct Snapshot {
     pub status: Status,
     pub light: ThemeView,
     pub dark: ThemeView,
+    pub displays: Vec<DisplayView>,
     pub problems: Vec<ProblemView>,
     pub capabilities: Capabilities,
     /// Shell-issued strictly increasing hand-out identity, at most 2^53-1; direct engine reads use 0.
@@ -207,6 +322,36 @@ pub struct Status {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeView {
+    pub current: Current,
+    pub pictures: Option<PictureCount>,
+}
+
+/// A listed display (DESIGN.md §9.5): its number, its name, whether it is connected, its size while it is
+/// connected, and what it shows in each theme.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayView {
+    pub key: DisplayKey,
+    pub number: u32,
+    pub name: Option<String>,
+    pub connected: bool,
+    pub size: Option<DisplaySize>,
+    pub light: DisplayThemeView,
+    pub dark: DisplayThemeView,
+}
+
+/// A connected display's size in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplaySize {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What a listed display shows in one theme, and its own picture slideshow's count.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayThemeView {
     pub current: Current,
     pub pictures: Option<PictureCount>,
 }

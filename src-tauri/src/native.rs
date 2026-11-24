@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use yaw_core::interfaces::{Failure, FailureCause, PictureFolder};
 use yaw_core::native::DialogSpec;
+use yaw_core::state::DisplayKey;
 
 /// Everything native the shell does for the window, injectable for tests (DESIGN.md §4.3).
 pub trait Native: Send + Sync {
@@ -17,6 +18,10 @@ pub trait Native: Send + Sync {
     }
     fn scan(&self, folder: &Path, include_subfolders: bool) -> Result<Vec<PathBuf>, Failure>;
     fn thumbnail(&self, path: &Path, size: u32) -> Result<Vec<u8>, Failure>;
+    /// Show each numbered display's number on its screen (DESIGN.md §9.1); absent implementations show nothing.
+    fn identify_displays(&self, _numbers: &[(DisplayKey, u32)]) -> Result<(), Failure> {
+        Err(Failure::lasting(FailureCause::Unsupported))
+    }
 }
 /// Per-app native-request state: at most one dialog is open at a time.
 #[derive(Default)]
@@ -87,5 +92,10 @@ impl Native for WindowsNative {
     }
     fn thumbnail(&self, path: &Path, size: u32) -> Result<Vec<u8>, Failure> {
         yaw_windows::picture::thumbnail(path, size, size)
+    }
+    fn identify_displays(&self, numbers: &[(DisplayKey, u32)]) -> Result<(), Failure> {
+        let places = yaw_windows::display::layout()?;
+        yaw_windows::identify::show(yaw_windows::identify::labels(numbers, &places));
+        Ok(())
     }
 }

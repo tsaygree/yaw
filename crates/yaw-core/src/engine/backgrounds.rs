@@ -2,11 +2,43 @@
 
 use super::playback::{Round, supported};
 use super::*;
-use crate::interfaces::{Failure, FailureCause, FailureKind};
+use crate::appearance::{Color, Fit};
+use crate::drawing::{self, Action, Entry, Kind, Look, Operation, Reading, Role, Value};
+use crate::interfaces::{DrawFailure, Drawn, Failure, FailureCause, FailureKind, PictureFormat};
 use crate::own_background;
-use crate::state::{AppliedBackground, DisplayKey, OwnFallback, WindowsRotation};
+use crate::state::{AppliedBackground, DisplayKey, OwnBackground, OwnFallback, WindowsRotation};
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+/// What a display's completion needs from its message (A14).
+struct Done<'a> {
+    entries: &'a BTreeMap<DisplayKey, Entry>,
+    desired: &'a BTreeMap<DisplayKey, AppliedBackground>,
+    fallbacks: &'a BTreeMap<DisplayKey, own_background::Unshown>,
+    settings: &'a BTreeMap<DisplayKey, BackgroundSetting>,
+    actual: Look,
+}
+
+/// A JPEG XR picture by its extension.
+fn hdr_extension(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|v| v.to_str())
+        .is_some_and(|v| v.eq_ignore_ascii_case(slideshow::HDR_EXTENSION))
+}
+
+/// HDR by extension or by this message's header check: never drawn (DESIGN.md §5.3).
+fn is_hdr(path: &std::path::Path, round: &Round) -> bool {
+    hdr_extension(path) || round.formats.get(path) == Some(&PictureFormat::JpegXr)
+}
+
+/// A missing display or drawn file is retried: Lasting/NotFound becomes short-lived.
+fn short_lived_not_found(error: Failure) -> Failure {
+    if error.kind == FailureKind::Lasting && error.cause == FailureCause::NotFound {
+        Failure::short_lived(error.cause)
+    } else {
+        error
+    }
+}
+
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     pub(super) fn backgrounds(&mut self, theme: Theme, activation: bool, next: bool, now: Timestamp) {
@@ -69,7 +101,15 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             .filter(|(_, at)| at.display.is_none())
             .map(|(d, _)| d.clone())
             .collect();
-        let different = followers.len() >= 2 && self.different(theme);
+        // Span works while no connected display has own settings for the theme (DESIGN.md §5.3).
+        let span_works = {
+            let bg = self.background(theme);
+            bg.source == Source::Picture
+                && bg.mode == Mode::Slideshow
+                && bg.picture_slideshow.fit == Fit::Span
+                && settings.values().all(|at| at.display.is_none())
+        };
+        let different = followers.len() >= 2 && self.different(theme) && !span_works;
         if !different {
             self.playback_mut(theme).members = Some(BTreeSet::new());
         }
@@ -184,6 +224,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
         match self.platform.folder.check(path) {
             Ok(format) if supported(format, self.capabilities.hdr) => {
                 round.checked.insert(path.clone());
+                round.formats.insert(path.clone(), format);
                 outcomes.clear(Check::Picture(at.clone()));
                 outcomes.clear(Check::Hdr(at.clone()));
                 true
@@ -206,16 +247,45 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
         round: &mut Round,
         outcomes: &mut Outcomes,
     ) -> Option<(BackgroundSetting, PathBuf)> {
+        // A1: beside own settings a Span picture shows as Fill; the configuration keeps Span.
+        let mut desired = desired.clone();
+        if settings.values().any(|at| at.display.is_some()) {
+            for value in desired.values_mut() {
+                if let AppliedBackground::Picture { fit, .. } = value
+                    && *fit == Fit::Span
+                {
+                    *fit = Fit::Fill;
+                }
+            }
+        }
+        // A2: changes; with a held display, a same-path HDR look change isn't one (cpu's rule, kept for HDR).
         let held = settings.keys().any(|d| !desired.contains_key(d));
         let all_own = !held && desired.values().all(|v| *v == AppliedBackground::Own);
-        let mut changes = own_background::changes(desired, &self.state.last_applied.backgrounds);
+        let mut changes = own_background::changes(&desired, &self.state.last_applied.backgrounds);
         if held {
-            changes.retain(|d,v| !matches!((v,self.state.last_applied.backgrounds.get(d)),(AppliedBackground::Picture { path,.. },Some(AppliedBackground::Picture { path: old,.. })) if path == old));
+            let last = &self.state.last_applied.backgrounds;
+            changes.retain(|d, v| {
+                !matches!((&*v, last.get(d)), (AppliedBackground::Picture { path, .. }, Some(AppliedBackground::Picture { path: old, .. })) if path == old && is_hdr(path, round))
+            });
         }
-        // Re-derive pending Own conditions without treating the old visible YAW picture as a user edit.
+        // A3: pending "Don't change" displays; only a missing picture whose fallback is shown waits.
+        let mut pending_shown = BTreeMap::new();
         if !all_own && let Some(saved) = &self.state.own_background {
+            let saved_color = saved.color;
             let mut pending = Vec::new();
-            for (d, value) in desired {
+            // A finished "Don't change" display shows the saved color under Spotlight: its problem is derived again
+            // after a restart (no file is probed for it).
+            if saved.rotation == Some(WindowsRotation::Spotlight) {
+                for (d, value) in &desired {
+                    if *value == AppliedBackground::Own
+                        && self.state.last_applied.backgrounds.get(d) == Some(&AppliedBackground::Own)
+                        && let Some(at) = settings.get(d)
+                    {
+                        Self::own_problem(at, Some(&own_background::Unshown::Spotlight), outcomes);
+                    }
+                }
+            }
+            for (d, value) in &desired {
                 if *value == AppliedBackground::Own
                     && self.state.last_applied.unfinished.contains(d)
                     && let Some(reason) =
@@ -228,12 +298,25 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                 if let Some(at) = settings.get(&d) {
                     Self::own_problem(at, Some(&reason), outcomes);
                 }
-                changes.remove(&d);
+                if let own_background::Unshown::Missing(picture) = &reason
+                    && self.state.last_applied.own_missing.get(&d)
+                        == Some(&OwnFallback {
+                            picture: picture.clone(),
+                            color: saved_color,
+                        })
+                {
+                    changes.remove(&d);
+                    pending_shown.insert(d, reason);
+                }
             }
         }
-        if changes.is_empty() {
+        // A4: is there work?
+        self.candidates.retain(|d| settings.contains_key(d));
+        let discovery_due = self.discovery && !all_own;
+        let candidate_due = !all_own && self.candidates.iter().any(|d| desired.contains_key(d));
+        if changes.is_empty() && !discovery_due && !candidate_due {
             if all_own {
-                self.recover_settings(desired, settings, round, outcomes);
+                self.recover_settings(&desired, settings, round, outcomes);
             }
             return None;
         }
@@ -241,17 +324,90 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             for d in changes.keys() {
                 self.finish(d, &AppliedBackground::Own);
             }
-            self.recover_settings(desired, settings, round, outcomes);
+            self.recover_settings(&desired, settings, round, outcomes);
             return None;
         }
+        // A5: one reading.
         let raw_screen = match self.platform.wallpaper.current() {
             Ok(screen) => screen,
             Err(error) => {
-                Self::global_failure(&changes, settings, error, outcomes);
+                if !changes.is_empty() {
+                    Self::global_failure(&changes, settings, error, outcomes);
+                }
                 return None;
             }
         };
-        let raw_actual_look = (raw_screen.fit, raw_screen.color);
+        let actual = Look {
+            fit: raw_screen.fit,
+            color: raw_screen.color,
+        };
+        // A6: drawn displays found on this reading are redrawn, or kept as candidates.
+        let barrier = held && raw_screen.fit == Fit::Span;
+        let drawn_on: BTreeSet<DisplayKey> = raw_screen
+            .pictures
+            .iter()
+            .filter(|(d, p)| {
+                settings.contains_key(*d) && p.as_deref().is_some_and(|p| self.platform.folder.is_drawn(p))
+            })
+            .map(|(d, _)| d.clone())
+            .collect();
+        let mut reshows = BTreeSet::new();
+        if discovery_due {
+            for d in &drawn_on {
+                if desired.contains_key(d) && !changes.contains_key(d) && !barrier {
+                    reshows.insert(d.clone());
+                } else {
+                    self.candidates.insert(d.clone());
+                }
+            }
+            self.candidates.retain(|d| drawn_on.contains(d));
+            self.discovery = false;
+        }
+        let due: Vec<_> = self
+            .candidates
+            .iter()
+            .filter(|d| desired.contains_key(*d))
+            .cloned()
+            .collect();
+        for d in due {
+            if changes.contains_key(&d) || !drawn_on.contains(&d) {
+                self.candidates.remove(&d);
+            } else if !barrier {
+                self.candidates.remove(&d);
+                reshows.insert(d);
+            }
+        }
+        // A re-shown "Don't change" display shows the saved color again while it still can't show its picture.
+        let mut fallbacks: BTreeMap<DisplayKey, own_background::Unshown> = BTreeMap::new();
+        let own_reshows: Vec<_> = reshows
+            .iter()
+            .filter(|d| desired.get(*d) == Some(&AppliedBackground::Own))
+            .cloned()
+            .collect();
+        for d in own_reshows {
+            let reason = if let Some(reason) = pending_shown.get(&d) {
+                Some(reason.clone())
+            } else if self.state.last_applied.backgrounds.get(&d) == Some(&AppliedBackground::Own)
+                && !self.state.last_applied.unfinished.contains(&d)
+                && let Some(saved) = &self.state.own_background
+            {
+                own_background::unshown(saved, &d, |p| self.platform.folder.exists(p).unwrap_or(true))
+            } else {
+                None
+            };
+            match reason {
+                Some(reason) => {
+                    fallbacks.insert(d, reason);
+                }
+                None => {
+                    reshows.remove(&d);
+                }
+            }
+        }
+        if changes.is_empty() && reshows.is_empty() {
+            return None;
+        }
+        // A7: the ownership reading; drawn files and unfinished displays are never the user's.
         let mut ownership_screen = raw_screen.clone();
         let unfinished = settings
             .keys()
@@ -269,7 +425,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
         // Judged on the raw reading: the freeze below may copy the saved rotation into this one, and the takeover
         // trusts YAW's last-applied pictures only without a rotation.
         ownership_screen.pictures.retain(|d,picture| {
-            !self.state.last_applied.unfinished.contains(d) && !(self.state.own_background.is_some() && raw_screen.rotation.is_none() && self.state.last_applied.backgrounds.values().any(|v| matches!((&*picture,v), (Some(p),AppliedBackground::Picture { path,.. }) if p == path)))
+            !drawn_on.contains(d) && !self.state.last_applied.unfinished.contains(d) && !(self.state.own_background.is_some() && raw_screen.rotation.is_none() && self.state.last_applied.backgrounds.values().any(|v| matches!((&*picture,v), (Some(p),AppliedBackground::Picture { path,.. }) if p == path)))
         });
         let mixed = !all_own && desired.values().any(|v| *v == AppliedBackground::Own);
         if (unfinished || mixed || (finished_own && finished_yaw))
@@ -279,6 +435,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             ownership_screen.color = saved.color;
             ownership_screen.rotation = saved.rotation.clone();
         }
+        // A8: takeover.
         let configured = own_background::ConfiguredPictures::from_config(&self.config);
         let input = own_background::GroupInput {
             changes: &changes,
@@ -287,9 +444,8 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             saved: self.state.own_background.as_ref(),
         };
         let mut restore = BTreeMap::new();
-        let mut unshown = BTreeMap::new();
         let mut untouched = BTreeSet::new();
-        let group = if !mixed {
+        if !mixed {
             let takeover = own_background::take_over_group_with(input, &configured, |p| {
                 self.platform.folder.exists(p).unwrap_or(true)
             });
@@ -297,9 +453,18 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                 return None;
             }
             self.state.own_background = takeover.snapshot;
-            match takeover.step {
-                own_background::GroupAction::Apply(step) => Some(step),
-                _ => None,
+            if let own_background::GroupAction::Apply(step) = takeover.step {
+                let affected = step.affected.keys().cloned().collect();
+                self.mark(&affected);
+                if !self.save_state() {
+                    return None;
+                }
+                match self.restore_group(&step, round) {
+                    Ok(()) => self.recover_settings(&desired, settings, round, outcomes),
+                    Err((error, _)) => Self::global_failure(&changes, settings, error, outcomes),
+                }
+                self.save_state();
+                return None;
             }
         } else {
             let initial = self.state.own_background.is_none();
@@ -308,8 +473,8 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             });
             self.state.own_background = takeover.snapshot;
             restore = takeover.restore;
-            unshown = takeover.unshown;
             untouched = takeover.untouched;
+            let mut unshown = takeover.unshown;
             if initial {
                 for (d, v) in &changes {
                     if *v == AppliedBackground::Own && !untouched.contains(d) {
@@ -317,123 +482,252 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                     }
                 }
             }
-            None
-        };
-        let affected: Vec<_> = group
+            fallbacks.extend(unshown);
+        }
+        let saved_color = self
+            .state
+            .own_background
             .as_ref()
-            .map(|s| s.affected.keys().cloned().collect())
-            .unwrap_or_else(|| changes.keys().cloned().collect());
-        for d in &affected {
-            if untouched.contains(d) {
-                self.finish(d, &AppliedBackground::Own);
+            .map_or(actual.color, |s| s.color);
+        // A9-A11: decide and draw; a setting whose source can't be drawn is held and the decision made again.
+        let mut drawn_files: BTreeMap<DisplayKey, (Drawn, PathBuf)> = BTreeMap::new();
+        let mut failed_reshows = BTreeSet::new();
+        let (plan, entries) = loop {
+            // (display, source, failure, the display's operation was a re-show)
+            let mut failure: Option<(DisplayKey, PathBuf, Failure, bool)> = None;
+            for (d, value) in &desired {
+                if let AppliedBackground::Picture { path, .. } = value
+                    && !hdr_extension(path)
+                    && !round.formats.contains_key(path)
+                {
+                    match self.platform.folder.check(path) {
+                        Ok(format) => {
+                            round.formats.insert(path.clone(), format);
+                        }
+                        Err(error) => {
+                            failure = Some((d.clone(), path.clone(), error, reshows.contains(d)));
+                            break;
+                        }
+                    }
+                }
+            }
+            if failure.is_none() {
+                let entries = self.drawing_entries(
+                    settings,
+                    &desired,
+                    &changes,
+                    &reshows,
+                    &restore,
+                    &fallbacks,
+                    saved_color,
+                    &raw_screen,
+                    &drawn_on,
+                    round,
+                );
+                let plan = drawing::decide(&drawing::Input {
+                    displays: entries.clone(),
+                    actual,
+                });
+                for (d, operation) in &plan.operations {
+                    let Action::Draw(drawing) = &operation.action else {
+                        continue;
+                    };
+                    if drawn_files.get(d).is_some_and(|(done, _)| done == drawing) {
+                        continue;
+                    }
+                    let shown = raw_screen.pictures.get(d).cloned().flatten();
+                    match self.platform.folder.draw(d, drawing, shown.as_deref()) {
+                        Ok(file) => {
+                            drawn_files.insert(d.clone(), (drawing.clone(), file));
+                        }
+                        Err(DrawFailure::Picture(error)) => {
+                            if let Drawn::Picture { path, .. } = drawing {
+                                failure =
+                                    Some((d.clone(), path.clone(), error, operation.kind == Kind::Reshow));
+                            }
+                            break;
+                        }
+                        Err(DrawFailure::Output(error)) => {
+                            let error = short_lived_not_found(error);
+                            for (d, operation) in &plan.operations {
+                                if operation.kind == Kind::Preserve || operation.action == Action::Defer {
+                                    continue;
+                                }
+                                if operation.kind == Kind::Reshow {
+                                    failed_reshows.insert(d.clone());
+                                }
+                                if let Some(at) = settings.get(d) {
+                                    outcomes.wallpaper(at, error);
+                                }
+                            }
+                            self.mark(&failed_reshows);
+                            self.save_state();
+                            return None;
+                        }
+                    }
+                }
+                if failure.is_none() {
+                    break (plan, entries);
+                }
+            }
+            // A source that can't be drawn: a slideshow skips the picture; otherwise the setting is held.
+            let (d, path, error, reshow) = failure?;
+            let at = settings.get(&d).cloned()?;
+            if reshow {
+                failed_reshows.insert(d.clone());
+            }
+            let slideshow = self.setting_background(&at).mode == Mode::Slideshow;
+            if error.kind == FailureKind::Lasting {
+                if slideshow {
+                    self.mark(&failed_reshows);
+                    self.save_state();
+                    return Some((at, path));
+                }
+                outcomes.record(
+                    Problem::picture_failure(at.clone(), error.cause),
+                    FailureKind::Lasting,
+                );
+            } else if slideshow {
+                outcomes.wallpaper(&at, error);
             } else {
-                self.state.last_applied.unfinished.insert(d.clone());
-                self.state.last_applied.backgrounds.remove(d);
-                self.state.last_applied.own_missing.remove(d);
+                outcomes.record(
+                    Problem::picture_failure(at.clone(), error.cause),
+                    FailureKind::ShortLived,
+                );
+            }
+            let members: Vec<_> = settings
+                .iter()
+                .filter(|(_, s)| **s == at)
+                .map(|(d, _)| d.clone())
+                .collect();
+            for d in members {
+                desired.remove(&d);
+                changes.remove(&d);
+                reshows.remove(&d);
+            }
+        };
+        // A12: marks before the first call; a deferred missing-picture fallback is marked too.
+        let mut marked: BTreeSet<DisplayKey> = plan
+            .operations
+            .iter()
+            .filter(|(d, o)| {
+                (o.kind != Kind::Preserve && o.action != Action::Defer)
+                    || (o.kind == Kind::Change
+                        && entries
+                            .get(*d)
+                            .is_some_and(|e| matches!(e.value, Value::Fallback(_))))
+            })
+            .map(|(d, _)| d.clone())
+            .collect();
+        marked.extend(failed_reshows.iter().cloned());
+        self.mark(&marked);
+        for d in &untouched {
+            if desired.contains_key(d) {
+                self.finish(d, &AppliedBackground::Own);
+            }
+        }
+        for (d, entry) in &entries {
+            if entry.role == Role::Change
+                && matches!(entry.value, Value::Fallback(_))
+                && let (Some(at), Some(reason)) = (settings.get(d), fallbacks.get(d))
+            {
+                Self::own_problem(at, Some(reason), outcomes);
             }
         }
         if !self.save_state() {
             return None;
         }
-        if let Some(step) = group {
-            match self.restore_group(&step, round) {
-                Ok(()) => self.recover_settings(desired, settings, round, outcomes),
-                Err((error, _)) => Self::global_failure(&changes, settings, error, outcomes),
+        // A13: calls, each completed (A14) after its own setter.
+        let done = Done {
+            entries: &entries,
+            desired: &desired,
+            fallbacks: &fallbacks,
+            settings,
+            actual,
+        };
+        let active: Vec<_> = plan
+            .operations
+            .iter()
+            .filter(|(_, o)| o.kind != Kind::Preserve && o.action != Action::Defer)
+            .filter_map(|(d, _)| settings.get(d).cloned())
+            .collect();
+        let general = |error: Failure, outcomes: &mut Outcomes| {
+            for at in &active {
+                outcomes.wallpaper(at, error);
             }
+        };
+        if let Some(fit) = plan.fit
+            && let Err(error) = self.platform.wallpaper.set_fit(fit)
+        {
+            general(error, outcomes);
             self.save_state();
             return None;
         }
-        for (d, reason) in &unshown {
-            if let Some(at) = settings.get(d) {
-                Self::own_problem(at, Some(reason), outcomes);
+        for (d, operation) in &plan.operations {
+            let Action::Draw(drawing @ Drawn::Color(_)) = &operation.action else {
+                continue;
+            };
+            let Some((_, file)) = drawn_files.get(d).filter(|(drawn, _)| drawn == drawing) else {
+                continue;
+            };
+            if let Err(error) = self.platform.wallpaper.set_picture(d, file) {
+                general(error, outcomes);
+                self.save_state();
+                return None;
             }
+            self.complete(d, operation, &done, outcomes);
         }
-        // A shared follower supplies the native look before customized targets.
-        let lead = desired
-            .iter()
-            .filter(|(_, v)| matches!(v, AppliedBackground::Picture { .. }))
-            .min_by_key(|(d, _)| {
-                (
-                    settings.get(*d).is_none_or(|at| at.display.is_some()),
-                    (*d).clone(),
-                )
-            })
-            .map(|(_, v)| v.clone());
-        if !held
-            && let Some(AppliedBackground::Picture { fit, fill, .. }) = lead
-            && let Err(error) = self
-                .platform
-                .wallpaper
-                .set_fit(fit)
-                .and_then(|()| self.platform.wallpaper.set_color(fill))
+        if let Some(color) = plan.color
+            && let Err(error) = self.platform.wallpaper.set_color(color)
         {
-            Self::global_failure(&changes, settings, error, outcomes);
+            general(error, outcomes);
+            self.save_state();
             return None;
         }
-        let all_colors = settings.keys().all(|d| {
-            desired
-                .get(d)
-                .or_else(|| self.state.last_applied.backgrounds.get(d))
-                .is_some_and(|v| matches!(v, AppliedBackground::Color { .. }))
-        });
-        for (d, value) in &changes {
+        for (d, operation) in &plan.operations {
             let Some(at) = settings.get(d) else {
                 continue;
             };
-            let result = match value {
-                AppliedBackground::Picture { path, .. } => self.platform.wallpaper.set_picture(d, path),
-                AppliedBackground::Own => {
-                    if let Some(path) = restore.get(d) {
-                        self.platform.wallpaper.set_picture(d, path)
-                    } else {
-                        continue;
-                    }
+            let (result, source) = match &operation.action {
+                Action::Native(path) | Action::NativeActualLook(path) => {
+                    let source = matches!(entries.get(d).map(|e| &e.value), Some(Value::Picture { .. }));
+                    (
+                        self.platform.wallpaper.set_picture(d, path),
+                        source.then(|| path.clone()),
+                    )
                 }
-                AppliedBackground::Color { .. } if all_colors => self.platform.wallpaper.clear_picture(d),
-                AppliedBackground::Color { .. } => Ok(()),
+                Action::Draw(drawing @ Drawn::Picture { .. }) => {
+                    let Some((_, file)) = drawn_files.get(d).filter(|(drawn, _)| drawn == drawing) else {
+                        continue;
+                    };
+                    (
+                        self.platform
+                            .wallpaper
+                            .set_picture(d, file)
+                            .map_err(short_lived_not_found),
+                        None,
+                    )
+                }
+                _ => continue,
             };
             match result {
-                Ok(()) => {
-                    match value {
-                        AppliedBackground::Picture { path, .. } if held => self.finish(
-                            d,
-                            &AppliedBackground::Picture {
-                                path: path.clone(),
-                                fit: raw_actual_look.0,
-                                fill: raw_actual_look.1,
-                            },
-                        ),
-                        AppliedBackground::Color { .. } if all_colors => {}
-                        _ => self.finish(d, value),
-                    }
-                    if *value == AppliedBackground::Own {
-                        Self::own_problem(at, None, outcomes);
-                    }
-                }
+                Ok(()) => self.complete(d, operation, &done, outcomes),
                 Err(error) => {
-                    if let AppliedBackground::Picture { path, .. } = value {
+                    if let Some(path) = source {
                         let lasting = error.kind == FailureKind::Lasting
                             && (matches!(
                                 error.cause,
                                 FailureCause::Unsupported | FailureCause::AccessDenied
                             ) || (error.cause == FailureCause::NotFound
-                                && self.platform.folder.exists(path) == Ok(false)));
+                                && self.platform.folder.exists(&path) == Ok(false)));
                         if lasting {
                             if self.setting_background(at).mode == Mode::Slideshow {
                                 self.save_state();
-                                return Some((at.clone(), path.clone()));
+                                return Some((at.clone(), path));
                             }
                             outcomes.record(Problem::picture_failure(at.clone(), error.cause), error.kind);
                         } else {
-                            outcomes.wallpaper(
-                                at,
-                                if error.kind == FailureKind::Lasting && error.cause == FailureCause::NotFound
-                                {
-                                    Failure::short_lived(error.cause)
-                                } else {
-                                    error
-                                },
-                            );
+                            outcomes.wallpaper(at, short_lived_not_found(error));
                         }
                     } else {
                         outcomes.wallpaper(at, error);
@@ -443,44 +737,177 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                 }
             }
         }
-        if all_colors {
-            let lead_color = desired
-                .iter()
-                .filter_map(|(d, v)| match v {
-                    AppliedBackground::Color { value } => Some((d, *value)),
-                    _ => None,
-                })
-                .min_by_key(|(d, _)| {
-                    (
-                        settings.get(*d).is_none_or(|at| at.display.is_some()),
-                        (*d).clone(),
-                    )
-                })
-                .map(|(_, v)| v);
-            if !held
-                && let Some(color) = lead_color
-                && let Err(error) = self.platform.wallpaper.set_color(color)
-            {
-                Self::global_failure(&changes, settings, error, outcomes);
+        let clears: Vec<_> = plan
+            .operations
+            .iter()
+            .filter(|(_, o)| o.action == Action::Clear)
+            .collect();
+        for (d, _) in &clears {
+            if let Err(error) = self.platform.wallpaper.clear_picture(d) {
+                if let Some(at) = settings.get(*d) {
+                    outcomes.wallpaper(at, error);
+                }
+                self.save_state();
                 return None;
             }
-            for (d, value) in &changes {
-                if matches!(value, AppliedBackground::Color { .. }) {
-                    self.finish(
-                        d,
-                        &if held {
-                            AppliedBackground::Color {
-                                value: raw_actual_look.1,
-                            }
-                        } else {
-                            value.clone()
-                        },
-                    );
-                }
-            }
+        }
+        if let Some(color) = plan.native_color
+            && let Err(error) = self.platform.wallpaper.set_color(color)
+        {
+            general(error, outcomes);
+            self.save_state();
+            return None;
+        }
+        for (d, operation) in clears {
+            self.complete(d, operation, &done, outcomes);
         }
         self.save_state();
         None
+    }
+
+    /// cpu's mark before a display's call: unfinished, without a last-applied value or a fallback marker.
+    fn mark(&mut self, displays: &BTreeSet<DisplayKey>) {
+        for d in displays {
+            self.state.last_applied.unfinished.insert(d.clone());
+            self.state.last_applied.backgrounds.remove(d);
+            self.state.last_applied.own_missing.remove(d);
+        }
+    }
+
+    /// A14: what a display's successful setter finishes.
+    fn complete(&mut self, d: &DisplayKey, operation: &Operation, done: &Done<'_>, outcomes: &mut Outcomes) {
+        if operation.kind == Kind::Preserve {
+            return;
+        }
+        let Some(entry) = done.entries.get(d) else {
+            return;
+        };
+        match &entry.value {
+            Value::Picture { path, .. } if matches!(operation.action, Action::NativeActualLook(_)) => self
+                .finish(
+                    d,
+                    &AppliedBackground::Picture {
+                        path: path.clone(),
+                        fit: done.actual.fit,
+                        fill: done.actual.color,
+                    },
+                ),
+            Value::Picture { .. } | Value::Color(_) => {
+                if let Some(value) = done.desired.get(d) {
+                    self.finish(d, value);
+                }
+            }
+            Value::Restore(_) => {
+                self.finish(d, &AppliedBackground::Own);
+                if let Some(at) = done.settings.get(d) {
+                    Self::own_problem(at, None, outcomes);
+                }
+            }
+            Value::Fallback(color) => match done.fallbacks.get(d) {
+                Some(own_background::Unshown::Missing(picture)) => {
+                    self.state.last_applied.own_missing.insert(
+                        d.clone(),
+                        OwnFallback {
+                            picture: picture.clone(),
+                            color: *color,
+                        },
+                    );
+                }
+                _ => self.finish(d, &AppliedBackground::Own),
+            },
+            Value::Own | Value::Unknown => {}
+        }
+    }
+
+    /// A9: one decision entry per connected display.
+    #[allow(clippy::too_many_arguments)]
+    fn drawing_entries(
+        &self,
+        settings: &BTreeMap<DisplayKey, BackgroundSetting>,
+        desired: &BTreeMap<DisplayKey, AppliedBackground>,
+        changes: &BTreeMap<DisplayKey, AppliedBackground>,
+        reshows: &BTreeSet<DisplayKey>,
+        restore: &BTreeMap<DisplayKey, PathBuf>,
+        fallbacks: &BTreeMap<DisplayKey, own_background::Unshown>,
+        saved_color: Color,
+        screen: &OwnBackground,
+        drawn_on: &BTreeSet<DisplayKey>,
+        round: &Round,
+    ) -> BTreeMap<DisplayKey, Entry> {
+        let mut entries = BTreeMap::new();
+        for (d, at) in settings {
+            let last = self.state.last_applied.backgrounds.get(d);
+            let finished = !self.state.last_applied.unfinished.contains(d);
+            let (value, target) = match desired.get(d) {
+                Some(AppliedBackground::Picture { path, fit, fill }) => (
+                    Value::Picture {
+                        path: path.clone(),
+                        look: Look {
+                            fit: *fit,
+                            color: *fill,
+                        },
+                        hdr: is_hdr(path, round),
+                    },
+                    true,
+                ),
+                Some(AppliedBackground::Color { value }) => (Value::Color(*value), true),
+                Some(AppliedBackground::Own) => (
+                    if let Some(path) = restore.get(d) {
+                        Value::Restore(path.clone())
+                    } else if fallbacks.contains_key(d) {
+                        Value::Fallback(saved_color)
+                    } else {
+                        Value::Own
+                    },
+                    true,
+                ),
+                None => (
+                    match last {
+                        Some(AppliedBackground::Picture { path, fit, fill }) if finished => Value::Picture {
+                            path: path.clone(),
+                            look: Look {
+                                fit: *fit,
+                                color: *fill,
+                            },
+                            hdr: hdr_extension(path),
+                        },
+                        Some(AppliedBackground::Color { value }) if finished => Value::Color(*value),
+                        Some(AppliedBackground::Own) if finished => Value::Own,
+                        _ => Value::Unknown,
+                    },
+                    false,
+                ),
+            };
+            let role = if changes.contains_key(d) && value != Value::Own {
+                Role::Change
+            } else if reshows.contains(d) {
+                Role::Reshow
+            } else {
+                Role::Keep
+            };
+            let same_path = role == Role::Change
+                && matches!((&value, last), (Value::Picture { path, .. }, Some(AppliedBackground::Picture { path: old, .. })) if path == old);
+            let reading = match screen.pictures.get(d) {
+                Some(None) => Reading::Nothing,
+                Some(Some(_)) if drawn_on.contains(d) => Reading::Drawn,
+                Some(Some(p)) => Reading::Picture {
+                    last_applied: matches!(last, Some(AppliedBackground::Picture { path, .. }) if path == p),
+                },
+                None => Reading::Picture { last_applied: false },
+            };
+            entries.insert(
+                d.clone(),
+                Entry {
+                    value,
+                    role,
+                    target,
+                    follower: at.display.is_none(),
+                    same_path,
+                    reading,
+                },
+            );
+        }
+        entries
     }
 
     fn own_problem(
@@ -660,7 +1087,10 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                     outcomes.wallpaper(at, error);
                     success = false;
                 }
-                Ok(current) => {
+                Ok(mut current) => {
+                    current
+                        .pictures
+                        .retain(|_, p| !p.as_deref().is_some_and(|p| self.platform.folder.is_drawn(p)));
                     let action = own_background::recover_group(
                         own_background::GroupInput {
                             changes: &BTreeMap::new(),

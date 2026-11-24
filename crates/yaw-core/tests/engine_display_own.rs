@@ -7,8 +7,9 @@
 //! "Don't change" on some displays (DESIGN.md §5.4, §6.7): beside displays YAW changes, a display
 //! whose setting is "Don't change" gets just its own saved picture back; Windows' shared fit, color
 //! and rotation stay as saved and are never replaced by YAW's. A display whose picture can't be shown
-//! (Spotlight, a missing picture, no picture) stays unfinished without a call until it can, and a
-//! held display never lets a destructive restore run. When every display is "Don't change" again,
+//! (Spotlight, a missing picture, no picture) shows the saved color, drawn: finished for Spotlight
+//! and no picture, pending with its marker for a missing picture; and a held display never lets a
+//! destructive restore run. When every display is "Don't change" again,
 //! v1's group restore applies; when none is, nothing of YAW's look is saved as the user's.
 //!
 //! The engine is imported inside each test (its macros too). All data is synthetic: existence is
@@ -155,7 +156,7 @@ fn mixed_restores_only_each_own_picture() {
 }
 
 #[test]
-fn mixed_unshown_stays_unfinished() {
+fn mixed_unshown_shows_the_saved_color() {
     let no_picture = OwnBackground {
         pictures: BTreeMap::from([(a(), None), (b(), None)]),
         ..two_displays()
@@ -187,17 +188,35 @@ fn mixed_unshown_stays_unfinished() {
         }
         let engine = start!(world, at("12:00"));
         let calls = world.take();
-        assert!(unfinished(engine.state(), &a()), "{label}: A stays unfinished");
-        assert_eq!(last_of(engine.state(), &a()), None, "{label}");
-        assert_eq!(
-            calls_on(&calls, &a()),
-            Vec::<Call>::new(),
-            "{label}: no call for A"
-        );
+        let on_a = calls_on(&calls, &a());
         assert!(
-            !engine.state().last_applied.own_missing.contains_key(&a()),
-            "{label}"
+            matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(P) && *picture != path(U)),
+            "{label}: A shows the saved color, drawn: {on_a:?}"
         );
+        assert_eq!(mutations(&calls), on_a, "{label}: one call, on A");
+        if missing {
+            assert!(unfinished(engine.state(), &a()), "{label}: A stays unfinished");
+            assert_eq!(last_of(engine.state(), &a()), None, "{label}");
+            assert_eq!(
+                engine.state().last_applied.own_missing.get(&a()),
+                Some(&OwnFallback {
+                    picture: path(U),
+                    color: ORIG_COLOR,
+                }),
+                "{label}: the fallback's marker"
+            );
+        } else {
+            assert!(!unfinished(engine.state(), &a()), "{label}: A is finished");
+            assert_eq!(
+                last_of(engine.state(), &a()),
+                Some(AppliedBackground::Own),
+                "{label}"
+            );
+            assert!(
+                !engine.state().last_applied.own_missing.contains_key(&a()),
+                "{label}"
+            );
+        }
         assert_eq!(
             engine.state().own_background,
             Some(saved),
@@ -208,7 +227,7 @@ fn mixed_unshown_stays_unfinished() {
             .filter(|p| p.check() == Check::OwnBackground(own_a()))
             .collect();
         assert_eq!(at_a, problem.into_iter().collect::<Vec<_>>(), "{label}");
-        assert_eq!(shows(&world, &a()), Some(path(P)), "{label}");
+        assert_ne!(shows(&world, &a()), Some(path(P)), "{label}");
     }
 }
 
@@ -316,7 +335,24 @@ fn returning_saved_picture_restores_pending_target() {
     hide_u(&world);
     let mut engine = start!(world, at("12:00"));
     assert!(unfinished(engine.state(), &a()), "A waits for its picture");
-    assert_eq!(mutations(&world.take()), Vec::<Call>::new());
+    let calls = world.take();
+    let on_a = calls_on(&calls, &a());
+    assert!(
+        matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(P)),
+        "A shows the saved color meanwhile: {on_a:?}"
+    );
+    assert_eq!(
+        mutations(&calls),
+        on_a,
+        "only A, and no fit or color while B is held"
+    );
+    assert_eq!(
+        engine.state().last_applied.own_missing.get(&a()),
+        Some(&OwnFallback {
+            picture: path(U),
+            color: ORIG_COLOR,
+        })
+    );
 
     world.folder.set_exists(&path(U), None);
     engine.handle(Message::Tick, &at("12:01"));
@@ -402,21 +438,25 @@ fn mixed_to_all_own_uses_group_fallback_and_rotation() {
         screen(Some(&path(P)), Some(&path(P))),
     );
     let mut engine = start!(world, at("12:00"));
-    assert!(unfinished(engine.state(), &a()), "spotlight: A waits");
+    assert_eq!(
+        last_of(engine.state(), &a()),
+        Some(AppliedBackground::Own),
+        "spotlight: A shows the saved color, finished"
+    );
     world.take();
     let all_own = set_bg(engine.config().clone(), Theme::Light, own_bg());
     engine.handle(Message::Settings(all_own), &at("12:01"));
     let calls = world.calls();
+    // A is already "Don't change".
     assert_eq!(
         mutations(&calls),
         vec![
             Call::SetFit(ORIG_FIT),
             Call::SetColor(ORIG_COLOR),
-            clear_picture(&a()),
             clear_picture(&b()),
         ]
     );
-    assert_marked_before_change(&world, &[a(), b()], "spotlight");
+    assert_marked_before_change(&world, &[b()], "spotlight");
     assert!(engine.state().last_applied.unfinished.is_empty());
     assert_eq!(last_of(engine.state(), &a()), Some(AppliedBackground::Own));
     assert_eq!(last_of(engine.state(), &b()), Some(AppliedBackground::Own));
@@ -527,16 +567,21 @@ fn first_mixed_snapshot_leaves_own_displays_untouched() {
     );
     assert_eq!(shows(&world, &a()), Some(path(U)));
 
-    // A shows no picture: it waits, without a call or a problem.
+    // A shows no picture: it shows the saved color, drawn, and is finished without a problem.
     let bare = OwnBackground {
         pictures: BTreeMap::from([(a(), None), (b(), Some(path(U2)))]),
         ..two_displays()
     };
     let world = World::new(Some(&a_own(picture_bg(P))), Some(&State::default()), bare.clone());
     let engine = start!(world, at("12:00"));
-    assert!(unfinished(engine.state(), &a()), "A without a picture waits");
     let calls = world.calls();
-    assert_eq!(calls_on(&calls, &a()), Vec::<Call>::new());
+    let on_a = calls_on(&calls, &a());
+    assert!(
+        matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(U)),
+        "A without a picture shows the saved color, drawn: {on_a:?}"
+    );
+    assert_eq!(last_of(engine.state(), &a()), Some(AppliedBackground::Own));
+    assert!(!unfinished(engine.state(), &a()));
     assert_eq!(engine.state().own_background, Some(bare));
     assert!(
         !shown!(engine)
@@ -544,6 +589,19 @@ fn first_mixed_snapshot_leaves_own_displays_untouched() {
             .any(|p| p.check() == Check::OwnBackground(own_a())),
         "{:?}",
         shown!(engine)
+    );
+    let changes = mutations(&calls);
+    let color_at = changes
+        .iter()
+        .position(|call| *call == Call::SetColor(PIC_FILL))
+        .expect("Windows' color is set");
+    let a_at = changes
+        .iter()
+        .position(|call| on_a.contains(call))
+        .expect("A's call");
+    assert!(
+        color_at > a_at,
+        "A is covered before Windows' color changes: {changes:?}"
     );
 }
 
@@ -605,18 +663,38 @@ fn held_failure_cannot_enable_destructive_restore() {
                     // The second round is a restart on the same files and desktop.
                     let engine = start!(world, at(time));
                     let calls = world.take();
-                    assert!(unfinished(engine.state(), &a()), "{label} #{round}: A waits");
+                    match reason {
+                        Reason::Missing => {
+                            assert!(unfinished(engine.state(), &a()), "{label} #{round}: A waits")
+                        }
+                        Reason::Spotlight => assert_eq!(
+                            last_of(engine.state(), &a()),
+                            Some(AppliedBackground::Own),
+                            "{label} #{round}: finished with the saved color"
+                        ),
+                    }
                     assert!(
                         shown!(engine).contains(&problem),
                         "{label} #{round}: {:?}",
                         shown!(engine)
                     );
-                    assert_eq!(
-                        mutations(&calls),
-                        Vec::<Call>::new(),
-                        "{label} #{round}: no call at all"
-                    );
-                    assert_eq!(world.desktop(), desktop, "{label} #{round}");
+                    if round == 0 {
+                        let on_a = calls_on(&calls, &a());
+                        assert!(
+                            matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(U) && *picture != path(P)),
+                            "{label}: A shows the saved color, drawn: {on_a:?}"
+                        );
+                        assert_eq!(mutations(&calls), on_a, "{label}: nothing else");
+                        let mut expected = desktop.clone();
+                        expected.pictures.insert(a(), shows(&world, &a()));
+                        assert_eq!(world.desktop(), expected, "{label}: only A changed");
+                    } else {
+                        assert_eq!(
+                            mutations(&calls),
+                            Vec::<Call>::new(),
+                            "{label} #{round}: a restart makes no call"
+                        );
+                    }
                     assert_eq!(last_of(engine.state(), &b()), b_last, "{label} #{round}");
                     assert_eq!(
                         engine
@@ -654,7 +732,14 @@ fn held_failure_cannot_enable_destructive_restore() {
                 assert_eq!(calls_on(&calls, &a()), Vec::<Call>::new(), "{label}");
                 assert_eq!(count_op(&calls, Op::ClearPicture), 0, "{label}");
                 assert_eq!(count_op(&calls, Op::StartRotation), 0, "{label}");
-                assert!(unfinished(engine.state(), &a()), "{label}");
+                match reason {
+                    Reason::Missing => assert!(unfinished(engine.state(), &a()), "{label}"),
+                    Reason::Spotlight => assert_eq!(
+                        last_of(engine.state(), &a()),
+                        Some(AppliedBackground::Own),
+                        "{label}"
+                    ),
+                }
 
                 // B's setting becomes "Don't change": v1's restore of every display.
                 let all_own = set_bg(engine.config().clone(), Theme::Light, own_bg());

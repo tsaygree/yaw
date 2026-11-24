@@ -31,7 +31,7 @@ pub fn start(
                 Platform {
                     theme: WindowsSystemTheme::default(),
                     wallpaper: WindowsWallpaper,
-                    folder: WindowsPictureFolder,
+                    folder: WindowsPictureFolder::drawing_into(folder.join("Rendered")),
                     store: store::FileStore::new(folder.clone()),
                     autostart: Box::new(yaw_windows::autostart::WindowsAutostart::default()),
                 },

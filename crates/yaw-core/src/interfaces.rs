@@ -151,6 +151,38 @@ pub trait PictureFolder {
     fn webp_decoder(&mut self) -> Result<WebpDecoder, Failure>;
 }
 
+/// A background drawn at a display's size into one of YAW's drawn files (DESIGN.md §5.3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Drawn {
+    /// A picture with its own fit and empty-space color.
+    Picture { path: PathBuf, fit: Fit, fill: Color },
+    /// A solid color.
+    Color(Color),
+}
+
+/// Why a drawing failed: its source picture (labelled as the header check labels it), or the output (the
+/// display's size, the drawn file).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawFailure {
+    Picture(Failure),
+    Output(Failure),
+}
+
+/// Draws pictures and colors per display (DESIGN.md §5.3). Each display has two drawn files used in turn.
+pub trait Drawing {
+    /// Draw at `display`'s current size into the one of its two drawn files that isn't `shown` (the display's
+    /// picture as last read), replacing that file's earlier content, and return the file's path. A display that
+    /// isn't connected is Output(Lasting/NotFound).
+    fn draw(
+        &mut self,
+        display: &DisplayKey,
+        drawing: &Drawn,
+        shown: Option<&Path>,
+    ) -> Result<PathBuf, DrawFailure>;
+    /// Whether `picture` is one of YAW's drawn files (no I/O).
+    fn is_drawn(&self, picture: &Path) -> bool;
+}
+
 /// Container recognized by content, independently of the filename suffix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PictureFormat {

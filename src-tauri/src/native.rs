@@ -88,7 +88,7 @@ impl Native for WindowsNative {
         yaw_windows::backdrop::apply_mica(window)
     }
     fn scan(&self, folder: &Path, include_subfolders: bool) -> Result<Vec<PathBuf>, Failure> {
-        yaw_windows::folder::WindowsPictureFolder.scan(folder, include_subfolders)
+        yaw_windows::folder::WindowsPictureFolder::default().scan(folder, include_subfolders)
     }
     fn thumbnail(&self, path: &Path, size: u32) -> Result<Vec<u8>, Failure> {
         yaw_windows::picture::thumbnail(path, size, size)

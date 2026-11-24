@@ -9,10 +9,18 @@ use jiff::Timestamp;
 
 use crate::appearance::{Color, Fit, Theme};
 use crate::interfaces::{
-    Autostart, DisplayNames, DisplayPlace, Failure, FailureCause, PictureFolder, PictureFormat, Store,
-    StoreFile, SystemTheme, Wallpaper, WebpDecoder,
+    Autostart, DisplayNames, DisplayPlace, DrawFailure, Drawing, Drawn, Failure, FailureCause, PictureFolder,
+    PictureFormat, Store, StoreFile, SystemTheme, Wallpaper, WebpDecoder,
 };
 use crate::state::{DisplayKey, OwnBackground, WindowsRotation};
+
+/// The fake drawing's synthetic folder; nothing is written anywhere.
+pub const DRAWN_FOLDER: &str = "C:/Users/you/AppData/Local/Yaw/Rendered";
+
+/// The fake's drawn file of `display`: `<DRAWN_FOLDER>/<key>-a.png`, or `-b.png` when `second`.
+pub fn drawn_path(display: &DisplayKey, second: bool) -> PathBuf {
+    Path::new(DRAWN_FOLDER).join(format!("{}-{}.png", display.0, if second { "b" } else { "a" }))
+}
 
 /// An interface operation, used to select a failure queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,6 +61,8 @@ pub enum Op {
     SetAsideConfig,
     /// Ask about the WebP decoder.
     WebpDecoder,
+    /// Draw a display's background.
+    Draw,
 }
 
 /// An owned snapshot of one interface call's arguments.
@@ -107,6 +117,15 @@ pub enum Call {
     SetAsideConfig,
     /// WebP decoder query.
     WebpDecoder,
+    /// A display's background drawn into a drawn file.
+    Draw {
+        /// Connected display key.
+        display: DisplayKey,
+        /// What is drawn.
+        drawing: Drawn,
+        /// The display's picture as last read.
+        shown: Option<PathBuf>,
+    },
 }
 
 impl Call {
@@ -131,6 +150,7 @@ impl Call {
             Self::Modified(_) => Op::Modified,
             Self::SetAsideConfig => Op::SetAsideConfig,
             Self::WebpDecoder => Op::WebpDecoder,
+            Self::Draw { .. } => Op::Draw,
         }
     }
 }
@@ -379,6 +399,7 @@ pub struct FakePictureFolder {
     checks: Rc<RefCell<BTreeMap<PathBuf, Result<PictureFormat, Failure>>>>,
     existence: Rc<RefCell<BTreeMap<PathBuf, bool>>>,
     webp: Rc<RefCell<Result<WebpDecoder, Failure>>>,
+    draw_failures: Rc<RefCell<BTreeMap<PathBuf, VecDeque<Failure>>>>,
 }
 
 impl FakePictureFolder {
@@ -390,6 +411,7 @@ impl FakePictureFolder {
             checks: Rc::new(RefCell::new(BTreeMap::new())),
             existence: Rc::new(RefCell::new(BTreeMap::new())),
             webp: Rc::new(RefCell::new(Ok(WebpDecoder::Works))),
+            draw_failures: Rc::new(RefCell::new(BTreeMap::new())),
         }
     }
 
@@ -423,6 +445,48 @@ impl FakePictureFolder {
     /// Remove only this folder list; files in another list remain known.
     pub fn remove(&self, folder: &Path) {
         self.folders.borrow_mut().remove(folder);
+    }
+
+    /// Queue a source failure for the next draws of `Drawn::Picture { path: picture, .. }`, FIFO per picture,
+    /// without logging.
+    pub fn fail_draw_picture(&self, picture: &Path, failure: Failure) {
+        self.draw_failures
+            .borrow_mut()
+            .entry(picture.to_path_buf())
+            .or_default()
+            .push_back(failure);
+    }
+}
+
+impl Drawing for FakePictureFolder {
+    fn draw(
+        &mut self,
+        display: &DisplayKey,
+        drawing: &Drawn,
+        shown: Option<&Path>,
+    ) -> Result<PathBuf, DrawFailure> {
+        self.log
+            .record(Call::Draw {
+                display: display.clone(),
+                drawing: drawing.clone(),
+                shown: shown.map(Path::to_path_buf),
+            })
+            .map_err(DrawFailure::Output)?;
+        if let Drawn::Picture { path, .. } = drawing
+            && let Some(failure) = self
+                .draw_failures
+                .borrow_mut()
+                .get_mut(path)
+                .and_then(VecDeque::pop_front)
+        {
+            return Err(DrawFailure::Picture(failure));
+        }
+        let second = shown == Some(drawn_path(display, false).as_path());
+        Ok(drawn_path(display, second))
+    }
+
+    fn is_drawn(&self, picture: &Path) -> bool {
+        picture.parent() == Some(Path::new(DRAWN_FOLDER))
     }
 }
 

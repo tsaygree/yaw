@@ -9,6 +9,8 @@ use std::num::NonZeroU32;
 pub(super) struct Round {
     pub scans: BTreeMap<(PathBuf, bool), Result<Vec<PathBuf>, crate::interfaces::Failure>>,
     pub checked: BTreeSet<PathBuf>,
+    /// The content format of every picture header-checked in this message (HDR by content, DESIGN.md §5.3).
+    pub formats: BTreeMap<PathBuf, PictureFormat>,
     pub restored: BTreeSet<crate::state::DisplayKey>,
     pub webp: Option<WebpDecoder>,
 }
@@ -21,7 +23,7 @@ pub(super) fn supported(format: PictureFormat, hdr: bool) -> bool {
     format != PictureFormat::Other && (format != PictureFormat::JpegXr || hdr)
 }
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     /// Windows' WebP decoder, asked at most once per message: a failed ask keeps the last answer (§6.3).
@@ -180,6 +182,9 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             };
             match checked {
                 Ok(format) if supported(format, self.capabilities.hdr) => {
+                    if !round.checked.contains(&path) {
+                        round.formats.insert(path.clone(), format);
+                    }
                     round.checked.insert(path.clone());
                     self.setting_position_mut(&at).picture = candidate;
                     self.setting_playback_mut(&at).refreshed = Some(bg.clone());
@@ -491,6 +496,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
                 match self.platform.folder.check(&current.item) {
                     Ok(format) if supported(format, self.capabilities.hdr) => {
                         round.checked.insert(current.item.clone());
+                        round.formats.insert(current.item.clone(), format);
                     }
                     Err(error) if error.kind == FailureKind::ShortLived => {
                         outcomes.wallpaper(&at, error);

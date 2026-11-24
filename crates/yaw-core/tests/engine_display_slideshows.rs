@@ -7,8 +7,8 @@
 //! A display's own slideshows (DESIGN.md §6.3, §6.7): each has its own position, timer and round in
 //! the display's slots, moves on its own deadline, on Next and on theme activation (also while
 //! locked); a paused Next moves only slideshow displays and keeps the others' look; while a display
-//! is held, Windows' fit and color stay and a changed display shows with the look on screen until
-//! nothing is held. One scan per folder and message serves every setting, and each setting gets its
+//! is held, Windows' fit and color stay and a display whose look differs
+//! is drawn. One scan per folder and message serves every setting, and each setting gets its
 //! own folder, HDR, WebP and skipped-picture problems.
 //!
 //! The engine is imported inside each test (its macros too). All data is synthetic.
@@ -138,7 +138,11 @@ fn own_color_positions_restart_independently() {
     );
     assert_eq!(last_of(engine.state(), &a()), Some(applied_color(C_LIGHT)));
     assert_eq!(last_of(engine.state(), &b()), Some(applied_color(C_DARK)));
-    assert_eq!(world.desktop().color, C_LIGHT, "Windows shows the lead color");
+    assert_eq!(
+        world.desktop().color,
+        ORIG_COLOR,
+        "different colors are drawn; Windows' color stays"
+    );
     assert_eq!(count_op(&world.take(), Op::Scan), 0);
 
     engine.handle(Message::NextBackground, &at("12:01"));
@@ -152,7 +156,11 @@ fn own_color_positions_restart_independently() {
     );
     assert_eq!(last_of(engine.state(), &a()), Some(applied_color(C_NEW)));
     assert_eq!(last_of(engine.state(), &b()), Some(applied_color(C_OTHER)));
-    assert_eq!(world.desktop().color, C_NEW);
+    assert_eq!(
+        world.desktop().color,
+        ORIG_COLOR,
+        "different colors are drawn; Windows' color stays"
+    );
     assert_eq!(count_op(&world.take(), Op::Scan), 0);
     let before = engine.state().clone();
     drop(engine);
@@ -178,7 +186,11 @@ fn own_color_positions_restart_independently() {
     );
     assert_eq!(last_of(engine.state(), &a()), Some(applied_color(C_OTHER)));
     assert_eq!(last_of(engine.state(), &b()), Some(applied_color(C_NEW)));
-    assert_eq!(world.desktop().color, C_OTHER);
+    assert_eq!(
+        world.desktop().color,
+        ORIG_COLOR,
+        "different colors are drawn; Windows' color stays"
+    );
     assert_eq!(count_op(&world.take(), Op::Scan), 0);
 }
 
@@ -289,6 +301,7 @@ fn paused_next_keeps_the_actual_look() {
         (world.desktop().fit, world.desktop().color),
         (Fit::Fill, Color::WHITE)
     );
+    let a_shows = world.desktop().pictures.get(&a()).cloned();
     world.take();
 
     engine.handle(
@@ -314,7 +327,11 @@ fn paused_next_keeps_the_actual_look() {
         (world.desktop().fit, world.desktop().color),
         (Fit::Fill, Color::WHITE)
     );
-    assert_eq!(world.desktop().pictures.get(&a()), Some(&Some(path(P))));
+    assert_eq!(
+        world.desktop().pictures.get(&a()).cloned(),
+        a_shows,
+        "A keeps what it shows"
+    );
     assert_eq!(
         last_of(engine.state(), &a()),
         Some(a_applied),
@@ -328,7 +345,11 @@ fn paused_next_keeps_the_actual_look() {
 
     engine.handle(Message::Control(Action::Resume), &at("12:04"));
     let calls = world.take();
-    assert_eq!(set_pictures_of(&calls), vec![set_picture(&a(), &night("d.jpg"))]);
+    let pictures = set_pictures_of(&calls);
+    assert!(
+        matches!(pictures.as_slice(), [Call::SetPicture { display, picture }] if *display == a() && *picture != night("d.jpg")),
+        "A's own Tile look is drawn: {pictures:?}"
+    );
     assert_eq!(
         last_of(engine.state(), &a()),
         Some(applied_picture(&night("d.jpg"), Fit::Tile, C_OTHER))
@@ -362,7 +383,7 @@ fn shared_look_edit(config: &yaw_core::config::Config) -> yaw_core::config::Conf
 }
 
 #[test]
-fn held_failure_defers_the_look() {
+fn held_display_draws_a_differing_look() {
     use yaw_core::engine::Message;
 
     let world = deferred_look();
@@ -381,21 +402,33 @@ fn held_failure_defers_the_look() {
     engine.handle(Message::Settings(edited), &at("12:01"));
     let calls = world.take();
     assert_eq!(
-        mutations(&calls),
+        global_calls(&calls),
         Vec::<Call>::new(),
-        "a look-only change waits while A is held"
+        "no fit or color while A is held"
     );
-    assert_eq!(world.state_writes(), Vec::new(), "nothing written for it");
-    assert_eq!(last_of(engine.state(), &b()), Some(slide_b));
+    let on_b = calls_on(&calls, &b());
+    assert!(
+        matches!(on_b.as_slice(), [Call::SetPicture { picture, .. }] if *picture != night("c.jpg")),
+        "B's new look is drawn: {on_b:?}"
+    );
+    assert_eq!(
+        last_of(engine.state(), &b()),
+        Some(applied_picture(&night("c.jpg"), Fit::Tile, C_OTHER))
+    );
     assert!(shown!(engine).contains(&Problem::FolderMissing(own_setting(&a(), Theme::Light))));
 
     engine.handle(Message::NextBackground, &at("12:02"));
     let calls = world.take();
-    assert_eq!(mutations(&calls), vec![set_picture(&b(), &night("d.jpg"))]);
+    let on_b = calls_on(&calls, &b());
+    assert!(
+        matches!(on_b.as_slice(), [Call::SetPicture { picture, .. }] if *picture != night("d.jpg")),
+        "B's next picture is drawn: {on_b:?}"
+    );
+    assert_eq!(global_calls(&calls), Vec::<Call>::new());
     assert_eq!(
         last_of(engine.state(), &b()),
-        Some(applied_picture(&night("d.jpg"), SLIDE_FIT, SLIDE_FILL)),
-        "recorded with the look Windows shows"
+        Some(applied_picture(&night("d.jpg"), Fit::Tile, C_OTHER)),
+        "recorded with its own look"
     );
     assert_eq!(
         last_of(engine.state(), &a()),
@@ -409,22 +442,16 @@ fn held_failure_defers_the_look() {
     world.folder.put(&path(DAY), vec![day("a.jpg"), day("b.jpg")]);
     engine.handle(Message::Tick, &at("12:03"));
     let calls = world.take();
+    assert_eq!(mutations(&calls), Vec::<Call>::new(), "nothing is waiting");
     assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(Fit::Tile),
-            Call::SetColor(C_OTHER),
-            set_picture(&b(), &night("d.jpg")),
-        ]
+        last_of(&world.state_on_disk(), &b()),
+        Some(applied_picture(&night("d.jpg"), Fit::Tile, C_OTHER))
     );
-    let desired = applied_picture(&night("d.jpg"), Fit::Tile, C_OTHER);
-    assert_eq!(last_of(engine.state(), &b()), Some(desired.clone()));
-    assert_eq!(last_of(&world.state_on_disk(), &b()), Some(desired));
     assert!(!shown!(engine).contains(&Problem::FolderMissing(own_setting(&a(), Theme::Light))));
 }
 
 #[test]
-fn actual_look_survives_restart() {
+fn drawn_look_survives_restart() {
     use yaw_core::engine::Message;
 
     let world = deferred_look();
@@ -438,8 +465,8 @@ fn actual_look_survives_restart() {
     let edited = shared_look_edit(engine.config());
     engine.handle(Message::Settings(edited), &at("12:01"));
     engine.handle(Message::NextBackground, &at("12:02"));
-    let actual = applied_picture(&night("d.jpg"), SLIDE_FIT, SLIDE_FILL);
-    assert_eq!(last_of(engine.state(), &b()), Some(actual.clone()));
+    let drawn = applied_picture(&night("d.jpg"), Fit::Tile, C_OTHER);
+    assert_eq!(last_of(engine.state(), &b()), Some(drawn.clone()));
     let desktop = world.desktop();
     drop(engine);
     world.take();
@@ -450,7 +477,7 @@ fn actual_look_survives_restart() {
     assert_eq!(global_calls(&calls), Vec::<Call>::new());
     assert_eq!(mutations(&calls), Vec::<Call>::new());
     assert_eq!(world.state_writes(), Vec::new());
-    assert_eq!(last_of(engine.state(), &b()), Some(actual));
+    assert_eq!(last_of(engine.state(), &b()), Some(drawn));
     assert_eq!(world.desktop(), desktop);
 
     world.folder.put(&path(DAY), vec![day("a.jpg"), day("b.jpg")]);
@@ -458,11 +485,8 @@ fn actual_look_survives_restart() {
     let calls = world.take();
     assert_eq!(
         mutations(&calls),
-        vec![
-            Call::SetFit(Fit::Tile),
-            Call::SetColor(C_OTHER),
-            set_picture(&b(), &night("d.jpg")),
-        ]
+        Vec::<Call>::new(),
+        "B already shows its own look"
     );
     assert_eq!(
         last_of(&world.state_on_disk(), &b()),

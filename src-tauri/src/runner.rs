@@ -3,7 +3,7 @@ use jiff::{Timestamp, Zoned};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use yaw_core::contract::{Command, Request, Snapshot, request};
 use yaw_core::engine::{Capabilities, Engine, Message, Platform};
-use yaw_core::interfaces::{DisplayNames, PictureFolder, Store, SystemTheme, Wallpaper};
+use yaw_core::interfaces::{DisplayNames, Drawing, PictureFolder, Store, SystemTheme, Wallpaper};
 use yaw_core::problems::Problem;
 use yaw_core::recovery::{Panics, Verdict};
 use yaw_core::slideshow::Random;
@@ -82,7 +82,7 @@ pub struct Runner<T, W, F, S, R, M, P> {
 impl<
     T: SystemTheme,
     W: Wallpaper + DisplayNames,
-    F: PictureFolder,
+    F: PictureFolder + Drawing,
     S: Store,
     R: Random,
     M: FnMut() -> (Platform<T, W, F, S>, R),

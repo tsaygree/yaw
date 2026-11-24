@@ -61,6 +61,7 @@ ones turn up.
 | Windows' monitor path can change when a display moves to another port. | YAW hashes the path for identity; a changed path uses shared settings, while the old display settings stay remembered. |
 | Windows may not report a monitor model name. | YAW omits an unavailable or blank name; the hashed display identity still works. |
 | Windows' own display numbers (the ones its Settings show) aren't available to apps. | YAW numbers displays itself: the main display first, then left to right. Identify displays shows YAW's numbers on the screens, so the numbers in the window can be matched to the displays. |
+| Span is part of Windows' one fit for all displays. | Span works while no connected display has its own settings for that theme; otherwise YAW shows a Span picture as Fill. |
 
 ## Requirements
 

@@ -256,6 +256,22 @@ fn monitors(desktop: &IDesktopWallpaper) -> Result<Vec<(HSTRING, DisplayKey)>, F
     }
     Ok(result)
 }
+/// The size in physical pixels of the attached monitor with key `display` (read only); no such display is
+/// Lasting/NotFound.
+pub fn monitor_size(display: &DisplayKey) -> Result<(u32, u32), Failure> {
+    let _apartment = Apartment::enter()?;
+    let desktop = desktop()?;
+    let (id, _) = monitors(&desktop)?
+        .into_iter()
+        .find(|(_, key)| key == display)
+        .ok_or_else(not_found)?;
+    let rect = unsafe { desktop.GetMonitorRECT(&id) }.map_err(map)?;
+    let side = |low: i32, high: i32| {
+        u32::try_from(i64::from(high) - i64::from(low))
+            .map_err(|_| Failure::lasting(FailureCause::Unsupported))
+    };
+    Ok((side(rect.left, rect.right)?, side(rect.top, rect.bottom)?))
+}
 fn read_picture(desktop: &IDesktopWallpaper, id: &HSTRING) -> Result<Option<PathBuf>, Failure> {
     let path = Text(unsafe { desktop.GetWallpaper(id) }.map_err(map)?).path();
     Ok((!path.as_os_str().is_empty()).then_some(path))

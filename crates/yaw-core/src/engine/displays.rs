@@ -77,7 +77,7 @@ fn in_folder(bg: &Background, picture: &std::path::Path) -> bool {
     })
 }
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     fn has_own(&self, key: &DisplayKey, theme: Theme) -> bool {

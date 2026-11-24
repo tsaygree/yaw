@@ -5,7 +5,7 @@ use crate::contract::{Snapshot, Status, ThemeView};
 use crate::schedule;
 use crate::state::Pause;
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     /// Read the presentation model without advancing the engine or querying the platform.

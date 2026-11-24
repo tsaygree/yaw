@@ -4,8 +4,9 @@
 //!
 //! It stays thin: behaviour lives in `yaw-core`, so only a few small functions here need a real
 //! desktop to test (DESIGN.md §4.1). The risk-test commands live in `examples/`.
-//! `folder` implements filesystem queries, `picture` provides WIC probes and in-memory PNG
-//! thumbnails, and `failure` maps Windows errors to core labels.
+//! `folder` implements filesystem queries and YAW's drawn files, `picture` provides WIC probes and in-memory PNG
+//! thumbnails and also draws a display's background in memory (DESIGN.md §5.3), and `failure` maps Windows
+//! errors to core labels.
 //! `system_events` turns Windows' wake, lock, unlock, clock and display messages into engine messages.
 //! `theme` switches the app and system theme through the registry and tells running apps (DESIGN.md §5.1).
 //! `wallpaper` implements confirmed desktop wallpaper calls and rotation snapshots.

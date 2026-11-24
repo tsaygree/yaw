@@ -8,7 +8,7 @@
 //! settings for the theme when it has them, otherwise the shared ones; the displays are read before
 //! any setting is computed; Windows' shared fit and color come from the lead picture (a shared
 //! display's first), colors are set natively only when every display shows a color, and a display
-//! with its own look shows Windows' look until drawing exists. The snapshot and the unfinished marks
+//! whose look differs is drawn (engine_drawn*.rs check the drawn files). The snapshot and the unfinished marks
 //! are saved before the first change; v1 call sequences stay when all displays share one value.
 //!
 //! The engine is imported inside each test (its macros too). All data is synthetic.
@@ -93,7 +93,11 @@ fn own_settings_resolve_per_theme_on_two_and_three_displays() {
         );
         let shared_light = applied_picture(&day("a.jpg"), PIC_FIT, PIC_FILL);
         assert_eq!(last(&state, &b()), Some(shared_light.clone()));
-        assert_eq!(world.desktop().pictures.get(&a()), Some(&Some(path(P))));
+        let a_shows = world.desktop().pictures.get(&a()).cloned().flatten();
+        assert!(
+            a_shows.is_some() && a_shows != Some(path(P)),
+            "A's own look differs from Windows' look, so A shows its picture drawn: {a_shows:?}"
+        );
         assert_eq!(world.desktop().pictures.get(&b()), Some(&Some(day("a.jpg"))));
         if with_c {
             assert_eq!(last(&state, &c()), Some(shared_light.clone()));
@@ -143,12 +147,17 @@ fn own_settings_resolve_per_theme_on_two_and_three_displays() {
 fn connect_disconnect_preserves_other_settings() {
     use yaw_core::engine::Message;
 
+    // A's own picture has the shared slideshow's look: every picture is set natively, so this test
+    // stays about connections (redraws: engine_drawn_redraw.rs).
+    let mut own_p = picture_bg(P);
+    own_p.picture.fit = SLIDE_FIT;
+    own_p.picture.fill = SLIDE_FILL;
     let cfg = set_own(
         set_own(
             set_bg(config(), Theme::Light, slides_bg(DAY)),
             &a(),
             Theme::Light,
-            Some(picture_bg(P)),
+            Some(own_p),
         ),
         &c(),
         Theme::Light,
@@ -161,7 +170,7 @@ fn connect_disconnect_preserves_other_settings() {
     let mut engine = start!(world, at("12:00"));
     assert_eq!(
         last(engine.state(), &a()),
-        Some(applied_picture(&path(P), PIC_FIT, PIC_FILL)),
+        Some(applied_picture(&path(P), SLIDE_FIT, SLIDE_FILL)),
         "A uses its own picture"
     );
     assert_eq!(
@@ -186,7 +195,7 @@ fn connect_disconnect_preserves_other_settings() {
     assert_eq!(shared_slot(engine.state(), Theme::Light), shared);
     assert_eq!(
         last(engine.state(), &a()),
-        Some(applied_picture(&path(P), PIC_FIT, PIC_FILL))
+        Some(applied_picture(&path(P), SLIDE_FIT, SLIDE_FILL))
     );
 
     // C disconnects: nothing changes; its position and problem stay.
@@ -227,14 +236,15 @@ fn all_own_displays_do_not_compute_shared() {
         Some(applied_picture(&path(P), PIC_FIT, PIC_FILL))
     );
     assert_eq!(last(engine.state(), &b()), Some(applied_color(C_NEW)));
-    // A picture next to a color: the picture is set, the color gets no call (interim).
-    assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(PIC_FIT),
-            Call::SetColor(PIC_FILL),
-            set_picture(&a(), &path(P)),
-        ]
+    // A picture next to a color: the picture is set natively with Windows' look, the color is drawn.
+    let changes = mutations(&calls);
+    assert_eq!(changes.first(), Some(&Call::SetFit(PIC_FIT)), "{changes:?}");
+    assert_eq!(changes.last(), Some(&set_picture(&a(), &path(P))), "{changes:?}");
+    assert!(changes.contains(&Call::SetColor(PIC_FILL)), "{changes:?}");
+    let on_b = calls_on(&calls, &b());
+    assert!(
+        matches!(on_b.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(U2)),
+        "B's color is drawn: {on_b:?}"
     );
     assert_eq!(shared_slot(engine.state(), Theme::Light), Default::default());
     assert!(
@@ -285,15 +295,21 @@ fn native_lead_picture_uses_shared_follower() {
         Some(applied_picture(&path(P), A_FIT, A_FILL)),
         "A records its requested picture and look"
     );
+    let changes = mutations(&calls);
     assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(PIC_FIT),
-            Call::SetColor(PIC_FILL),
-            set_picture(&a(), &path(P)),
-            set_picture(&b(), &day("a.jpg")),
-        ],
-        "Windows' look comes from the shared picture"
+        changes.get(..2),
+        Some(&[Call::SetFit(PIC_FIT), Call::SetColor(PIC_FILL)][..]),
+        "Windows' look comes from the shared picture: {changes:?}"
+    );
+    let pictures = set_pictures_of(&calls);
+    assert_eq!(pictures.len(), 2, "{pictures:?}");
+    assert!(
+        pictures.contains(&set_picture(&b(), &day("a.jpg"))),
+        "{pictures:?}"
+    );
+    assert!(
+        !pictures.contains(&set_picture(&a(), &path(P))),
+        "A's own look is drawn, not shown with Windows' look: {pictures:?}"
     );
     assert_eq!(
         last(engine.state(), &b()),
@@ -309,16 +325,13 @@ fn native_lead_picture_uses_shared_follower() {
     let world = World::new(Some(&cfg), Some(&State::default()), three_displays());
     let engine = start!(world, at("12:00"));
     let calls = world.take();
+    let changes = mutations(&calls);
     assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(PIC_FIT),
-            Call::SetColor(PIC_FILL),
-            set_picture(&a(), &path(P)),
-            set_picture(&b(), &day("a.jpg")),
-            set_picture(&c(), &night("c.jpg")),
-        ]
+        changes.get(..2),
+        Some(&[Call::SetFit(PIC_FIT), Call::SetColor(PIC_FILL)][..]),
+        "{changes:?}"
     );
+    assert!(changes.contains(&set_picture(&b(), &day("a.jpg"))), "{changes:?}");
     let state = engine.state();
     assert_eq!(last(state, &a()), Some(applied_picture(&path(P), A_FIT, A_FILL)));
     assert_eq!(
@@ -327,7 +340,8 @@ fn native_lead_picture_uses_shared_follower() {
     );
     assert_eq!(
         last(state, &c()),
-        Some(applied_picture(&night("c.jpg"), C_FIT, C_OTHER))
+        Some(applied_picture(&night("c.jpg"), Fit::Fill, C_OTHER)),
+        "an own Span shows as Fill beside own settings"
     );
 
     // No shared display: the first target's picture leads.
@@ -343,24 +357,47 @@ fn native_lead_picture_uses_shared_follower() {
     let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
     let engine = start!(world, at("12:00"));
     let calls = world.take();
+    let changes = mutations(&calls);
     assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(A_FIT),
-            Call::SetColor(A_FILL),
-            set_picture(&a(), &path(P)),
-            set_picture(&b(), &night("c.jpg")),
-        ]
+        changes.get(..3),
+        Some(
+            &[
+                Call::SetFit(A_FIT),
+                Call::SetColor(A_FILL),
+                set_picture(&a(), &path(P))
+            ][..]
+        ),
+        "{changes:?}"
+    );
+    assert_eq!(changes.len(), 4, "{changes:?}");
+    assert!(
+        !changes.contains(&set_picture(&b(), &night("c.jpg"))),
+        "{changes:?}"
     );
     assert_eq!(
         last(engine.state(), &b()),
-        Some(applied_picture(&night("c.jpg"), C_FIT, C_OTHER))
+        Some(applied_picture(&night("c.jpg"), Fit::Fill, C_OTHER))
     );
 }
 
 #[test]
-fn native_colors_and_picture_interim() {
-    // All colors: clear each changed display, then set the shared display's color.
+fn colors_beside_other_values_are_drawn() {
+    // One color on every display: clear each changed display, then set Windows' color.
+    let cfg = set_own(
+        set_bg(config(), Theme::Light, color_bg(C_LIGHT)),
+        &a(),
+        Theme::Light,
+        Some(color_bg(C_LIGHT)),
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let _engine = start!(world, at("12:00"));
+    let calls = world.take();
+    assert_eq!(
+        mutations(&calls),
+        vec![clear_picture(&a()), clear_picture(&b()), Call::SetColor(C_LIGHT),]
+    );
+
+    // Different colors: each display's color is drawn.
     let cfg = set_own(
         set_bg(config(), Theme::Light, color_bg(C_LIGHT)),
         &a(),
@@ -376,12 +413,14 @@ fn native_colors_and_picture_interim() {
         "A's own color"
     );
     assert_eq!(last(engine.state(), &b()), Some(applied_color(C_LIGHT)));
-    assert_eq!(
-        mutations(&calls),
-        vec![clear_picture(&a()), clear_picture(&b()), Call::SetColor(C_LIGHT),]
+    assert!(
+        global_calls(&calls).is_empty(),
+        "different colors are drawn, never Windows' one color: {:?}",
+        global_calls(&calls)
     );
+    assert_eq!(set_pictures_of(&calls).len(), 2, "{calls:?}");
 
-    // A color next to a picture: no call for the color, which counts as done (interim).
+    // A color next to a picture: the color is drawn.
     let cfg = set_own(
         set_bg(config(), Theme::Light, picture_bg(&day_str("a.jpg"))),
         &a(),
@@ -396,18 +435,19 @@ fn native_colors_and_picture_interim() {
         Some(applied_color(C_NEW)),
         "A's own color"
     );
-    assert_eq!(
-        mutations(&calls),
-        vec![
-            Call::SetFit(PIC_FIT),
-            Call::SetColor(PIC_FILL),
-            set_picture(&b(), &day("a.jpg")),
-        ]
+    assert!(
+        mutations(&calls).contains(&set_picture(&b(), &day("a.jpg"))),
+        "{calls:?}"
+    );
+    let on_a = calls_on(&calls, &a());
+    assert!(
+        matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(U)),
+        "A's color is drawn: {on_a:?}"
     );
     assert!(engine.state().last_applied.unfinished.is_empty());
-    assert_eq!(world.desktop().pictures.get(&a()), Some(&Some(path(U))));
+    assert_ne!(world.desktop().pictures.get(&a()), Some(&Some(path(U))));
 
-    // A color next to "Don't change": no call at all; B keeps the user's picture.
+    // A color next to "Don't change": A's color is drawn; B keeps the user's picture.
     let cfg = set_own(config(), &a(), Theme::Light, Some(color_bg(C_NEW)));
     let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
     let engine = start!(world, at("12:00"));
@@ -418,7 +458,12 @@ fn native_colors_and_picture_interim() {
         "A's own color"
     );
     assert_eq!(last(engine.state(), &b()), Some(AppliedBackground::Own));
-    assert_eq!(mutations(&calls), Vec::<Call>::new());
+    let on_a = calls_on(&calls, &a());
+    assert!(
+        matches!(on_a.as_slice(), [Call::SetPicture { picture, .. }] if *picture != path(U)),
+        "A's color is drawn beside the user's picture: {on_a:?}"
+    );
+    assert_eq!(calls_on(&calls, &b()), Vec::<Call>::new());
     assert_eq!(engine.state().own_background, Some(two_displays()));
     assert!(engine.state().last_applied.unfinished.is_empty());
 }
@@ -478,7 +523,9 @@ fn snapshot_and_unfinished_marks_precede_partial_apply() {
 #[test]
 fn raw_look_is_not_the_snapshot_look() {
     // A ("Don't change") restores U; B follows the shared slideshow, which is due; C's own folder is
-    // missing, so C is held. The saved look is Center/ORIG_COLOR; Windows shows Fill/white.
+    // missing, so C is held. The saved look is Center/ORIG_COLOR; Windows shows Fill/white. B's look
+    // differs from Windows' look, so B is drawn: the held path rule now applies only under the Span
+    // barrier (engine_span.rs).
     let cfg = set_own(
         set_own(
             set_bg(config(), Theme::Light, slides_bg(DAY)),
@@ -534,11 +581,15 @@ fn raw_look_is_not_the_snapshot_look() {
     let pictures = set_pictures_of(&calls);
     assert_eq!(pictures.len(), 2, "{pictures:?}");
     assert_eq!(count(&pictures, &set_picture(&a(), &path(U))), 1);
-    assert_eq!(count(&pictures, &set_picture(&b(), &day("b.jpg"))), 1);
+    assert_eq!(
+        count(&pictures, &set_picture(&b(), &day("b.jpg"))),
+        0,
+        "B's look differs from Windows' look: B is drawn"
+    );
     assert_eq!(
         last(engine.state(), &b()),
-        Some(applied_picture(&day("b.jpg"), Fit::Fill, Color::WHITE)),
-        "B records the look Windows shows"
+        Some(applied_picture(&day("b.jpg"), SLIDE_FIT, SLIDE_FILL)),
+        "B records its own look"
     );
     assert_eq!(
         last(engine.state(), &c()),

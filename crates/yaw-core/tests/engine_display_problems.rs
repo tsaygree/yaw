@@ -157,7 +157,11 @@ fn selection_problems_belong_to_the_resolved_setting() {
         let shown = shown!(engine);
         assert!(shown.contains(&case.problem), "{label}: {shown:?}");
         assert_eq!(at_shared(&shown, Theme::Light), Vec::<Problem>::new(), "{label}");
-        assert_eq!(shows(&world, &b()), Some(path(P)), "{label}: B's setting works");
+        assert_eq!(
+            last_of(engine.state(), &b()),
+            Some(applied_picture(&path(P), PIC_FIT, PIC_FILL)),
+            "{label}: B's setting works, shown with its own look beside held A"
+        );
 
         // The shared setting fails too: each problem stays at its own setting.
         (case.arm)(&world);
@@ -229,7 +233,11 @@ fn selection_change_and_removal_clear_own_checks() {
     let mut engine = start!(world, at("12:00"));
     let skipped = Problem::PicturesSkipped(own_a(Theme::Light), one());
     assert!(shown!(engine).contains(&skipped), "{:?}", shown!(engine));
-    assert_eq!(shows(&world, &a()), Some(refused("r2.jpg")));
+    assert_eq!(
+        last_of(engine.state(), &a()),
+        Some(applied_picture(&refused("r2.jpg"), SLIDE_FIT, SLIDE_FILL)),
+        "A shows r2 with its own look"
+    );
 
     let removed = set_own(engine.config().clone(), &a(), Theme::Light, None);
     engine.handle(Message::Settings(removed), &at("12:01"));
@@ -502,7 +510,8 @@ fn paused_next_keeps_held_own_problems() {
                     )
                 };
                 let a_marker = marker(engine.state());
-                if pending {
+                // Spotlight shows the saved color and finishes.
+                if pending && !spotlight {
                     assert_eq!(a_marker, (None, true), "{label}");
                 } else {
                     assert_eq!(a_marker, (Some(AppliedBackground::Own), false), "{label}");
@@ -631,7 +640,11 @@ fn independent_checks_clear_on_recovery_only() {
     assert!(shown!(engine).contains(&c_missing));
     let notified = notified!(engine);
     assert_eq!(notified.iter().filter(|p| **p == a_missing).count(), 1);
-    assert_eq!(shows(&world, &b()), Some(path(P)));
+    assert_eq!(
+        last_of(engine.state(), &b()),
+        Some(applied_picture(&path(P), PIC_FIT, PIC_FILL)),
+        "B shows P with its own look beside held A and C"
+    );
 
     // C disconnects; a working B never clears A's problem.
     let mut desktop = world.desktop();

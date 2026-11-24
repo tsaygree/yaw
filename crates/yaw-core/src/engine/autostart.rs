@@ -2,7 +2,7 @@
 
 use super::*;
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     /// Set or remove the entry when the setting differs from what this run last set successfully.

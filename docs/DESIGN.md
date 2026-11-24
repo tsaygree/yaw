@@ -96,7 +96,7 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
 | Rules: schedule, manual switch and pause, slideshow and shuffle bag, the user's own background, fit geometry | `yaw-core` |
 | **Engine:** decides what to do, calls the interfaces in the right order, tracks state, computes the next wake-up | `yaw-core` |
 | UI contract: path-free commands, pure routing and read-only snapshots | `yaw-core::contract` and `Engine::snapshot` |
-| **Interfaces:** `SystemTheme`, `Wallpaper`, `DisplayNames`, `PictureFolder`, `Store`, `Autostart` | `yaw-core` (traits) |
+| **Interfaces:** `SystemTheme`, `Wallpaper`, `DisplayNames`, `PictureFolder`, `Drawing`, `Store`, `Autostart` | `yaw-core` (traits) |
 | Fake implementations of every interface, for tests | `yaw-core`, behind a `testing` feature |
 | Real Windows implementations, image decoding and drawing (WIC) | `yaw-windows` |
 | Risk-test commands (ROADMAP phase 1) | `yaw-windows/examples/` |
@@ -421,7 +421,7 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 ├─ state.json           runtime state (§7)
 ├─ config.broken.json   only if a config file couldn't be read
 ├─ icon.png             YAW's icon for its notifications (§9.4)
-├─ Rendered\            M4 only: one drawn picture per display, overwritten (§5.3)
+├─ Rendered\            M4 only: two drawn pictures per display, used in turn (§5.3)
 └─ WebView2\            the settings window's browser engine folder
 ```
 
@@ -829,41 +829,70 @@ letters in lower case: the first eight bytes of the hash, as sixteen lower-case 
 
 Windows sets the picture **per display** (`SetWallpaper(monitorId, path)`), but the fit
 (`SetPosition`) and the background color (`SetBackgroundColor`) are **one setting for all
-displays**.
+displays**. Each message, the engine reads the screen once and a pure decision in the core
+(`drawing.rs`) gives every connected display at most one operation: a change (its value
+differs from the one last applied), a re-show (same value, shown again) or a preservation.
 
-The engine currently applies per-display selections natively; drawing below is the next
-stage. The first target picture using shared settings supplies Windows' fit and empty-space
-color, otherwise the first target picture in display-key order does. If all connected
-values are YAW colors, the same lead rule supplies Windows' color. A color beside pictures
-or "Don't change" makes no native color call in this interim stage.
-
-A display held by an unavailable selection or by paused Next remains part of the context.
-While any display is held, YAW changes neither Windows' fit nor color and starts no rotation.
-A changed picture path may still be applied, recorded with the actual native fit and color;
-a same-path fit/color edit waits without a call or a new unfinished mark. The requested
-look is retried once no display is held. Desired per-display looks can differ from Windows'
-single native look until drawing is available.
-
-- **Native when possible:** if the displays' fit and empty-space color can share Windows'
-  single fit and color, YAW just sets a picture per display. Windows' shared fit and color
-  come from the column's shared settings (§6.7).
-- **Drawn only when needed:** otherwise YAW draws that display's picture at the display's
-  exact size with its fit and empty-space color baked in (WIC, in `yaw-windows`), saves it
-  as `%LocalAppData%\Yaw\Rendered\<display>.png`, overwritten each time, and sets that file.
-  The fit geometry is pure code in the core.
+- **Windows' look:** with no held display, the **lead** picture supplies Windows' fit and
+  empty-space color: the first target picture using shared settings, else the first HDR
+  picture, else the first other picture (display-key order). YAW sets that look once when it
+  sets any picture natively, a restored "Don't change" picture included.
+- **Native when possible:** a picture whose fit and color match Windows' look is set as it
+  is. The color counts only for Fit and Center, which leave empty space. With one value on
+  every display nothing is drawn and the calls are v1's.
+- **Drawn when needed:** otherwise YAW draws that display's picture at the display's exact
+  size (physical pixels) with its fit and empty-space color baked in (WIC, in `yaw-windows`;
+  the fit geometry and the EXIF orientation are pure code in the core), and sets the drawn
+  file. Each display has **two drawn files**, `%LocalAppData%\Yaw\Rendered\<display>-a.png`
+  and `-b.png`, used in turn, so the file a display shows is never rewritten. A drawn file is
+  recorded with the requested picture, fit and color.
 - **A color next to pictures is drawn:** Windows can't show a color on one display and a
-  picture on another (risk test 4, §11), so a display whose background is a color is drawn
-  as a solid picture whenever another display has a picture.
-- **HDR pictures (`.jxr`) are never redrawn**, which would turn them into SDR. They are set
-  natively and use Windows' shared fit and color; Windows shows them as HDR per display
-  (risk test 4). The UI explains this where it applies.
+  picture on another (risk test 4, §11). Colors are native only when every connected display
+  shows the same YAW color (v1: clear, then set the color); otherwise each color is drawn as a
+  solid picture.
+- **HDR pictures (`.jxr`, or JPEG XR content) are never drawn**, which would turn them into
+  SDR. They are set natively and use Windows' shared fit and color; Windows shows them as HDR
+  per display (risk test 4). The UI explains this where it applies.
+- **Look changes:** when the look YAW sets differs from the look on screen, every display
+  that shows its own last-applied picture natively and no longer matches is drawn again.
+- **Preservation:** when a message sets any picture, a display that shows no picture (Windows'
+  color) is drawn with the color it shows, so it keeps it; this changes no state.
+- **Held displays** (an unavailable selection, paused Next): YAW changes neither Windows' fit
+  nor its color and starts no rotation; a picture is native when it matches the look on
+  screen and drawn otherwise. A changed HDR picture with a new path is set natively and
+  recorded with the look on screen; a look-only change of an HDR picture waits.
+- **Span** stretches one picture across all displays. It works while no connected display has
+  its own settings for that theme; the shared slideshow then shows one picture everywhere.
+  Otherwise YAW shows a Span picture as Fill (configuration unchanged). Span is never drawn:
+  when no display is held and a drawn file is planned while Windows' fit is Span, YAW sets
+  its fit first (the lead's, or Fill).
+- **The Span barrier:** while a display is held and Windows' fit is Span, YAW can change
+  neither, so it sets no drawn file at all:
+
+  | Needed | While held under Span |
+  |---|---|
+  | A picture with a new path | set natively; recorded with the look on screen when its own look differs |
+  | A picture's look only (same path) | waits, no call |
+  | A color | cleared natively only when every display shows that color already; otherwise waits |
+  | A restored "Don't change" picture | set natively |
+  | A "Don't change" display that can't show its picture | stays pending, no call |
+  | A redraw | none; a display found showing a drawn file waits for the barrier to lift |
+
+  Any picture waits, too, while a display shows no picture without a picture of its own in
+  this message, since nothing could keep that display's color.
+- **Failures:** a drawing that fails at its source is handled like a failed header check of
+  that picture (a slideshow skips it; a single picture's problem holds its displays; a
+  short-lived failure tries the same picture again). A drawing that fails at its output makes
+  no wallpaper call in that message and reports the wallpaper problem. A re-show that fails
+  stays unfinished, also after a restart, and is applied again as a change.
 - **Virtual desktops:** Windows keeps one picture per virtual desktop, so a desktop switch
   shows that picture on every display and replaces per-display backgrounds until YAW
   applies them again (risk test 4). This is a known limitation (§13).
-- **Span** stretches one picture across all displays, so it's only available while no
-  display has its own settings.
-- A "displays changed" system event (connect, disconnect, resolution change) makes YAW
-  re-apply.
+- **Display changes:** a "displays changed" system event (connect, disconnect, resolution
+  change) makes YAW read the screen once at the next evaluation and draw again every display
+  that shows a drawn file, at its new size. A held display or one under the barrier waits
+  until it can be drawn. A restart reads nothing for this. While every display is "Don't
+  change", nothing is read until a display gets a YAW value.
 
 ### 5.4 The user's own background
 
@@ -986,16 +1015,23 @@ the background on screen and applies their result.
   its saved fit, color and rotation. Global user-look edits during mixed operation are not
   saved, also when finished Own and YAW displays coexist or a connected change is unfinished.
   Raw Windows fit/color remain separate from this normalized ownership reading.
-  Spotlight, a missing intended picture, or no saved picture leaves the display unfinished,
-  with no finished Own marker and no wallpaper call. Spotlight/missing-picture problems show
-  at its setting; no picture has no diagnostic. Each message rechecks the reason without
-  reading the screen merely for a still-unshown display; an unchanged reason writes nothing.
-  When its picture returns, it can be restored independently. All-Own without held displays
+  A display that can't show its picture shows the snapshot's **saved color, drawn** (§5.3).
+  With Spotlight on in the snapshot or no saved picture, it is then finished; a missing
+  intended picture stays pending (unfinished), marked as showing its fallback, and the color
+  is drawn again only without that marker or after a display change. Spotlight/missing-picture
+  problems show at its setting, also after a restart; no picture has no diagnostic. Each
+  message rechecks a pending reason without reading the screen merely for it; an unchanged
+  reason writes nothing. When its picture returns, it can be restored independently. Under the
+  Span barrier (§5.3) such a display stays pending without a call. All-Own without held displays
   uses the ordinary group restore and fallback above. With no snapshot yet, YAW captures the
   original screen before changing YAW targets: Own displays already showing pictures are
-  untouched and finished, while those without pictures stay unfinished.
+  untouched and finished, while those without pictures show the saved color, drawn, and are
+  finished.
   Configured-picture protection includes both own themes of every display, disconnected
   ones too, regardless of their current source or mode.
+- **Drawn files are never the user's:** a display that shows one of YAW's drawn files (§5.3)
+  is read like an unfinished one: it is never saved in the snapshot and never counts as a
+  user change.
 
 ## 6. Behaviour rules
 
@@ -1250,6 +1286,7 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
 - **Shared slideshows on several displays:** an option, *the same picture/color on all* or
   *different on each* (one shuffle bag dealt out to the displays). Defaults: different
   pictures, the same color. Shown only when two or more displays use the shared settings.
+  While Span works (§5.3), the shared picture slideshow shows one picture across all displays.
 - **When every display has its own settings** for a theme, that theme's shared settings
   gray out; they still apply to displays connected later.
 - **A disconnected display keeps its settings,** listed as "not connected", so undocking a
@@ -1470,8 +1507,8 @@ the repo can be made public without cleanup.
   No other raw Windows display IDs, monitor paths, EDID manufacturer/product codes or connector
   instances are stored or exposed by the display-name interface.
 - **No disk caches:** folder thumbnails and preview images are generated in Rust and kept in
-  memory. The only generated images on disk are the drawn per-display pictures (M4, §5.3): one
-  file per display, overwritten, because Windows needs a file to show. `icon.png` is a copy of
+  memory. The only generated images on disk are the drawn per-display pictures (M4, §5.3): two
+  files per display, used in turn, because Windows needs a file to show. `icon.png` is a copy of
   YAW's own icon, for the same reason: Windows shows a notification's icon only from a file (§9.4).
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview** (§4.6).
@@ -1985,3 +2022,4 @@ v0.1 (M4).
 | 2026-11-24 | Config v2 stores shared slideshow spread directly under each theme and display settings in an object keyed by opaque hashes. Defaults are different pictures and the same color; null own themes use shared settings. Pure v1 migration removes only formerly unknown v2 fields and preserves loaded bytes until a settings change. DisplayNames reads sanitized Windows target names, omits unavailable names and exposes only hashed keys; no other raw display IDs are stored. Copy details redacts paths in own themes too. The engine continues applying shared settings until per-display behavior is wired. |
 | 2026-11-24 | Per-display engine settings resolve per theme, with independent playback and problems. Shared Different uses one dealer and retained display cards, late cards for joiners, and restart preservation including departure duplicates until the next full step. Native application uses the lead picture/color until drawing; held displays block global look changes and defer look edits. Mixed Own restores only pictures, freezes saved global values and keeps unshown targets unfinished; Own problem lifetimes follow resolved settings, including held displays. Configured protection includes every own theme; stored names refresh on startup, display events and entry-key changes. |
 | 2026-11-25 | The Displays list: YAW numbers displays itself from the layout Windows reports (connected displays first, the main display first, then left to right, top to bottom and by key; then not-connected displays with own settings), read through a provided `DisplayNames::display_layout` method so names-only implementations list nothing; Identify displays shows those numbers in topmost, click-through labels. The list also shows for a single listed display with own settings, so they stay reachable. Customize copies the shared settings and seeds the display's position so it continues; Use the settings above again has a one-step, in-memory Undo. The window offers Span only while no connected display has own settings and shows the HDR note for a display's own HDR pictures; the engine's rules for both are in §5.3. The label's look (a dark rounded box with the white number, bottom left, a sixth of the display's shorter side) is provisional until the maintainer has seen it on real screens. |
+| 2026-11-24 | Per-display looks are drawn (M4): one pure decision per message gives each display one operation (change, re-show, preservation). The lead (shared followers first, then HDR, then other pictures) sets Windows' look once when a picture is set natively, restored pictures included; a picture is native when its look matches (the color counts only for Fit and Center), otherwise drawn at the display's physical size into one of two files used in turn. Colors are native only when every display shows the same YAW color. HDR is never drawn. A look change redraws native pictures that no longer match; a display showing Windows' color keeps it, drawn, when pictures are set. Held displays keep the look on screen; under Span with a held display no drawn file is set (the barrier). Span works only while no connected display has own settings, otherwise it shows as Fill, and a shared slideshow shows one picture under Span. Every display change reads the screen once and redraws drawn displays; drawn files are never the user's. "Don't change" next to other displays shows the saved color drawn: finished for Spotlight and no picture, pending with its marker for a missing picture. Source failures of a drawing follow the header-check rules; output failures make no wallpaper call; failed re-shows stay unfinished. |

@@ -34,7 +34,7 @@ impl Files {
     }
 }
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     pub(super) fn read_files(&mut self) -> bool {
@@ -91,9 +91,12 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             for display in &self.state.last_applied.unfinished {
                 self.state.last_applied.backgrounds.remove(display);
             }
+            // A marker belongs to a finished "Don't change" display or to a pending one that shows its fallback
+            // (DESIGN.md §5.4).
             self.state.last_applied.own_missing.retain(|display, _| {
                 self.state.last_applied.backgrounds.get(display)
                     == Some(&crate::state::AppliedBackground::Own)
+                    || self.state.last_applied.unfinished.contains(display)
             });
             self.files.state_read = true;
         }

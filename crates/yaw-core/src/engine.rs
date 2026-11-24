@@ -8,7 +8,7 @@ use jiff::{SignedDuration, Timestamp, Zoned};
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
 use crate::interfaces::{
-    Autostart, DisplayNames, DisplayPlace, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder,
+    Autostart, DisplayNames, DisplayPlace, Drawing, PictureFolder, Store, SystemTheme, Wallpaper, WebpDecoder,
 };
 use crate::manual_control::{self, Apply};
 use crate::problems::{BackgroundSetting, Check, Problem, Problems};
@@ -111,11 +111,15 @@ pub struct Engine<T, W, F, S, R> {
     layout_due: bool,
     /// The own settings Use the settings above again dropped last (Undo, never persisted).
     dropped: Option<displays::Dropped>,
+    /// A display change asks for a fresh reading that redraws drawn displays (DESIGN.md §5.3); memory only.
+    discovery: bool,
+    /// Displays showing a drawn file that couldn't be redrawn yet (held, or under the Span barrier).
+    candidates: BTreeSet<crate::state::DisplayKey>,
     locked: bool,
     next_check: Timestamp,
 }
 
-impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R: Random>
+impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
     /// Load both files and run the sign-in check, retrying failures on later messages.
@@ -139,6 +143,8 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
             layout: None,
             layout_due: true,
             dropped: None,
+            discovery: false,
+            candidates: BTreeSet::new(),
             locked: false,
             next_check: now.timestamp(),
         };
@@ -160,6 +166,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder, S: Store, R:
         if message == Message::DisplaysChanged {
             self.names_pending = true;
             self.layout_due = true;
+            self.discovery = true;
         }
         let next = message == Message::NextBackground;
         let mut apply = Apply::Recheck;

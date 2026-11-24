@@ -403,11 +403,14 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 └─ WebView2\            the settings window's browser engine folder
 ```
 
-- **One folder.** Outside it there are only two per-user entries: the start-with-Windows entry, the
+- **One folder.** Outside it, YAW writes only two per-user entries: the start-with-Windows entry, the
   value `YAW` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of
   `yaw.exe`; and YAW's notification identity, the key `HKCU\Software\Classes\AppUserModelId\<identifier>`
   with `DisplayName` "YAW" and `IconUri`, the path of `icon.png` (§9.4). A YAW outside Cargo's target
-  folder writes the key again at every start.
+  folder writes the key again at every start. The installer keeps two per-user keys of its own, neither
+  holding settings: the Settings > Apps entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YAW`,
+  and `HKCU\Software\YAW\YAW`, whose default value is the install folder and whose `Installer Language` is
+  the language chosen; the next install reads it to offer the same folder and language.
 - **Installed program.** The installer's default folder is `%LocalAppData%\YAW`, the same folder (Windows
   ignores case); the user can choose another one.
 - **Uninstall.** When not in update mode, the uninstaller removes the `Run` value and the identity key. It
@@ -416,6 +419,10 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   survive it. A command-line uninstall (`/S`, `/P`) shows no page and keeps the folder. An upgrade through
   that choice removes the `Run` value and the identity key too: YAW writes both again at its next start, and
   the installer's finish page starts YAW by default. Ticking the box during an upgrade deletes the settings.
+  Of the installer's own keys, Tauri's uninstaller removes the Settings > Apps entry every time, and
+  `HKCU\Software\YAW\YAW` only when the box is ticked and not in update mode: an uninstall that keeps the
+  settings keeps this key too, so the next install, like an upgrade, offers the folder chosen before. YAW's
+  hook leaves the key to the installer.
 - **Start with Windows:** once both files are read, the engine sets the entry whenever `startWithWindows`
   differs from what it last set successfully in this run. So every start registers YAW again (a moved
   `yaw.exe` is found) or removes the entry, and the toggle or a hand edit takes effect with the next message.
@@ -1342,8 +1349,9 @@ the repo can be made public without cleanup.
 - **No secrets.** No accounts, tokens or keys.
 - **Locked-down webview** (§4.6).
 - **Clean uninstall:** removes the autostart entry and the notification identity, and
-  `%LocalAppData%\Yaw\` when "Delete the application data" is ticked (§4.4). Windows' own records about
-  an app that ran stay (README "Windows limits").
+  `%LocalAppData%\Yaw\` when "Delete the application data" is ticked (§4.4). The installer's key with the
+  install folder and language stays with kept settings and goes with them (§4.4). Windows' own records
+  about an app that ran stay (README "Windows limits").
 
 ### Repository
 
@@ -1832,3 +1840,4 @@ v0.1 (M4).
 | 2026-11-23 | Version tags on main build x64 and ARM64 per-user installers into a draft release for maintainer review; manual runs produce workflow artifacts only. Only the isolated release job has contents write permission; no workflow uses secrets and release builds use no caches. Local ARM64 builds require the Rust target and Visual Studio ARM64 C++ tools, and stay outside dev/gate. Builds remain unsigned until code signing for the public release. |
 | 2026-11-24 | Fixed icon: the diagonal split circle carries a white sun in its yellow half and a pale crescent in its blue half. The 16px sun and crescent and the 20px sun are pixel-snapped for legibility; from 24px the symbols use the exact reference geometry. Theme-following tray and window logos stay unchanged (maintainer decision). |
 | 2026-11-24 | The settings window continues to start WebView2 on open and end it on close (maintainer decision after measuring). With cached runtime files, median time to first content was 345 ms from Rust's open call in the release probe, and 335 ms from a second process launch in the installed app (315 ms from the solid window appearing): about 0.33 s overall, with about 0.25 s spent starting WebView2 in the probe and about 0.1 s on page load, listener registration, the first snapshot, render and paint. Sampled opens under full processor load took about 0.7 to 1 s; these observations are not upper bounds, and a first open with a cold OS file cache after reboot was not measured. Keeping the window hidden gave content in its first frame on reopen, saving about 0.3 s, but kept about 70 MB of private working set (about 100 MB committed in six observed WebView2 processes) while closed, compared with about 10 MB of private working set for YAW alone. Keeping only a blank webview saved about half as much for nearly the same memory; keeping only the environment object kept no browser process running. Hidden-window retention, prewarming at startup and delayed destruction are declined. The page also stays unchanged: no early first snapshot, static skeleton or lighter first render; listener registration and the first render together measured about 50 ms. The probe used a release build, the real UI and bridge, and fake Windows interfaces; the installed app confirmed the overall open time. |
+| 2026-11-24 | The installer's own key `HKCU\Software\YAW\YAW` (the install folder and the installer's language) stays after an uninstall that keeps the settings, as Tauri's uninstaller leaves it, and goes with them when "Delete the application data" is ticked. It holds no settings, and keeping it lets the next install offer the folder chosen before, as an upgrade does, so it is documented rather than removed in YAW's hook. Every uninstall removes the Settings > Apps uninstall entry. |

@@ -229,6 +229,43 @@ fn held_drawn_display_is_redrawn_when_it_is_a_target() {
 }
 
 #[test]
+fn held_candidate_showing_the_users_picture_is_left_alone() {
+    use yaw_core::engine::Message;
+
+    let mut own_slides = slides_bg(DAY);
+    own_slides.picture_slideshow.fit = A_FIT;
+    own_slides.picture_slideshow.fill = A_FILL;
+    let cfg = cfg_of(picture_bg(P), &[(a(), own_slides)]);
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(
+        world.desktop().pictures.get(&a()).cloned().flatten(),
+        Some(slot_a(&a())),
+        "A drawn"
+    );
+    world.take();
+
+    world.set_check(&day("a.jpg"), Err(short()));
+    engine.handle(Message::DisplaysChanged, &at("12:01"));
+    let calls = world.take();
+    assert_eq!(draws(&calls), Vec::<Call>::new(), "A is held");
+
+    // While A is held, the user sets a picture of their own on it.
+    let mut desktop = world.desktop();
+    desktop.pictures.insert(a(), Some(path(U)));
+    world.set_desktop(desktop);
+    world.set_check(&day("a.jpg"), Ok(PictureFormat::Jpeg));
+    engine.handle(Message::Tick, &at("12:02"));
+    let calls = world.take();
+    assert_eq!(draws(&calls), Vec::<Call>::new(), "{calls:?}");
+    assert_eq!(mutations(&calls), Vec::<Call>::new(), "{calls:?}");
+    assert_eq!(
+        world.desktop().pictures.get(&a()).cloned().flatten(),
+        Some(path(U))
+    );
+}
+
+#[test]
 fn own_only_and_unrelated_reads_do_not_redraw() {
     use yaw_core::engine::Message;
 

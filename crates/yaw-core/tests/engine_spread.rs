@@ -159,6 +159,77 @@ fn unchanged_tick_and_restart_keep_the_deal() {
 }
 
 #[test]
+fn a_tick_before_the_deadline_neither_rescans_nor_asks_for_the_decoder() {
+    use yaw_core::engine::Message;
+
+    let world = four(&spread(), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    world.take();
+
+    engine.handle(Message::Tick, &at("12:01"));
+    let calls = world.take();
+    assert_eq!(count_op(&calls, Op::WebpDecoder), 0, "{calls:?}");
+    assert_eq!(count_op(&calls, Op::Scan), 0, "{calls:?}");
+}
+
+#[test]
+fn a_folder_edit_deals_the_new_folder_at_once() {
+    use yaw_core::engine::Message;
+
+    let world = four(&spread(), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    let mut edited = engine.config().clone();
+    edited.light.background.picture_slideshow.folder = Some(path(NIGHT));
+    engine.handle(Message::Settings(edited), &at("12:01"));
+    assert_eq!(
+        slot(engine.state(), &a()),
+        Some(shown_since(night("c.jpg"), &at("12:01")))
+    );
+    assert_eq!(
+        slot(engine.state(), &b()),
+        Some(shown_since(night("d.jpg"), &at("12:01")))
+    );
+}
+
+#[test]
+fn a_locked_return_to_an_overdue_different_theme_deals_again() {
+    use yaw_core::engine::Message;
+
+    let world = four(&set_bg(spread(), Theme::Dark, color_bg(C_DARK)), two_displays());
+    let mut engine = start!(world, at("16:50"));
+    assert_eq!(slot(engine.state(), &a()), Some(s("a.jpg", "16:50")));
+
+    engine.handle(Message::Tick, &at("17:00"));
+    engine.handle(Message::Locked, &at("17:01"));
+    engine.handle(Message::Tick, &next_day("08:00"));
+    assert_eq!(
+        slot(engine.state(), &a()),
+        Some(shown_since(day("c.jpg"), &next_day("08:00")))
+    );
+}
+
+#[test]
+fn the_picture_deadline_steps_the_deal_while_a_color_position_is_unexpired() {
+    use yaw_core::engine::Message;
+
+    let mut cfg = spread();
+    cfg.light.background.color_slideshow.interval_minutes = Interval::new(1440).unwrap();
+    let mut state = State::default();
+    state.slideshows.shared.light.color = shown_since(C_LIGHT, &at("12:00"));
+    let world = World::seeded(&cfg, &state, two_displays());
+    world.folder.put(
+        &path(DAY),
+        vec![day("a.jpg"), day("b.jpg"), day("c.jpg"), day("d.jpg")],
+    );
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(slot(engine.state(), &a()), Some(s("a.jpg", "12:00")));
+
+    engine.handle(Message::Tick, &at("12:05"));
+    assert_eq!(slot(engine.state(), &a()), Some(s("c.jpg", "12:05")));
+    assert_eq!(slot(engine.state(), &b()), Some(s("d.jpg", "12:05")));
+}
+
+#[test]
 fn insufficient_values_and_duplicate_colors_survive_restarts() {
     use yaw_core::engine::Message;
 
@@ -584,6 +655,44 @@ fn assert_first_deal(world: &World, state: &State, label: &str) {
         "{label}"
     );
     assert_eq!(shows(world, &a()), Some(day("a.jpg")), "{label}");
+}
+
+/// A shared Light color slideshow of `colors`, both spreads Different.
+fn color_different(colors: &[yaw_core::appearance::Color]) -> Config {
+    set_spread(
+        set_bg(config(), Theme::Light, color_slides_bg(colors)),
+        Theme::Light,
+        Spread::Different,
+        Spread::Different,
+    )
+}
+
+#[test]
+fn first_color_deal_keeps_the_displayed_dealer_color() {
+    use yaw_core::engine::Message;
+
+    // One display, then two.
+    let cfg = color_different(&[C_LIGHT, C_DARK, C_NEW, C_OTHER]);
+    let world = World::new(Some(&cfg), Some(&State::default()), original_desktop());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(
+        shared_slot(engine.state(), Theme::Light).color,
+        shown_since(C_LIGHT, &at("12:00"))
+    );
+    let mut desktop = world.desktop();
+    desktop.pictures.insert(b(), Some(path(U2)));
+    world.set_desktop(desktop);
+    engine.handle(Message::DisplaysChanged, &at("12:01"));
+    assert_eq!(
+        color_slot(engine.state(), &a(), Theme::Light),
+        Some(shown_since(C_LIGHT, &at("12:00"))),
+        "A keeps"
+    );
+    assert_eq!(
+        color_slot(engine.state(), &b(), Theme::Light),
+        Some(shown_since(C_DARK, &at("12:00"))),
+        "B late card"
+    );
 }
 
 #[test]
@@ -1066,5 +1175,153 @@ fn refused_kept_card_keeps_the_late_card() {
         shown!(engine).contains(&Problem::PicturesSkipped(light(), NonZeroU32::MIN)),
         "{:?}",
         shown!(engine)
+    );
+}
+
+#[test]
+fn a_refused_replacement_keeps_the_returning_display_late_card() {
+    use yaw_core::engine::Message;
+
+    let world = four(&spread(), three_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(dealer(engine.state()), s("c.jpg", "12:00"));
+
+    // C leaves.
+    let mut desktop = world.desktop();
+    desktop.pictures.remove(&c());
+    world.set_desktop(desktop.clone());
+    engine.handle(Message::DisplaysChanged, &at("12:01"));
+    world.take();
+
+    // C comes back and gets the late card d; A's kept card a and its replacement c are refused.
+    world.set_check(&day("a.jpg"), Err(refused()));
+    world.set_check(&day("c.jpg"), Err(refused()));
+    desktop.pictures.insert(c(), Some(day("c.jpg")));
+    world.set_desktop(desktop);
+    engine.handle(Message::DisplaysChanged, &at("12:02"));
+    let state = engine.state().clone();
+    assert_eq!(slot(&state, &b()), Some(s("b.jpg", "12:00")), "B keeps");
+    assert_eq!(
+        slot(&state, &c()),
+        Some(s("d.jpg", "12:00")),
+        "C keeps its late card"
+    );
+    assert_eq!(
+        slot(&state, &a()),
+        Some(s("d.jpg", "12:00")),
+        "A's second replacement: only b and d are usable"
+    );
+}
+
+#[test]
+fn a_color_removed_from_the_list_leaves_its_display() {
+    use yaw_core::engine::Message;
+
+    let cfg = color_different(&[C_LIGHT, C_DARK, C_NEW, C_OTHER]);
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(
+        color_slot(engine.state(), &a(), Theme::Light),
+        Some(shown_since(C_LIGHT, &at("12:00")))
+    );
+    assert_eq!(
+        color_slot(engine.state(), &b(), Theme::Light),
+        Some(shown_since(C_DARK, &at("12:00")))
+    );
+
+    let mut edited = engine.config().clone();
+    edited.light.background.color_slideshow.colors = vec![C_LIGHT, C_NEW, C_OTHER];
+    engine.handle(Message::Settings(edited), &at("12:01"));
+    assert_eq!(
+        color_slot(engine.state(), &a(), Theme::Light),
+        Some(shown_since(C_LIGHT, &at("12:00"))),
+        "A keeps"
+    );
+    assert_eq!(
+        color_slot(engine.state(), &b(), Theme::Light),
+        Some(shown_since(C_NEW, &at("12:00"))),
+        "B's removed color replaced"
+    );
+}
+
+#[test]
+fn a_skipped_picture_under_same_keeps_one_shared_picture() {
+    let same = set_spread(spread(), Theme::Light, Spread::Same, Spread::Same);
+    let world = four(&same, two_displays());
+    world.fail(Op::SetPicture, refused());
+    let engine = start!(world, at("12:00"));
+    assert_eq!(shows(&world, &a()), Some(day("b.jpg")), "A shows b.jpg");
+    assert_eq!(shows(&world, &b()), Some(day("b.jpg")), "B shows b.jpg");
+    assert_eq!(
+        picture_slot(engine.state(), &a(), Theme::Light),
+        None,
+        "no per-display slot"
+    );
+    assert_eq!(
+        picture_slot(engine.state(), &b(), Theme::Light),
+        None,
+        "no per-display slot"
+    );
+    assert_eq!(
+        dealer(engine.state()).current.map(|shown| shown.item),
+        Some(day("b.jpg"))
+    );
+}
+
+#[test]
+fn a_mode_round_trip_deals_again() {
+    use yaw_core::config::Mode;
+    use yaw_core::engine::Message;
+    use yaw_core::manual_control::Action;
+
+    let world = four(&set_bg(spread(), Theme::Dark, color_bg(C_DARK)), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    engine.handle(Message::Control(Action::SwitchNow(Theme::Dark)), &at("12:01"));
+    let mut single = engine.config().clone();
+    single.light.background.mode = Mode::Single;
+    engine.handle(Message::Settings(single), &at("12:02"));
+    let mut slideshow = engine.config().clone();
+    slideshow.light.background.mode = Mode::Slideshow;
+    engine.handle(Message::Settings(slideshow), &at("12:03"));
+    engine.handle(Message::Control(Action::BackToSchedule), &at("12:04"));
+
+    assert_eq!(
+        slot(engine.state(), &a()),
+        Some(shown_since(day("c.jpg"), &at("12:04")))
+    );
+    assert_eq!(
+        slot(engine.state(), &b()),
+        Some(shown_since(day("d.jpg"), &at("12:04")))
+    );
+    assert_eq!(shows(&world, &a()), Some(day("c.jpg")));
+    assert_eq!(shows(&world, &b()), Some(day("d.jpg")));
+}
+
+#[test]
+fn a_source_round_trip_deals_again() {
+    use yaw_core::config::Source;
+    use yaw_core::engine::Message;
+
+    let mut background = slides_bg(DAY);
+    background.color_slideshow.colors = vec![C_LIGHT, C_DARK, C_NEW, C_OTHER];
+    background.color_slideshow.interval_minutes = Interval::new(5).unwrap();
+    let cfg = set_spread(
+        set_bg(config(), Theme::Light, background),
+        Theme::Light,
+        Spread::Different,
+        Spread::Different,
+    );
+    let world = four(&cfg, two_displays());
+    let mut engine = start!(world, at("12:00"));
+    let mut color = engine.config().clone();
+    color.light.background.source = Source::Color;
+    engine.handle(Message::Settings(color), &at("12:01"));
+    let mut picture = engine.config().clone();
+    picture.light.background.source = Source::Picture;
+    engine.handle(Message::Settings(picture), &at("12:02"));
+
+    assert_eq!(
+        slot(engine.state(), &a()),
+        Some(shown_since(day("c.jpg"), &at("12:02")))
     );
 }

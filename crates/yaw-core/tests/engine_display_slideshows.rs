@@ -356,6 +356,70 @@ fn paused_next_keeps_the_actual_look() {
     );
 }
 
+/// What `display` shows.
+fn shows(world: &World, display: &yaw_core::state::DisplayKey) -> Option<PathBuf> {
+    world.desktop().pictures.get(display).cloned().flatten()
+}
+
+#[test]
+fn paused_next_holds_a_follower_of_a_shared_single_picture() {
+    use yaw_core::engine::Message;
+    use yaw_core::manual_control::{Action, PauseKind};
+
+    let mut own_a = slides_bg(DAY);
+    own_a.picture_slideshow.fit = PIC_FIT;
+    own_a.picture_slideshow.fill = PIC_FILL;
+    let cfg = set_own(
+        set_bg(config(), Theme::Light, picture_bg(P)),
+        &a(),
+        Theme::Light,
+        Some(own_a),
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(shows(&world, &a()), Some(day("a.jpg")));
+    assert_eq!(shows(&world, &b()), Some(path(P)));
+    world.take();
+
+    engine.handle(
+        Message::Control(Action::Pause(PauseKind::UntilResumed)),
+        &at("12:01"),
+    );
+    let edited = set_bg(
+        engine.config().clone(),
+        Theme::Light,
+        picture_bg(&format!("{NIGHT}/c.jpg")),
+    );
+    engine.handle(Message::Settings(edited), &at("12:02"));
+    assert_eq!(
+        mutations(&world.take()),
+        Vec::<Call>::new(),
+        "paused: nothing applies"
+    );
+
+    // Next moves A's slideshow only; B, following the shared single picture, is held.
+    engine.handle(Message::NextBackground, &at("12:03"));
+    let calls = world.take();
+    assert_eq!(
+        set_pictures_of(&calls),
+        vec![set_picture(&a(), &day("b.jpg"))],
+        "{calls:?}"
+    );
+    assert_eq!(shows(&world, &b()), Some(path(P)), "B held");
+    assert_eq!(
+        last_of(engine.state(), &b()),
+        Some(applied_picture(&path(P), PIC_FIT, PIC_FILL))
+    );
+
+    engine.handle(Message::Control(Action::Resume), &at("12:04"));
+    let calls = world.take();
+    assert_eq!(
+        set_pictures_of(&calls),
+        vec![set_picture(&b(), &night("c.jpg"))],
+        "resume applies the edit"
+    );
+}
+
 /// A's own slideshow of DAY and B's shared slideshow of NIGHT, both with the slideshow look.
 fn deferred_look() -> World {
     let cfg = set_own(

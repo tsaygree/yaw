@@ -304,3 +304,17 @@ fn looks_match_ignores_the_color_except_for_fit_and_center() {
     assert!(!looks_match(look(Fit::Fill, RED), look(Fit::Fit, RED)));
     assert!(looks_match(look(Fit::Fit, RED), look(Fit::Fit, RED)));
 }
+
+#[test]
+fn layout_rounds_a_half_up() {
+    // Real sizes whose exact value has a remainder of a half or more: a picture 607.5 wide, and a
+    // crop 2248.9 rows high.
+    assert_eq!(
+        layout(Fit::Fit, s(1080, 1920), s(1920, 1080)).unwrap().target,
+        r(656, 0, 608, 1080)
+    );
+    assert_eq!(
+        layout(Fit::Fill, s(4000, 3000), s(1366, 768)).unwrap().source,
+        r(0, 375, 4000, 2249)
+    );
+}

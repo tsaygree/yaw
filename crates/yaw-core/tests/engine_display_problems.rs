@@ -15,10 +15,12 @@
 
 #[macro_use]
 mod engine_support;
+mod drawn_support;
 
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
+use drawn_support::*;
 use engine_support::*;
 use yaw_core::appearance::Theme;
 use yaw_core::config::{Background, Config, Mode, Source};
@@ -683,4 +685,69 @@ fn independent_checks_clear_on_recovery_only() {
     engine.handle(Message::Tick, &at("12:01"));
     assert!(!shown!(engine).contains(&webp));
     assert_eq!(shows(&world, &a()), Some(path(WEBP)));
+}
+
+#[test]
+fn an_output_failure_shows_only_on_the_setting_that_changes() {
+    use yaw_core::engine::Message;
+
+    // Shared Light C_LIGHT, set natively on two displays: A reads Nothing, so a preservation draws it.
+    let cfg = set_bg(config(), Theme::Light, color_bg(C_LIGHT));
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(world.desktop().pictures.get(&a()), Some(&None));
+    world.take();
+
+    // B gets its own single picture; every drawing output fails.
+    let edited = set_own(
+        engine.config().clone(),
+        &b(),
+        Theme::Light,
+        Some(picture_bg(&format!("{NIGHT}/c.jpg"))),
+    );
+    world.fail(Op::Draw, lasting());
+    engine.handle(Message::Settings(edited), &at("12:01"));
+    let calls = world.take();
+    assert_eq!(draws(&calls), vec![draw(&a(), drawn_color(C_LIGHT), None)]);
+    assert_eq!(mutations(&calls), Vec::<Call>::new());
+    let shown = shown!(engine);
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(own_setting(&b(), Theme::Light))),
+        "{shown:?}"
+    );
+    assert!(
+        !shown.contains(&Problem::WallpaperNotApplied(light())),
+        "only the setting that changes: {shown:?}"
+    );
+}
+
+#[test]
+fn a_setter_failure_shows_only_on_the_setting_that_changes() {
+    use yaw_core::engine::Message;
+
+    // Shared Light C_LIGHT, set natively on two displays: A reads Nothing, so a preservation draws it.
+    let cfg = set_bg(config(), Theme::Light, color_bg(C_LIGHT));
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(world.desktop().pictures.get(&a()), Some(&None));
+    world.take();
+
+    // B gets its own single picture; every SetFit fails.
+    let edited = set_own(
+        engine.config().clone(),
+        &b(),
+        Theme::Light,
+        Some(picture_bg(&format!("{NIGHT}/c.jpg"))),
+    );
+    world.fail(Op::SetFit, lasting());
+    engine.handle(Message::Settings(edited), &at("12:01"));
+    let shown = shown!(engine);
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(own_setting(&b(), Theme::Light))),
+        "{shown:?}"
+    );
+    assert!(
+        !shown.contains(&Problem::WallpaperNotApplied(light())),
+        "only the setting that changes: {shown:?}"
+    );
 }

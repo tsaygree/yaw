@@ -305,6 +305,27 @@ fn display_targets_route_to_the_display_own_settings() {
 }
 
 #[test]
+fn browse_folder_for_a_display_without_own_settings_is_the_snapshot() {
+    use yaw_core::contract::{Command, Request, request};
+
+    // B has own Light settings only; then no entry for B at all.
+    let own_light = set_own(config(), &b(), Theme::Light, Some(own_bg()));
+    for (theme, cfg) in [(Theme::Dark, own_light), (Theme::Light, config())] {
+        assert_eq!(
+            request(
+                Command::ChooseFolder {
+                    target: display("B"),
+                    theme
+                },
+                &cfg
+            ),
+            Request::Snapshot,
+            "{theme:?}"
+        );
+    }
+}
+
+#[test]
 fn display_commands_route_to_the_engine_or_the_shell() {
     use yaw_core::contract::{Command, Request, request};
     use yaw_core::engine::Message;

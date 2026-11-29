@@ -558,3 +558,41 @@ fn failure_before_the_pictures_stops_the_message() {
         shown!(engine)
     );
 }
+
+fn d() -> DisplayKey {
+    key("D")
+}
+
+/// D's own single picture, held by a short-lived header failure.
+const HELD: &str = "C:/Users/you/Pictures/Single/held.jpg";
+
+#[test]
+fn a_preservation_after_a_held_setting_is_drawn_and_set() {
+    let cfg = cfg_of(
+        slides_bg(DAY),
+        &[
+            (c(), own_picture(&format!("{NIGHT}/c.jpg"))),
+            (d(), picture_bg(HELD)),
+        ],
+    );
+    let desktop = desktop_of(
+        &[(a(), None), (b(), None), (c(), None), (d(), None)],
+        ORIG_FIT,
+        ORIG_COLOR,
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), desktop);
+    world.folder.put(
+        &path(DAY),
+        vec![day("a.jpg"), day("b.jpg"), day("c.jpg"), day("d.jpg")],
+    );
+    world.set_check(&path(HELD), Err(short()));
+    world.folder.fail_draw_picture(&day("b.jpg"), short());
+    let _engine = start!(world, at("12:00"));
+    let calls = world.take();
+    assert!(
+        draws(&calls).contains(&draw(&a(), drawn_color(ORIG_COLOR), None)),
+        "A's preservation drawn: {:?}",
+        draws(&calls)
+    );
+    assert_eq!(shows(&world, &a()), Some(slot_a(&a())), "A's preservation set");
+}

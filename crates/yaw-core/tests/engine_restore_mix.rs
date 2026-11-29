@@ -536,3 +536,95 @@ fn partial_recovery_with_a_remembered_picture_is_retried() {
     assert_eq!(world.desktop(), two_displays());
     assert_eq!(shown!(engine), Vec::<Problem>::new());
 }
+
+// ---------------------------------------------------------------------------------------------
+// A failed recovery with own "Don't change" settings
+// ---------------------------------------------------------------------------------------------
+
+fn lasting() -> Failure {
+    Failure::lasting(FailureCause::Other)
+}
+
+/// `seeded(two_displays(), &[a(), b()])` with A's own Light "Don't change" (B's too with
+/// `own_b`); U2 missing.
+fn own_group(own_b: bool) -> World {
+    let mut state = State {
+        own_background: Some(two_displays()),
+        ..State::default()
+    };
+    state.last_applied.theme = Some(Theme::Light);
+    for display in [a(), b()] {
+        state
+            .last_applied
+            .backgrounds
+            .insert(display, AppliedBackground::Color { value: C_OTHER });
+    }
+    let screen = OwnBackground {
+        pictures: BTreeMap::from([(a(), None), (b(), None)]),
+        fit: PIC_FIT,
+        color: C_OTHER,
+        rotation: None,
+    };
+    let mut cfg = set_own(
+        set_bg(config(), Theme::Dark, color_bg(C_DARK)),
+        &a(),
+        Theme::Light,
+        Some(own_bg()),
+    );
+    if own_b {
+        cfg = set_own(cfg, &b(), Theme::Light, Some(own_bg()));
+    }
+    let world = World::seeded(&cfg, &state, screen);
+    world.folder.set_exists(&path(U2), Some(false));
+    world
+}
+
+#[test]
+fn a_failed_mixed_recovery_shows_on_the_own_and_the_shared_setting() {
+    use yaw_core::engine::Message;
+
+    let world = own_group(false);
+    let mut engine = start!(world, at("12:00"));
+    world.take();
+
+    // U2 is back, but reading the desktop fails lastingly.
+    world.folder.set_exists(&path(U2), None);
+    world.fail(Op::Current, lasting());
+    engine.handle(Message::Tick, &at("12:02"));
+    let shown = shown!(engine);
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(own_setting(&a(), Theme::Light))),
+        "contains own A: {shown:?}"
+    );
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(light())),
+        "contains shared: {shown:?}"
+    );
+}
+
+#[test]
+fn a_failed_recovery_with_every_display_customized_shows_only_own_settings() {
+    use yaw_core::engine::Message;
+
+    let world = own_group(true);
+    let mut engine = start!(world, at("12:00"));
+    world.take();
+
+    // U2 is back, but reading the desktop fails lastingly.
+    world.folder.set_exists(&path(U2), None);
+    world.fail(Op::Current, lasting());
+    engine.handle(Message::Tick, &at("12:02"));
+    let shown = shown!(engine);
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(own_setting(&a(), Theme::Light))),
+        "contains own A: {shown:?}"
+    );
+    assert!(
+        shown.contains(&Problem::WallpaperNotApplied(own_setting(&b(), Theme::Light))),
+        "contains own B: {shown:?}"
+    );
+    assert!(
+        !shown.contains(&Problem::WallpaperNotApplied(light())),
+        "no shared setting: {shown:?}"
+    );
+}

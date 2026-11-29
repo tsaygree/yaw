@@ -293,6 +293,57 @@ fn slideshow_problem_clears_at_the_next_message_once_the_decoder_works() {
 }
 
 #[test]
+fn different_slideshow_problem_clears_at_the_next_message_once_the_decoder_works() {
+    use yaw_core::engine::Message;
+    use yaw_core::interfaces::WebpDecoder;
+    use yaw_core::state::State;
+
+    // Two displays share the Different slideshow: each display shows its own card.
+    let world = World::new(Some(&long_slides()), Some(&State::default()), two_displays());
+    world
+        .folder
+        .put(&path(DAY), vec![day("a.jpg"), day("b.webp"), day("c.jpg")]);
+    world.folder.set_webp_decoder(Ok(WebpDecoder::Missing));
+    world.set_check(&day("b.webp"), Ok(PictureFormat::Webp));
+    let mut engine = start!(world, at("12:00"));
+    world.take();
+    assert_eq!(
+        picture_slot(engine.state(), &a(), Theme::Light),
+        Some(shown_since(day("a.jpg"), &at("12:00")))
+    );
+    assert_eq!(
+        picture_slot(engine.state(), &b(), Theme::Light),
+        Some(shown_since(day("c.jpg"), &at("12:00")))
+    );
+    assert_eq!(shown!(engine), vec![Problem::WebpDecoderMissing(light(), n(1))]);
+
+    // Still missing: asked again, but no rescan.
+    engine.handle(Message::Tick, &at("12:01"));
+    let calls = world.take();
+    assert_eq!(count_op(&calls, Op::WebpDecoder), 1, "missing: asked {calls:?}");
+    assert_eq!(count_op(&calls, Op::Scan), 0, "missing: no rescan {calls:?}");
+
+    // Locked: nothing is asked.
+    world.folder.set_webp_decoder(Ok(WebpDecoder::Works));
+    engine.handle(Message::Locked, &at("12:02"));
+    let calls = world.take();
+    assert_eq!(
+        count_op(&calls, Op::WebpDecoder),
+        0,
+        "locked: not asked {calls:?}"
+    );
+    assert_eq!(count_op(&calls, Op::Scan), 0, "locked: no rescan {calls:?}");
+
+    // Unlocked: asked once, works, the folder is rescanned without a step.
+    engine.handle(Message::Unlocked, &at("12:03"));
+    let calls = world.take();
+    assert_eq!(count_op(&calls, Op::WebpDecoder), 1, "unlocked: asked {calls:?}");
+    assert_eq!(count_op(&calls, Op::Scan), 1, "unlocked: rescan {calls:?}");
+    assert_eq!(mutations(&calls), Vec::<Call>::new(), "no step");
+    assert_eq!(shown!(engine), Vec::<Problem>::new(), "problem cleared");
+}
+
+#[test]
 fn single_problem_clears_once_the_decoder_works() {
     use yaw_core::engine::Message;
     use yaw_core::interfaces::WebpDecoder;

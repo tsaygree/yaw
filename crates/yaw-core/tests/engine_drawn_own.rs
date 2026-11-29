@@ -199,6 +199,57 @@ fn unshown_own_shows_the_saved_color() {
 }
 
 #[test]
+fn display_change_redraws_the_saved_color_of_a_finished_own_display() {
+    use yaw_core::engine::Message;
+
+    let no_picture = OwnBackground {
+        pictures: BTreeMap::from([(a(), None), (b(), None)]),
+        ..two_displays()
+    };
+    for (label, saved) in [
+        ("spotlight", spotlight(two_displays())),
+        ("no picture", no_picture),
+    ] {
+        let world = default_world(saved);
+        let mut engine = start!(world, at("12:00"));
+        assert_eq!(
+            world.desktop().pictures.get(&a()).cloned().flatten(),
+            Some(slot_a(&a())),
+            "{label}: A shows the color drawn"
+        );
+        assert_eq!(
+            last_of(engine.state(), &a()),
+            Some(AppliedBackground::Own),
+            "{label}"
+        );
+        world.take();
+
+        engine.handle(Message::DisplaysChanged, &at("12:01"));
+        let calls = world.take();
+        assert_eq!(
+            draws(&calls),
+            vec![draw(&a(), drawn_color(ORIG_COLOR), Some(&slot_a(&a())))],
+            "{label}"
+        );
+        assert_eq!(
+            mutations(&calls),
+            vec![set_picture(&a(), &slot_b(&a()))],
+            "{label}"
+        );
+        assert_eq!(
+            last_of(engine.state(), &a()),
+            Some(AppliedBackground::Own),
+            "{label}"
+        );
+        assert!(!unfinished(engine.state(), &a()), "{label}");
+        assert!(
+            !engine.state().last_applied.own_missing.contains_key(&a()),
+            "{label}"
+        );
+    }
+}
+
+#[test]
 fn missing_own_waits_behind_the_saved_color() {
     use yaw_core::engine::Message;
 

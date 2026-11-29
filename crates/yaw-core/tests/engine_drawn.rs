@@ -710,3 +710,45 @@ fn drawn_files_are_never_the_users() {
         "(b)"
     );
 }
+
+#[test]
+fn a_changed_picture_drawn_under_a_look_change_stays_a_change() {
+    use yaw_core::engine::Message;
+    use yaw_core::interfaces::{Failure, FailureCause};
+
+    const MOON: &str = "C:/Users/you/Pictures/Single/moon.jpg";
+    let cfg = cfg_of(slides_bg(DAY), &[(b(), picture_look(P, SLIDE_FIT, SLIDE_FILL))]);
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    world.folder.put(
+        &path(DAY),
+        vec![day("a.jpg"), day("b.jpg"), day("c.jpg"), day("d.jpg")],
+    );
+    let mut engine = start!(world, at("12:00"));
+    assert_eq!(shows(&world, &b()), Some(path(P)), "B native");
+    let b_last = last_of(engine.state(), &b());
+
+    // One edit changes the shared fit and B's picture; B's drawing then fails at output.
+    world.set_check(&path(MOON), Ok(PictureFormat::Jpeg));
+    let mut edited = engine.config().clone();
+    edited.light.background.picture_slideshow.fit = Fit::Fill;
+    let own_b = edited.displays.get_mut(&b()).unwrap().light.as_mut().unwrap();
+    own_b.background.picture.path = Some(path(MOON));
+    world.take();
+    world.fail(Op::Draw, Failure::short_lived(FailureCause::Other));
+    engine.handle(Message::Settings(edited), &at("12:01"));
+    let calls = world.take();
+    assert_eq!(
+        draws(&calls),
+        vec![draw(
+            &b(),
+            drawn_picture(&path(MOON), SLIDE_FIT, SLIDE_FILL),
+            Some(&path(P))
+        )]
+    );
+    assert!(
+        engine.state().last_applied.unfinished.is_empty(),
+        "a failed change stays finished: {:?}",
+        engine.state().last_applied.unfinished
+    );
+    assert_eq!(last_of(engine.state(), &b()), b_last);
+}

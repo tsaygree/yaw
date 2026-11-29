@@ -363,6 +363,111 @@ fn a_display_without_own_settings_for_a_theme_shows_the_shared_current_there() {
 }
 
 #[test]
+fn a_same_column_after_a_restart_shows_the_column_current() {
+    use yaw_core::engine::Message;
+    use yaw_core::manual_control::Action;
+
+    let cfg = set_bg(
+        set_bg(config(), Theme::Light, slides_bg(DAY)),
+        Theme::Dark,
+        color_bg(C_DARK),
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    world.folder.put(
+        &path(DAY),
+        vec![day("a.jpg"), day("b.jpg"), day("c.jpg"), day("d.jpg")],
+    );
+    let mut engine = start_raw!(world, at("12:00"));
+    assert_eq!(
+        picture_slot(engine.state(), &a(), Theme::Light)
+            .and_then(|slot| slot.current)
+            .map(|shown| shown.item),
+        Some(day("a.jpg")),
+        "A's card"
+    );
+
+    // Light, not on screen, turns Same; then YAW restarts.
+    engine.handle(Message::Control(Action::SwitchNow(Theme::Dark)), &at("12:01"));
+    let same = set_spread(engine.config().clone(), Theme::Light, Spread::Same, Spread::Same);
+    engine.handle(Message::Settings(same), &at("12:02"));
+    drop(engine);
+    let engine = start_raw!(world, at("12:03"));
+    let snapshot = engine.snapshot(&at("12:03"));
+    assert_eq!(view(&snapshot, &a()).light.current, snapshot.light.current);
+    assert_eq!(snapshot.light.current, picture(&day("b.jpg")));
+}
+
+#[test]
+fn a_disconnected_follower_shows_the_column_current() {
+    use yaw_core::engine::Message;
+    use yaw_core::manual_control::Action;
+
+    let cfg = set_bg(
+        set_bg(config(), Theme::Light, slides_bg(DAY)),
+        Theme::Dark,
+        color_bg(C_DARK),
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), three_displays());
+    world.folder.put(
+        &path(DAY),
+        vec![day("a.jpg"), day("b.jpg"), day("c.jpg"), day("d.jpg")],
+    );
+    let mut engine = start_raw!(world, at("12:00"));
+
+    // On Dark, A gets its own Dark settings and is then disconnected.
+    engine.handle(Message::Control(Action::SwitchNow(Theme::Dark)), &at("12:01"));
+    let own = set_own(
+        engine.config().clone(),
+        &a(),
+        Theme::Dark,
+        Some(color_bg(C_LIGHT)),
+    );
+    engine.handle(Message::Settings(own), &at("12:02"));
+    let mut desktop = world.desktop();
+    desktop.pictures.remove(&a());
+    world.set_desktop(desktop);
+    engine.handle(Message::DisplaysChanged, &at("12:03"));
+    let snapshot = engine.snapshot(&at("12:03"));
+    assert!(!view(&snapshot, &a()).connected);
+    assert_eq!(view(&snapshot, &a()).light.current, snapshot.light.current);
+    assert_eq!(snapshot.light.current, picture(&day("c.jpg")));
+}
+
+#[test]
+fn a_removed_color_card_shows_the_column_current() {
+    use yaw_core::contract::Current;
+    use yaw_core::engine::Message;
+    use yaw_core::manual_control::Action;
+
+    let colors = set_bg(
+        config(),
+        Theme::Light,
+        color_slides_bg(&[C_LIGHT, C_NEW, C_OTHER]),
+    );
+    let cfg = set_spread(
+        set_bg(colors, Theme::Dark, color_bg(C_DARK)),
+        Theme::Light,
+        Spread::Different,
+        Spread::Different,
+    );
+    let world = World::new(Some(&cfg), Some(&State::default()), two_displays());
+    let mut engine = start_raw!(world, at("12:00"));
+    assert_eq!(
+        view(&engine.snapshot(&at("12:00")), &a()).light.current,
+        Current::Color { value: C_LIGHT }
+    );
+
+    // On Dark, A's Light color leaves the list.
+    engine.handle(Message::Control(Action::SwitchNow(Theme::Dark)), &at("12:01"));
+    let mut edited = engine.config().clone();
+    edited.light.background.color_slideshow.colors = vec![C_NEW, C_OTHER];
+    engine.handle(Message::Settings(edited), &at("12:02"));
+    let snapshot = engine.snapshot(&at("12:02"));
+    assert_eq!(view(&snapshot, &a()).light.current, snapshot.light.current);
+    assert_eq!(snapshot.light.current, Current::Color { value: C_NEW });
+}
+
+#[test]
 fn displays_changed_updates_the_list() {
     use yaw_core::engine::Message;
 

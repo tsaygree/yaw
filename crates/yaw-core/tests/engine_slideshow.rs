@@ -229,6 +229,24 @@ fn locked_activation_shows_new_theme_item() {
 }
 
 #[test]
+fn locked_activation_steps_an_overdue_color_slideshow() {
+    use yaw_core::engine::Message;
+
+    let cfg = set_bg(config(), Theme::Dark, color_slides_bg(&[C_LIGHT, C_DARK, C_NEW]));
+    let mut state = State::default();
+    state.slideshows.shared.dark.color = shown_since(C_DARK, &at("15:00"));
+    let world = World::seeded(&cfg, &state, original_desktop());
+    let mut engine = start!(world, at("16:50"));
+    engine.handle(Message::Locked, &at("16:51"));
+
+    engine.handle(Message::Tick, &at("17:00"));
+    assert_eq!(
+        shared_slot(engine.state(), Theme::Dark).color,
+        shown_since(C_NEW, &at("17:00"))
+    );
+}
+
+#[test]
 fn sleep_over_many_intervals_moves_once() {
     use yaw_core::engine::Message;
 

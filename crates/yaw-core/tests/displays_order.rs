@@ -166,3 +166,16 @@ fn a_repeated_key_keeps_its_first_place() {
     assert_eq!(listed[0].place.as_ref().map(|place| place.left), Some(0));
     assert_eq!(listed[0].place, Some(layout[0].clone()));
 }
+
+#[test]
+fn a_display_directly_above_the_main_display_comes_after_it() {
+    use yaw_core::displays::list;
+
+    // B touches the origin only with its bottom edge, as Windows reports a display stacked above the
+    // main one: A holds the origin.
+    let listed = list(
+        &[place("A", 0, 0, 1920, 1080), place("B", 0, -1080, 1920, 1080)],
+        &BTreeMap::new(),
+    );
+    assert_eq!(numbers(&listed), connected(&[(1, "A"), (2, "B")]));
+}

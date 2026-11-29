@@ -1176,7 +1176,11 @@ saves the position.
   values are taken, then repetition is allowed. A lasting refusal replaces only the
   refused card, by a late card from the dealer as the allocation left it, at the
   allocation's instant; when every card kept from before is refused, the group is
-  allocated again by these rules. Temporary checks commit no allocation. Membership is
+  allocated again by these rules. A card whose picture left the folder since the last scan
+  fails its header check on a message that doesn't rescan (a check before the deadline) and
+  is replaced the same way, so its display may show the same picture as another until the
+  next step, even while unused pictures remain: folder changes count from the next step.
+  Temporary checks commit no allocation. Membership is
   remembered in memory; restart accepts every valid timestamp-matching saved card,
   including duplicates.
   Departures or hand-edited duplicate cards can therefore remain duplicated until the
@@ -2041,3 +2045,4 @@ v0.1 (M4).
 | 2026-11-29 | A dropdown's open list is opaque in light, dark and under Mica: the mockup's menu color loses its transparency, which the mockup paired with a blur the window doesn't draw, and dimmed rows ("Not used now") show at full opacity while one of their lists is open, since a list takes its rows' opacity. |
 | 2026-11-29 | Customize copies a shared Span as Fill (a display with its own settings never spans); the shared settings keep Span and no message is shown. A dropdown option that can't be chosen gives its reason on a line under its label in the open list (at most 280 px wide); the closed box shows only the short label, so a disabled saved Span reads "Span" with its note below. |
 | 2026-11-29 | Under Span YAW sets the picture once for all displays, through the provided `Wallpaper::set_picture_everywhere` (on Windows one `SetWallpaper` call with a null monitor ID, confirmed on every display it is set for), and then sets the Span fit again, because a shared slideshow stopped spanning at its next step: Windows doesn't span a picture set one display at a time, and after such pictures it ends up on Fill even when one picture is then set on all displays at once. The displays count as applied once Span is set again. The Span barrier and every other fit keep per-display calls. |
+| 2026-11-29 | In a shared Different picture slideshow, a card whose picture was deleted between steps is replaced on a message that doesn't rescan like any lasting refusal, from the current cards and the dealer, so one display may show the same picture as another until the next step even while unused pictures remain in the folder. This is intended and documented in §6.3 rather than changed: folder changes count from the next step, and the next step deals from a fresh scan. |

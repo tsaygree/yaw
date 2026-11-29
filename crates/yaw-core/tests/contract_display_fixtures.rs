@@ -28,7 +28,7 @@ use engine_support::*;
 use fixture_support::*;
 use serde_json::Value;
 use yaw_core::appearance::{Color, Fit, Theme};
-use yaw_core::config::{Background, Config, Mode, Source};
+use yaw_core::config::{Background, Config, Mode, Source, Spread};
 use yaw_core::contract::{Current, PictureCount, Snapshot};
 use yaw_core::interfaces::StoreFile;
 use yaw_core::state::{OwnBackground, State};
@@ -250,8 +250,10 @@ fn write_display_fixtures_from_real_engines() {
     ));
     drop(engine);
 
-    // displays-span: the shared Light on Span on both displays, then B customized: its own copy has Fill, the
-    // shared settings keep Span (shown as Fill with a note while B has its own settings).
+    // displays-span-spread: the shared Light on Span on both displays. Span works, so both followers show one
+    // picture although the saved spread is Different (the window grays the spread line out).
+    // displays-span: then B customized: its own copy has Fill, the shared settings keep Span (shown as Fill
+    // with a note while B has its own settings).
     let mut span = normal_config();
     span.light.background.picture_slideshow.fit = Fit::Span;
     span.light.background.picture.fit = Fit::Span;
@@ -266,6 +268,17 @@ fn write_display_fixtures_from_real_engines() {
     assert_eq!(listed(&snapshot), vec![row(1, "A", IPS), row(2, "B", OLED)]);
     assert_eq!(view(&snapshot, &a()).light.current, spanned);
     assert_eq!(view(&snapshot, &b()).light.current, spanned);
+    assert_eq!(
+        snapshot.config.light.spread.picture_slideshow,
+        Spread::Different,
+        "displays-span-spread: saved spread"
+    );
+    fixtures.push((
+        "displays-span-spread",
+        snapshot,
+        vec![path(DAY)],
+        vec![day("a.jpg")],
+    ));
     engine.handle(Message::CustomizeDisplay(b(), Theme::Light), &now);
     let snapshot = engine.snapshot(&now);
     let own = snapshot

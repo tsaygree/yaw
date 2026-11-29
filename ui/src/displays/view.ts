@@ -87,9 +87,30 @@ export interface SpreadLine {
   spread: Spread;
   text: string;
   choices: Choice<Spread>[];
+  /** Why the line can't be changed now (while Span works), else null. */
+  reason: string | null;
 }
 
-/** The spread line: while the column's slideshow is shown on two or more connected displays that follow it. */
+/**
+ * Whether Span works for `theme`: the column shows a picture slideshow on Span and no connected display has own
+ * settings for the theme (DESIGN.md §5.3). The spread doesn't apply then: one picture spans all displays.
+ */
+const spanWorks = (snapshot: Snapshot, theme: Theme): boolean => {
+  const background = snapshot.config[theme].background;
+  return (
+    background.source === 'picture' &&
+    background.mode === 'slideshow' &&
+    background.pictureSlideshow.fit === 'span' &&
+    snapshot.displays.every(
+      (display) => !display.connected || ownBackground(snapshot.config, display.key, theme) === null,
+    )
+  );
+};
+
+/**
+ * The spread line: while the column's slideshow is shown on two or more connected displays that follow it; grayed
+ * out with its reason while Span works.
+ */
 export function spreadLine(snapshot: Snapshot, theme: Theme): SpreadLine | null {
   const settings = snapshot.config[theme];
   const background = settings.background;
@@ -97,15 +118,19 @@ export function spreadLine(snapshot: Snapshot, theme: Theme): SpreadLine | null 
   const count = connectedFollowers(snapshot, theme);
   if (count < 2) return null;
   const picture = background.source === 'picture';
+  const reason = spanWorks(snapshot, theme) ? 'Span shows one picture across all displays.' : null;
+  const choice = (value: Spread, label: string): Choice<Spread> =>
+    reason === null ? { value, label } : { value, label, disabled: true };
   return {
     count,
     kind: picture ? 'picture' : 'color',
     spread: picture ? settings.spread.pictureSlideshow : settings.spread.colorSlideshow,
     text: `The ${count} displays that use the settings above show`,
     choices: [
-      { value: 'same', label: picture ? 'The same picture' : 'The same color' },
-      { value: 'different', label: picture ? 'Different pictures' : 'Different colors' },
+      choice('same', picture ? 'The same picture' : 'The same color'),
+      choice('different', picture ? 'Different pictures' : 'Different colors'),
     ],
+    reason,
   };
 }
 

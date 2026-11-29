@@ -195,6 +195,7 @@ describe('displays list model', () => {
         { value: 'same', label: 'The same picture' },
         { value: 'different', label: 'Different pictures' },
       ],
+      reason: null,
     });
 
     const colors = withDisplays([A, B, display('D', 3, null, true)]);
@@ -207,6 +208,7 @@ describe('displays list model', () => {
         { value: 'same', label: 'The same color' },
         { value: 'different', label: 'Different colors' },
       ],
+      reason: null,
     });
 
     expect(spreadLine(withDisplays([A, C]), 'light')).toBeNull();

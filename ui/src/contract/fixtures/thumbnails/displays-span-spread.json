@@ -1,0 +1,24 @@
+[
+  {
+    "theme": "light",
+    "folder": "C:/Users/you/Pictures/Day",
+    "includeSubfolders": false,
+    "pictures": [
+      {
+        "path": "C:/Users/you/Pictures/Day/a.jpg",
+        "hdr": false,
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AOifTARGAdQ36+MtAAAAAElFTkSuQmCC"
+      },
+      {
+        "path": "C:/Users/you/Pictures/Day/b.jpg",
+        "hdr": false,
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AEyP6ALuAcTtyWz9AAAAAElFTkSuQmCC"
+      },
+      {
+        "path": "C:/Users/you/Pictures/Day/c.jxr",
+        "hdr": true,
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AHpcyALyAZ+alG94AAAAAElFTkSuQmCC"
+      }
+    ]
+  }
+]

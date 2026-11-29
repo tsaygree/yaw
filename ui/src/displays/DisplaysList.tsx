@@ -12,7 +12,7 @@ import { spreadLine } from './view';
 
 /**
  * A theme's Displays list (DESIGN.md §9.5), at the end of its column: the spread line of the displays that use the
- * column's settings, then one row per listed display in number order.
+ * column's settings (grayed out while Span works), then one row per listed display in number order.
  */
 export function DisplaysList(props: {
   theme: Theme;
@@ -34,7 +34,7 @@ export function DisplaysList(props: {
       </div>
       <Show when={spreadLine(props.snapshot, props.theme)}>
         {(line) => (
-          <div class="ds-spread">
+          <div class="ds-spread" classList={{ off: line().reason !== null }}>
             <span class="muted">{line().text}</span>
             <Segmented
               label={line().text}
@@ -44,6 +44,9 @@ export function DisplaysList(props: {
                 void props.send(spreadCommand(props.theme, line().kind, spread)).catch(() => {})
               }
             />
+            <Show when={line().reason}>
+              {(reason) => <span class="muted small ds-spread-why">{reason()}</span>}
+            </Show>
           </div>
         )}
       </Show>

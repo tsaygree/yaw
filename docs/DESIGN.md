@@ -346,7 +346,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   `contract_thumbnail_fixtures` also writes `fixtures/thumbnails/normal.json` with synthetic PNG data.
   `contract_preview_fixtures` writes `fixtures/previews/normal.json`: the current picture's preview image.
   `contract_display_fixtures` writes the `displays-*` fixtures (two, three, a disconnected and a single own
-  display, and two after "Use the settings above again") with their thumbnails and preview images.
+  display, two after "Use the settings above again", a shared Span on both displays, and a shared Span with
+  one display customized) with their thumbnails and preview images.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
 - **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
@@ -1300,7 +1301,8 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
 - **Shared slideshows on several displays:** an option, *the same picture/color on all* or
   *different on each* (one shuffle bag dealt out to the displays). Defaults: different
   pictures, the same color. Shown only when two or more displays use the shared settings.
-  While Span works (§5.3), the shared picture slideshow shows one picture across all displays.
+  While Span works (§5.3), the shared picture slideshow shows one picture across all displays,
+  and the option is grayed out with the reason (§9.5).
 - **When every display has its own settings** for a theme, that theme's shared settings
   gray out; they still apply to displays connected later.
 - **A disconnected display keeps its settings,** listed as "not connected", so undocking a
@@ -1726,7 +1728,9 @@ own settings stay reachable), each theme column ends with a **Displays** list:
   settings above again**; after its reply the row collapses and the bar says "Display 2 uses the shared Light
   settings again." with **Undo**, which reopens the row;
 - the spread line (*the same / different pictures or colors*) sits at the top of the list while the column shows
-  a slideshow on two or more connected displays that use it;
+  a slideshow on two or more connected displays that use it; while Span works (§5.3) it is grayed out and can't be
+  changed, with "Span shows one picture across all displays." under it, and it keeps the saved choice, which
+  applies again when Span stops;
 - a display's problems show at its row: under its head, or, expanded, under its own Background row and path field;
   problems of displays that aren't listed stay in the column;
 - while no connected display uses the column's settings, the column shows "Not used now" ("Every display has its
@@ -2046,3 +2050,4 @@ v0.1 (M4).
 | 2026-11-29 | Customize copies a shared Span as Fill (a display with its own settings never spans); the shared settings keep Span and no message is shown. A dropdown option that can't be chosen gives its reason on a line under its label in the open list (at most 280 px wide); the closed box shows only the short label, so a disabled saved Span reads "Span" with its note below. |
 | 2026-11-29 | Under Span YAW sets the picture once for all displays, through the provided `Wallpaper::set_picture_everywhere` (on Windows one `SetWallpaper` call with a null monitor ID, confirmed on every display it is set for), and then sets the Span fit again, because a shared slideshow stopped spanning at its next step: Windows doesn't span a picture set one display at a time, and after such pictures it ends up on Fill even when one picture is then set on all displays at once. The displays count as applied once Span is set again. The Span barrier and every other fit keep per-display calls. |
 | 2026-11-29 | In a shared Different picture slideshow, a card whose picture was deleted between steps is replaced on a message that doesn't rescan like any lasting refusal, from the current cards and the dealer, so one display may show the same picture as another until the next step even while unused pictures remain in the folder. This is intended and documented in §6.3 rather than changed: folder changes count from the next step, and the next step deals from a fresh scan. |
+| 2026-11-29 | While Span works the spread line stays, grayed out and unclickable, with "Span shows one picture across all displays." under it; it shows the saved choice, which applies again when Span stops. Span works by the core's rule (§5.3): a connected display with own settings for the theme stops it, a display that isn't connected doesn't. |

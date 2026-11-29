@@ -25,6 +25,19 @@
   margin: 0 0 4px;
 }
 
+/* While Span works the line can't be changed: it is dimmed like a disabled control, its reason stays readable. */
+.ds-spread.off {
+  row-gap: 4px;
+}
+
+.ds-spread.off > :not(.ds-spread-why) {
+  opacity: 0.55;
+}
+
+.ds-spread-why {
+  flex-basis: 100%;
+}
+
 .drow {
   border: 1px solid var(--stroke);
   border-radius: 6px;

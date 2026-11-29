@@ -361,6 +361,41 @@ impl Wallpaper for WindowsWallpaper {
             std::thread::sleep,
         )
     }
+    fn set_picture_everywhere(&mut self, displays: &[DisplayKey], path: &Path) -> Result<(), Failure> {
+        if displays.is_empty() {
+            return Ok(());
+        }
+        if has_nul(path) {
+            return Err(not_found());
+        }
+        picture::format(path)?;
+        let _apartment = Apartment::enter()?;
+        let desktop = desktop()?;
+        let monitors = monitors(&desktop)?;
+        let ids = displays
+            .iter()
+            .map(|display| {
+                monitors
+                    .iter()
+                    .find(|(_, key)| key == display)
+                    .map(|(id, _)| id)
+                    .ok_or_else(not_found)
+            })
+            .collect::<Result<Vec<_>, Failure>>()?;
+        // One null-monitor-ID call: Windows spans only a picture set on every display at once.
+        unsafe { desktop.SetWallpaper(PCWSTR::null(), &HSTRING::from(path.as_os_str())) }.map_err(map)?;
+        confirm(
+            || {
+                for id in &ids {
+                    if read_picture(&desktop, id)?.as_deref() != Some(path) {
+                        return Ok(false);
+                    }
+                }
+                off(&desktop)
+            },
+            std::thread::sleep,
+        )
+    }
     fn clear_picture(&mut self, display: &DisplayKey) -> Result<(), Failure> {
         let _apartment = Apartment::enter()?;
         let desktop = desktop()?;

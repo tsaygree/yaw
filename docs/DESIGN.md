@@ -110,6 +110,9 @@ crates/yaw-core          data model, rules, engine, interfaces (Rust traits)
   pictures (None means color only), global fit/color and active Windows rotation. Small calls set or
   clear a display's picture (both stop rotation), change global fit/color, or restart a supplied
   Windows slideshow snapshot; Spotlight is detected and saved but can't be restarted (§5.4).
+  `Wallpaper`'s provided method `set_picture_everywhere` sets one picture on every connected
+  display at once and stops rotation (Span, §5.3); an implementation without it sets the picture
+  on each listed display in turn, so wrappers that forward only the per-display calls keep working.
   Pictures Windows cannot show are lasting/unsupported failures; pictures it cannot read are
   lasting/access-denied. Missing pictures and unknown displays are lasting/not-found: the engine
   distinguishes them by querying picture existence. The engine
@@ -800,7 +803,9 @@ letters in lower case: the first eight bytes of the hash, as sixteen lower-case 
 - **Picture:** YAW sets Windows' shared fit and empty-space color, then the picture on each
   display; each picture call first checks the file with WIC. When every other connected
   display already shows exactly that path, YAW sets it on all displays at once (a null
-  monitor ID). The path is passed exactly as spelled, with no normalising.
+  monitor ID). Under Span (§5.3) YAW sets the picture on all displays with one null-monitor-ID
+  call, confirms it on every display it set it for, and then sets the Span fit again. The path
+  is passed exactly as spelled, with no normalising.
 - **Empty space color (F9):** with Fit or Center, `SetBackgroundColor(color)` fills the
   space around the picture. Defaults: white for Light, black for Dark.
 - **Color:** `SetWallpaper(null, "")` to clear the image, then `SetBackgroundColor(rgb)`. The
@@ -863,11 +868,16 @@ differs from the one last applied), a re-show (same value, shown again) or a pre
   recorded with the look on screen; a look-only change of an HDR picture waits.
 - **Span** stretches one picture across all displays. It works while no connected display has
   its own settings for that theme; the shared slideshow then shows one picture everywhere.
+  While Span works, every change sets that picture on all displays with one call and then sets
+  the Span fit again: a step, Next, a start or theme switch, a Fit change, a display joining.
+  The displays count as applied once Span is set again. Windows doesn't span a picture set one
+  display at a time; each display then shows it on its own (seen at the M4 sitting), and Windows
+  ends up on Fill even when one picture is then set on all displays at once (desktop test).
   Otherwise YAW shows a Span picture as Fill (configuration unchanged). Span is never drawn:
   when no display is held and a drawn file is planned while Windows' fit is Span, YAW sets
   its fit first (the lead's, or Fill).
 - **The Span barrier:** while a display is held and Windows' fit is Span, YAW can change
-  neither, so it sets no drawn file at all:
+  neither, so it sets no drawn file at all, and it sets pictures one display at a time:
 
   | Needed | While held under Span |
   |---|---|
@@ -2030,3 +2040,4 @@ v0.1 (M4).
 | 2026-11-24 | Per-display looks are drawn (M4): one pure decision per message gives each display one operation (change, re-show, preservation). The lead (shared followers first, then HDR, then other pictures) sets Windows' look once when a picture is set natively, restored pictures included; a picture is native when its look matches (the color counts only for Fit and Center), otherwise drawn at the display's physical size into one of two files used in turn. Colors are native only when every display shows the same YAW color. HDR is never drawn. A look change redraws native pictures that no longer match; a display showing Windows' color keeps it, drawn, when pictures are set. Held displays keep the look on screen; under Span with a held display no drawn file is set (the barrier). Span works only while no connected display has own settings, otherwise it shows as Fill, and a shared slideshow shows one picture under Span. Every display change reads the screen once and redraws drawn displays; drawn files are never the user's. "Don't change" next to other displays shows the saved color drawn: finished for Spotlight and no picture, pending with its marker for a missing picture. Source failures of a drawing follow the header-check rules; output failures make no wallpaper call; failed re-shows stay unfinished. |
 | 2026-11-29 | A dropdown's open list is opaque in light, dark and under Mica: the mockup's menu color loses its transparency, which the mockup paired with a blur the window doesn't draw, and dimmed rows ("Not used now") show at full opacity while one of their lists is open, since a list takes its rows' opacity. |
 | 2026-11-29 | Customize copies a shared Span as Fill (a display with its own settings never spans); the shared settings keep Span and no message is shown. A dropdown option that can't be chosen gives its reason on a line under its label in the open list (at most 280 px wide); the closed box shows only the short label, so a disabled saved Span reads "Span" with its note below. |
+| 2026-11-29 | Under Span YAW sets the picture once for all displays, through the provided `Wallpaper::set_picture_everywhere` (on Windows one `SetWallpaper` call with a null monitor ID, confirmed on every display it is set for), and then sets the Span fit again, because a shared slideshow stopped spanning at its next step: Windows doesn't span a picture set one display at a time, and after such pictures it ends up on Fill even when one picture is then set on all displays at once. The displays count as applied once Span is set again. The Span barrier and every other fit keep per-display calls. |

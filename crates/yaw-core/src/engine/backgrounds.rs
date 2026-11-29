@@ -684,17 +684,44 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
             self.save_state();
             return None;
         }
+        // Under Span one call sets the picture on every display, then Span is set again: Windows doesn't
+        // span a picture set one display at a time, and after such pictures it ends up on Fill even when
+        // one call then sets them all (DESIGN.md §5.3).
+        let span_group = if plan.fit == Some(Fit::Span) {
+            let natives: Vec<_> = plan
+                .operations
+                .iter()
+                .filter_map(|(d, o)| match &o.action {
+                    Action::Native(path) => Some((d, path)),
+                    _ => None,
+                })
+                .collect();
+            match natives.first() {
+                Some((_, path)) if natives.iter().all(|(_, p)| p == path) => {
+                    Some(natives.iter().map(|(d, _)| (*d).clone()).collect::<Vec<_>>())
+                }
+                _ => None,
+            }
+        } else {
+            None
+        };
         for (d, operation) in &plan.operations {
+            let group = span_group.as_ref().filter(|members| members.contains(d));
+            if group.is_some_and(|members| members.first() != Some(d)) {
+                // Already set and completed with the group's first display.
+                continue;
+            }
             let Some(at) = settings.get(d) else {
                 continue;
             };
             let (result, source) = match &operation.action {
                 Action::Native(path) | Action::NativeActualLook(path) => {
                     let source = matches!(entries.get(d).map(|e| &e.value), Some(Value::Picture { .. }));
-                    (
-                        self.platform.wallpaper.set_picture(d, path),
-                        source.then(|| path.clone()),
-                    )
+                    let result = match group {
+                        Some(members) => self.platform.wallpaper.set_picture_everywhere(members, path),
+                        None => self.platform.wallpaper.set_picture(d, path),
+                    };
+                    (result, source.then(|| path.clone()))
                 }
                 Action::Draw(drawing @ Drawn::Picture { .. }) => {
                     let Some((_, file)) = drawn_files.get(d).filter(|(drawn, _)| drawn == drawing) else {
@@ -711,7 +738,21 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
                 _ => continue,
             };
             match result {
-                Ok(()) => self.complete(d, operation, &done, outcomes),
+                Ok(()) => match group {
+                    Some(members) => {
+                        if let Err(error) = self.platform.wallpaper.set_fit(Fit::Span) {
+                            general(error, outcomes);
+                            self.save_state();
+                            return None;
+                        }
+                        for g in members {
+                            if let Some(own) = plan.operations.get(g) {
+                                self.complete(g, own, &done, outcomes);
+                            }
+                        }
+                    }
+                    None => self.complete(d, operation, &done, outcomes),
+                },
                 Err(error) => {
                     if let Some(path) = source {
                         let lasting = error.kind == FailureKind::Lasting

@@ -11,6 +11,10 @@
 //! own and fallbacks wait, restores stay native, and nothing is set while a display without a picture
 //! would show the Span picture. Without a held display, Span is left before anything drawn is set.
 //!
+//! These tests run on TestWallpaper, whose provided set_picture_everywhere sets each display in turn,
+//! so a Span picture shows here as one SetPicture per display, followed by Span again;
+//! engine_span_step.rs and engine_span_everywhere.rs check the one call on FakeWallpaper.
+//!
 //! The engine is imported inside each test (its macros too). All data is synthetic; the fake drawing
 //! writes nothing.
 
@@ -129,6 +133,7 @@ fn span_shows_one_picture_on_every_display() {
             Call::SetColor(SLIDE_FILL),
             set_picture(&a(), &day("a.jpg")),
             set_picture(&b(), &day("a.jpg")),
+            Call::SetFit(Fit::Span),
         ]
     );
     assert_eq!(draws(&calls), Vec::<Call>::new());
@@ -187,6 +192,7 @@ fn span_shows_as_fill_beside_own_settings() {
             Call::SetColor(SLIDE_FILL),
             set_picture(&a(), &day("a.jpg")),
             set_picture(&b(), &day("a.jpg")),
+            Call::SetFit(Fit::Span),
         ]
     );
     assert_eq!(draws(&calls), Vec::<Call>::new());
@@ -238,6 +244,7 @@ fn span_follows_the_connected_displays() {
             Call::SetColor(SLIDE_FILL),
             set_picture(&a(), &day("a.jpg")),
             set_picture(&b(), &day("a.jpg")),
+            Call::SetFit(Fit::Span),
         ]
     );
 
@@ -278,6 +285,7 @@ fn span_follows_the_connected_displays() {
             Call::SetColor(SLIDE_FILL),
             set_picture(&a(), &day("a.jpg")),
             set_picture(&b(), &day("a.jpg")),
+            Call::SetFit(Fit::Span),
         ]
     );
     assert_eq!(draws(&calls), Vec::<Call>::new());

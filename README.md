@@ -62,6 +62,7 @@ ones turn up.
 | Windows may not report a monitor model name. | YAW omits an unavailable or blank name; the hashed display identity still works. |
 | Windows' own display numbers (the ones its Settings show) aren't available to apps. | YAW numbers displays itself: the main display first, then left to right. Identify displays shows YAW's numbers on the screens, so the numbers in the window can be matched to the displays. |
 | Span is part of Windows' one fit for all displays. | Span works while no connected display has its own settings for that theme; otherwise YAW shows a Span picture as Fill. |
+| Under Span, pictures set one display at a time don't span: each display shows its picture on its own, and Windows ends up on Fill even when one picture is then set on all displays at once. | Sets a Span picture on all displays with one call, then sets Span again. |
 
 ## Requirements
 

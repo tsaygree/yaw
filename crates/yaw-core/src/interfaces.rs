@@ -129,6 +129,18 @@ pub trait Wallpaper {
     /// Restart Windows' own slideshow from a snapshot, without applying an entire desktop.
     /// The core never passes Spotlight, which no documented call turns on (DESIGN.md §5.4).
     fn start_rotation(&mut self, rotation: &WindowsRotation) -> Result<(), Failure>;
+    /// Set one picture on every connected display at once and stop Windows rotation (Span, DESIGN.md
+    /// §5.3). The engine calls it only when every connected display is to show `picture`; `displays`
+    /// are the displays it sets it for, and an implementation may set it on every connected display.
+    /// An empty list changes nothing and succeeds. An unknown key is Lasting/NotFound, and picture
+    /// failures are labelled as for `set_picture`. Implementations without such a call set the
+    /// picture on each of `displays` in turn, stopping at the first failure.
+    fn set_picture_everywhere(&mut self, displays: &[DisplayKey], picture: &Path) -> Result<(), Failure> {
+        for display in displays {
+            self.set_picture(display, picture)?;
+        }
+        Ok(())
+    }
 }
 
 /// Queries pictures without choosing supported extensions.

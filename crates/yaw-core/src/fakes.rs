@@ -63,6 +63,8 @@ pub enum Op {
     WebpDecoder,
     /// Draw a display's background.
     Draw,
+    /// Set one picture on every display.
+    SetPictureEverywhere,
 }
 
 /// An owned snapshot of one interface call's arguments.
@@ -126,6 +128,13 @@ pub enum Call {
         /// The display's picture as last read.
         shown: Option<PathBuf>,
     },
+    /// One picture on every display.
+    SetPictureEverywhere {
+        /// The displays it is set for.
+        displays: Vec<DisplayKey>,
+        /// Requested picture.
+        picture: PathBuf,
+    },
 }
 
 impl Call {
@@ -151,6 +160,7 @@ impl Call {
             Self::SetAsideConfig => Op::SetAsideConfig,
             Self::WebpDecoder => Op::WebpDecoder,
             Self::Draw { .. } => Op::Draw,
+            Self::SetPictureEverywhere { .. } => Op::SetPictureEverywhere,
         }
     }
 }
@@ -387,6 +397,29 @@ impl Wallpaper for FakeWallpaper {
     fn start_rotation(&mut self, rotation: &WindowsRotation) -> Result<(), Failure> {
         self.log.record(Call::StartRotation(rotation.clone()))?;
         self.desktop.borrow_mut().rotation = Some(rotation.clone());
+        Ok(())
+    }
+
+    fn set_picture_everywhere(&mut self, displays: &[DisplayKey], picture: &Path) -> Result<(), Failure> {
+        self.log.record(Call::SetPictureEverywhere {
+            displays: displays.to_vec(),
+            picture: picture.to_path_buf(),
+        })?;
+        if displays.is_empty() {
+            return Ok(());
+        }
+        let mut desktop = self.desktop.borrow_mut();
+        if displays
+            .iter()
+            .any(|display| !desktop.pictures.contains_key(display))
+        {
+            return Err(Failure::lasting(FailureCause::NotFound));
+        }
+        // A null monitor ID sets every connected display, listed or not.
+        for current in desktop.pictures.values_mut() {
+            *current = Some(picture.to_path_buf());
+        }
+        desktop.rotation = None;
         Ok(())
     }
 }

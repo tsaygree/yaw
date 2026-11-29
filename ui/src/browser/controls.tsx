@@ -29,7 +29,12 @@ const FITS: readonly Choice<Fit>[] = [
   { value: 'stretch', label: 'Stretch' },
   { value: 'tile', label: 'Tile' },
   { value: 'center', label: 'Center' },
-  { value: 'span', label: 'Span', disabled: true },
+  {
+    value: 'span',
+    label: 'Span',
+    hint: 'Needs every connected display to use these settings',
+    disabled: true,
+  },
 ];
 
 export function ControlsPage() {

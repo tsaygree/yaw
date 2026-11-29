@@ -138,16 +138,23 @@ const connectedOwn = (snapshot: Snapshot, theme: Theme): boolean =>
 
 /**
  * The fit choices of the column (`key` null) or of a display's own editor: Span needs every connected display to
- * use the column's settings, and a display with its own settings never spans (DESIGN.md §5.3, §9.5).
+ * use the column's settings, and a display with its own settings never spans (DESIGN.md §5.3, §9.5). A Span that
+ * can't be chosen keeps its short label and gives the reason as its hint.
  */
 export function fitChoices(snapshot: Snapshot, theme: Theme, key: string | null): Choice<Fit>[] {
   let span: Choice<Fit> | null = null;
   if (key !== null)
-    span = { value: 'span', label: "Span (a display with its own settings can't span)", disabled: true };
+    span = {
+      value: 'span',
+      label: 'Span',
+      hint: "A display with its own settings can't span",
+      disabled: true,
+    };
   else if (connectedOwn(snapshot, theme))
     span = {
       value: 'span',
-      label: 'Span (needs every connected display to use these settings)',
+      label: 'Span',
+      hint: 'Needs every connected display to use these settings',
       disabled: true,
     };
   return FIT_CHOICES.map((choice) => (choice.value === 'span' && span !== null ? span : choice));

@@ -6,7 +6,8 @@ import type { Choice } from './Segmented';
 /**
  * YAW's own dropdown: a combobox box with a listbox below it. It shows `props.value` and reports a different
  * enabled choice; only whether the list is open and which option is highlighted are its own. DOM focus stays on
- * the box; the highlighted option is its active descendant.
+ * the box; the highlighted option is its active descendant. An option's hint shows on a line under its label in
+ * the open list only.
  */
 export function Dropdown<T extends string>(props: {
   options: readonly Choice<T>[];
@@ -95,7 +96,7 @@ export function Dropdown<T extends string>(props: {
               tabIndex={-1}
               aria-selected={option.value === props.value ? 'true' : 'false'}
               aria-disabled={option.disabled === true ? 'true' : 'false'}
-              classList={{ highlight: highlight() === index() }}
+              classList={{ highlight: highlight() === index(), hinted: option.hint !== undefined }}
               onPointerMove={() => {
                 if (option.disabled !== true) setHighlight(index());
               }}
@@ -103,6 +104,7 @@ export function Dropdown<T extends string>(props: {
               onKeyDown={onKeyDown}
             >
               {option.label}
+              {option.hint !== undefined && <span class="hint">{option.hint}</span>}
             </div>
           )}
         </For>

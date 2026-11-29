@@ -250,6 +250,60 @@ fn write_display_fixtures_from_real_engines() {
     ));
     drop(engine);
 
+    // displays-span: the shared Light on Span on both displays, then B customized: its own copy has Fill, the
+    // shared settings keep Span (shown as Fill with a note while B has its own settings).
+    let mut span = normal_config();
+    span.light.background.picture_slideshow.fit = Fit::Span;
+    span.light.background.picture.fit = Fit::Span;
+    let world = fixture_world(&span, &normal_state(), two_displays());
+    let mut engine = start_raw!(world, now);
+    let spanned = Current::Picture {
+        path: day("a.jpg"),
+        fit: Fit::Span,
+        fill: Color::WHITE,
+    };
+    let snapshot = engine.snapshot(&now);
+    assert_eq!(listed(&snapshot), vec![row(1, "A", IPS), row(2, "B", OLED)]);
+    assert_eq!(view(&snapshot, &a()).light.current, spanned);
+    assert_eq!(view(&snapshot, &b()).light.current, spanned);
+    engine.handle(Message::CustomizeDisplay(b(), Theme::Light), &now);
+    let snapshot = engine.snapshot(&now);
+    let own = snapshot
+        .config
+        .displays
+        .get(&b())
+        .and_then(|entry| entry.light.as_ref())
+        .map(|theme| theme.background.clone())
+        .unwrap();
+    assert_eq!(
+        (own.picture_slideshow.fit, own.picture.fit),
+        (Fit::Fill, Fit::Fill),
+        "displays-span: B's own fits"
+    );
+    let mut filled = span.light.background.clone();
+    filled.picture_slideshow.fit = Fit::Fill;
+    filled.picture.fit = Fit::Fill;
+    assert_eq!(own, filled, "displays-span: B's own copy");
+    assert_eq!(
+        snapshot.config.light, span.light,
+        "displays-span: shared Light keeps Span"
+    );
+    assert_eq!(listed(&snapshot), vec![row(1, "A", IPS), row(2, "B", OLED)]);
+    assert_eq!(view(&snapshot, &a()).light.current, spanned);
+    assert_eq!(snapshot.light.current, spanned);
+    {
+        use yaw_core::contract::DisplayThemeView;
+        assert_eq!(
+            view(&snapshot, &b()).light,
+            DisplayThemeView {
+                current: light_picture(day("a.jpg")),
+                pictures: Some(PictureCount { pictures: 3, hdr: 1 }),
+            }
+        );
+    }
+    fixtures.push(("displays-span", snapshot, vec![path(DAY)], vec![day("a.jpg")]));
+    drop(engine);
+
     // Write them: pretty JSON with one trailing LF.
     let out = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")

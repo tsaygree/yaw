@@ -4,6 +4,8 @@ import { createUniqueId, For } from 'solid-js';
 export interface Choice<T extends string> {
   value: T;
   label: string;
+  /** A short reason a dropdown shows under the label in its open list, for an option that can't be chosen. */
+  hint?: string;
   disabled?: boolean;
 }
 

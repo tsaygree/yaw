@@ -533,3 +533,85 @@ fn undo_does_not_survive_a_restart() {
     assert!(engine.config().displays.is_empty());
     assert!(world.config_on_disk().displays.is_empty());
 }
+
+#[test]
+fn customize_copies_a_shared_span_as_fill() {
+    use yaw_core::appearance::Fit;
+    use yaw_core::config::Mode;
+    use yaw_core::contract::Current;
+    use yaw_core::engine::Message;
+
+    let mut slideshow = slides1(DAY);
+    slideshow.picture_slideshow.fit = Fit::Span;
+    slideshow.picture.fit = Fit::Center;
+    let mut single = slides1(DAY);
+    single.mode = Mode::Single;
+    single.picture.path = Some(day("a.jpg"));
+    single.picture.fit = Fit::Span;
+    let mut colors = colors1(&[C_LIGHT, C_NEW, C_OTHER]);
+    colors.picture.fit = Fit::Span;
+    colors.picture_slideshow.fit = Fit::Span;
+    // (label, shared Light, B's own (slideshow fit, single picture fit) after Customize)
+    for (label, shared, own_fits) in [
+        ("slideshow", slideshow, (Fit::Fill, Fit::Center)),
+        ("single", single, (SLIDE_FIT, Fit::Fill)),
+        ("colors", colors, (Fit::Fill, Fit::Fill)),
+    ] {
+        let cfg = set_bg(colors_config(), Theme::Light, shared.clone());
+        let world = named_world(&cfg, two_displays());
+        let mut engine = start_raw!(world, at("12:00"));
+        world.take();
+
+        engine.handle(Message::CustomizeDisplay(b(), Theme::Light), &non_due());
+        let calls = mutations(&world.take());
+        let on_disk = world.config_on_disk();
+        let own = own_light(&on_disk, &b()).unwrap();
+        assert_eq!(
+            (own.picture_slideshow.fit, own.picture.fit),
+            own_fits,
+            "{label}: B's own fits (slideshow, single)"
+        );
+        let mut expected = shared.clone();
+        expected.picture_slideshow.fit = own_fits.0;
+        expected.picture.fit = own_fits.1;
+        assert_eq!(own, expected, "{label}: the shared settings with Span as Fill");
+        assert_eq!(on_disk.light, cfg.light, "{label}: shared Light keeps its Span");
+        assert_eq!(on_disk.dark, cfg.dark, "{label}: shared Dark unchanged");
+
+        if label == "slideshow" {
+            // The desktop gets what it got before this fix: Span stops, both displays show Fill.
+            assert_eq!(
+                calls,
+                vec![
+                    Call::SetFit(Fit::Fill),
+                    Call::SetColor(SLIDE_FILL),
+                    Call::SetPicture {
+                        display: a(),
+                        picture: day("a.jpg"),
+                    },
+                    Call::SetPicture {
+                        display: b(),
+                        picture: day("a.jpg"),
+                    },
+                ],
+                "{label}: calls"
+            );
+            let snapshot = engine.snapshot(&non_due());
+            let shown = |fit| Current::Picture {
+                path: day("a.jpg"),
+                fit,
+                fill: SLIDE_FILL,
+            };
+            assert_eq!(
+                view(&snapshot, &b()).light.current,
+                shown(Fit::Fill),
+                "{label}: B"
+            );
+            assert_eq!(
+                view(&snapshot, &a()).light.current,
+                shown(Fit::Span),
+                "{label}: A"
+            );
+        }
+    }
+}

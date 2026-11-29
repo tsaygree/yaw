@@ -14,12 +14,14 @@ const HDR_NOTE =
   "They're shown with the fit and color Windows shares across displays. Other pictures use this display's settings.";
 const COLUMN_SPAN = {
   value: 'span',
-  label: 'Span (needs every connected display to use these settings)',
+  label: 'Span',
+  hint: 'Needs every connected display to use these settings',
   disabled: true,
 };
 const OWN_SPAN = {
   value: 'span',
-  label: "Span (a display with its own settings can't span)",
+  label: 'Span',
+  hint: "A display with its own settings can't span",
   disabled: true,
 };
 
@@ -68,6 +70,31 @@ describe('span and HDR notes', () => {
     expect(fitChoices(snapshotWith(['B']), 'light', 'B')).toStrictEqual(
       FIT_CHOICES.map((choice) => (choice.value === 'span' ? OWN_SPAN : choice)),
     );
+  });
+
+  test('every fit choice shows its short name, so a closed Fit box keeps its width', async () => {
+    const { FIT_CHOICES, fitChoices } = await import('../src/theme/view');
+    const names = ['Fill', 'Fit', 'Stretch', 'Tile', 'Center', 'Span'];
+    // (displays with own Light settings, the editor: null for the column, else the display's own)
+    const cases: [string[], string | null][] = [
+      [[], null],
+      [['B'], null],
+      [['C'], null],
+      [['B'], 'B'],
+      [['C'], 'C'],
+    ];
+    for (const [owners, key] of cases) {
+      const choices = fitChoices(snapshotWith(owners), 'light', key);
+      expect(
+        choices.map((choice) => choice.label),
+        `${owners.join()} ${key}`,
+      ).toStrictEqual(names);
+      expect(
+        choices.filter((choice) => 'hint' in choice).map((choice) => choice.value),
+        `${owners.join()} ${key}`,
+      ).toStrictEqual(owners.includes('B') || key !== null ? ['span'] : []);
+    }
+    for (const choice of FIT_CHOICES) expect(Object.keys(choice)).not.toContain('hint');
   });
 
   test('a saved Span that shows as Fill gets a note', async () => {

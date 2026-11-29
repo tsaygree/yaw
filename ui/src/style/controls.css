@@ -232,7 +232,9 @@
   position: absolute;
   top: 100%;
   left: 0;
+  width: max-content;
   min-width: 100%;
+  max-width: 280px;
   margin-top: 4px;
   z-index: 10;
 }
@@ -248,6 +250,24 @@
   color: var(--text);
   cursor: default;
   white-space: nowrap;
+}
+
+/* An option with a reason under its label: two lines that wrap within the list's width. */
+.menu [role="option"].hinted {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  white-space: normal;
+}
+
+.menu [role="option"] .hint {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text2);
 }
 
 .menu [role="option"].highlight {

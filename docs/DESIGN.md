@@ -1306,7 +1306,8 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
   aren't connected but have own settings, by key. Windows' own numbers aren't available to apps (README, "Windows
   limits"), so Identify displays shows YAW's numbers.
 - **Customize** gives a listed display (connected, or with an entry) a copy of the theme's shared settings and its
-  reported name. For a shared slideshow it seeds the display's position from the shared one (current with its
+  reported name. A shared Span fit (single picture or slideshow) is copied as Fill, since a display with its own
+  settings never spans (§5.3); the shared settings keep their Span. For a shared slideshow it seeds the display's position from the shared one (current with its
   instant, and the bag), unless the display shows its own Different card, which it keeps. The message then
   continues like any settings change, so the display goes on showing what it showed: nothing moves unless ordinary
   evaluation would move it (a due step, a removed picture, the group of the remaining followers).
@@ -1717,7 +1718,9 @@ own settings stay reachable), each theme column ends with a **Displays** list:
 - while no connected display uses the column's settings, the column shows "Not used now" ("Every display has its
   own Light settings below. These apply to displays you connect later.") and its rows are dimmed;
 - Span needs every connected display to use the column's settings: while a connected display has own settings,
-  the column's Span is disabled and a saved Span shows as Fill with a note; a display's own fit never offers Span;
+  the column's Span is disabled, with the reason under it in the open list, and a saved Span stays "Span" in the
+  closed box with a note that it shows as Fill; a display's own fit never offers Span (its list says why), and
+  Customize copies a shared Span as Fill;
 - where a display's own fit or empty-space color can't apply to HDR pictures, its settings
   show a note (§5.3);
 - Reset all adds " Displays lose their own settings." while a display has own settings.
@@ -1754,7 +1757,8 @@ draft are their own.
 - **Segmented control:** a group of radio buttons; the arrow keys move the choice.
 - **Dropdown:** Enter, Space, Alt+Down or an arrow key opens the list at the selected option; the arrow keys, Home
   and End move over the options that can be chosen; Enter or Space chooses; Esc, Tab or a click outside closes the
-  list without a change.
+  list without a change. An option that can't be chosen may carry a short reason, shown on a line under its label in
+  the open list, which is at most 280 px wide; the closed box shows only the chosen option's label.
 - **Number input** (the editing feel of §4.3): while the user types, the field keeps the typed text as a draft,
   and snapshots don't overwrite it. 300 ms after typing stops, or on release (Enter, or focus leaving the field),
   a valid changed value is sent once, compared with the value shown at the start of the edit until the first
@@ -2025,3 +2029,4 @@ v0.1 (M4).
 | 2026-11-25 | The Displays list: YAW numbers displays itself from the layout Windows reports (connected displays first, the main display first, then left to right, top to bottom and by key; then not-connected displays with own settings), read through a provided `DisplayNames::display_layout` method so names-only implementations list nothing; Identify displays shows those numbers in topmost, click-through labels. The list also shows for a single listed display with own settings, so they stay reachable. Customize copies the shared settings and seeds the display's position so it continues; Use the settings above again has a one-step, in-memory Undo. The window offers Span only while no connected display has own settings and shows the HDR note for a display's own HDR pictures; the engine's rules for both are in §5.3. The label's look (a dark rounded box with the white number, bottom left, a sixth of the display's shorter side) is provisional until the maintainer has seen it on real screens. |
 | 2026-11-24 | Per-display looks are drawn (M4): one pure decision per message gives each display one operation (change, re-show, preservation). The lead (shared followers first, then HDR, then other pictures) sets Windows' look once when a picture is set natively, restored pictures included; a picture is native when its look matches (the color counts only for Fit and Center), otherwise drawn at the display's physical size into one of two files used in turn. Colors are native only when every display shows the same YAW color. HDR is never drawn. A look change redraws native pictures that no longer match; a display showing Windows' color keeps it, drawn, when pictures are set. Held displays keep the look on screen; under Span with a held display no drawn file is set (the barrier). Span works only while no connected display has own settings, otherwise it shows as Fill, and a shared slideshow shows one picture under Span. Every display change reads the screen once and redraws drawn displays; drawn files are never the user's. "Don't change" next to other displays shows the saved color drawn: finished for Spotlight and no picture, pending with its marker for a missing picture. Source failures of a drawing follow the header-check rules; output failures make no wallpaper call; failed re-shows stay unfinished. |
 | 2026-11-29 | A dropdown's open list is opaque in light, dark and under Mica: the mockup's menu color loses its transparency, which the mockup paired with a blur the window doesn't draw, and dimmed rows ("Not used now") show at full opacity while one of their lists is open, since a list takes its rows' opacity. |
+| 2026-11-29 | Customize copies a shared Span as Fill (a display with its own settings never spans); the shared settings keep Span and no message is shown. A dropdown option that can't be chosen gives its reason on a line under its label in the open list (at most 280 px wide); the closed box shows only the short label, so a disabled saved Span reads "Span" with its note below. |

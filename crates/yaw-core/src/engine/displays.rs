@@ -2,6 +2,7 @@
 //! listed display shows.
 
 use super::*;
+use crate::appearance::Fit;
 use crate::config::{DisplaySettings, DisplayTheme};
 use crate::contract::{Current, DisplaySize, DisplayThemeView, DisplayView};
 use crate::state::DisplayKey;
@@ -77,6 +78,18 @@ fn in_folder(bg: &Background, picture: &std::path::Path) -> bool {
     })
 }
 
+/// The own settings Customize gives a display: a copy of the shared settings with a Span fit (single picture or
+/// slideshow) as Fill, since a display with its own settings never spans (DESIGN.md §5.3, §6.7).
+fn own_copy(shared: &Background) -> Background {
+    let mut copy = shared.clone();
+    for fit in [&mut copy.picture.fit, &mut copy.picture_slideshow.fit] {
+        if *fit == Fit::Span {
+            *fit = Fit::Fill;
+        }
+    }
+    copy
+}
+
 impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S: Store, R: Random>
     Engine<T, W, F, S, R>
 {
@@ -87,8 +100,8 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
             .is_some_and(|entry| own_theme(entry, theme).is_some())
     }
 
-    /// Give a listed display its own copy of the theme's shared settings, seeding its slideshow position so it
-    /// goes on showing what it showed.
+    /// Give a listed display its own copy of the theme's shared settings (a Span fit as Fill), seeding its
+    /// slideshow position so it goes on showing what it showed.
     pub(super) fn customize(&mut self, key: DisplayKey, theme: Theme) {
         let place = self
             .layout
@@ -122,7 +135,9 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
         if reported.is_some() {
             entry.name = reported;
         }
-        *own_theme_mut(entry, theme) = Some(DisplayTheme { background: shared });
+        *own_theme_mut(entry, theme) = Some(DisplayTheme {
+            background: own_copy(&shared),
+        });
         self.replace_config(config);
     }
 

@@ -41,7 +41,8 @@
   --press: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.04));
   --seg: light-dark(rgba(0, 0, 0, 0.035), rgba(0, 0, 0, 0.22));
   --seg-on: light-dark(#fff, rgba(255, 255, 255, 0.1));
-  --menu: light-dark(rgba(249, 249, 249, 0.95), rgba(44, 44, 44, 0.96));
+  /* The mockup's menu colors, opaque: the mockup blurs what is behind its menu, the window does not. */
+  --menu: light-dark(#f9f9f9, #2c2c2c);
   --tb: light-dark(rgba(238, 238, 238, 0.84), rgba(28, 28, 28, 0.86));
   --tl-night: light-dark(#3b4a7c, #3a4888);
   --warn: light-dark(#c42b1c, #ff99a4);

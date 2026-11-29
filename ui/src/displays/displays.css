@@ -148,3 +148,8 @@ button.drow-head:focus-visible {
 .rows.dim:hover {
   opacity: 0.8;
 }
+
+/* An open dropdown list is a descendant of the rows and would take their opacity: they show fully while it is open. */
+.rows.dim:has(.menu:not([hidden])) {
+  opacity: 1;
+}

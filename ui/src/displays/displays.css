@@ -158,11 +158,22 @@ button.drow-head:focus-visible {
   transition: opacity 0.15s;
 }
 
-.rows.dim:hover {
-  opacity: 0.8;
+/* Locked rows fade once: their controls' own disabled look would fade them twice. */
+fieldset.rows:disabled :is(.btn, .tog, .field):disabled,
+fieldset.rows:disabled .sel > .field[aria-disabled="true"] {
+  opacity: 1;
 }
 
-/* An open dropdown list is a descendant of the rows and would take their opacity: they show fully while it is open. */
-.rows.dim:has(.menu:not([hidden])) {
-  opacity: 1;
+/* Locked rows invite no click: no hand or grab cursor and no hover feedback. Tooltips stay. */
+fieldset.rows:disabled :is(.sw, .chip, .chip .x, .chk) {
+  cursor: default;
+}
+
+fieldset.rows:disabled .sw:hover {
+  transform: none;
+}
+
+fieldset.rows:disabled .chip .x:hover {
+  background: none;
+  color: var(--text2);
 }

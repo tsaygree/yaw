@@ -5,6 +5,7 @@ export function ColorList(props: {
   part: ColorPart;
   current: Current;
   onEdit: (change: (part: ColorPart) => ColorPart | null) => void;
+  disabled?: boolean;
 }) {
   const [drag, setDrag] = createSignal<number | null>(null);
   let chips: HTMLDivElement | undefined;
@@ -22,7 +23,7 @@ export function ColorList(props: {
               aria-label={color}
               class="chip"
               classList={{ cur: isOnScreen(props.current, color), dragging: drag() === index() }}
-              draggable
+              draggable={props.disabled === true ? 'false' : 'true'}
               onDragStart={(event) => {
                 setDrag(index());
                 if (event.dataTransfer) {

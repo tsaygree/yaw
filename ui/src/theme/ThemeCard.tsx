@@ -8,6 +8,7 @@ import { DisplaysList } from '../displays/DisplaysList';
 import { splitDisplayProblems } from '../displays/problems';
 import { notUsedNow, notUsedText, showList } from '../displays/view';
 import type { NoticeBar } from '../window/notices';
+import { ProblemRow } from '../window/ProblemLines';
 import { place } from '../window/problems';
 import { BackgroundRows } from './BackgroundRows';
 import { type Caches, previewFor, thumbnailsFor } from './cache';
@@ -31,7 +32,8 @@ function only<K extends Caption['kind']>(value: Caption, kind: K): Extract<Capti
 
 /**
  * One theme's column (DESIGN.md §9.2, §9.5): the preview, the caption and the switch button, then the background
- * settings, then the Displays list while it shows. Edits show at once and go through the window's one write queue.
+ * settings, then the Displays list while it shows. Edits show at once and go through the window's one write queue;
+ * while no connected display uses its settings, they are locked.
  */
 export function ThemeCard(props: {
   theme: Theme;
@@ -66,6 +68,8 @@ export function ThemeCard(props: {
       return next;
     });
   const split = () => splitDisplayProblems(place(props.snapshot.problems)[props.theme], props.snapshot);
+  // The column's rows are locked while no connected display uses its settings (DESIGN.md §9.5).
+  const locked = () => notUsedNow(props.snapshot, props.theme);
   return (
     <section class="card theme" classList={{ active: active() }}>
       <div class="th-top">
@@ -127,11 +131,12 @@ export function ThemeCard(props: {
           </Button>
         </div>
       </div>
-      <Show when={notUsedNow(props.snapshot, props.theme)}>
+      <Show when={locked()}>
         <div class="scope">
           <span class="tag">Not used now</span>
           <span class="muted">{notUsedText(props.theme)}</span>
         </div>
+        <ProblemRow at={props.theme} problems={split().column} send={props.send} />
       </Show>
       <BackgroundRows
         theme={props.theme}
@@ -141,8 +146,8 @@ export function ThemeCard(props: {
         saved={saved}
         view={view}
         thumbnails={(folder, include) => thumbnailsFor(props.caches, props.theme, folder, include)}
-        problems={() => split().column}
-        dim={notUsedNow(props.snapshot, props.theme)}
+        problems={() => (locked() ? [] : split().column)}
+        locked={locked()}
       />
       <Show when={showList(props.snapshot)}>
         <DisplaysList

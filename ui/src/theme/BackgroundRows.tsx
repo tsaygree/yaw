@@ -53,7 +53,8 @@ export function BackgroundRows(props: {
   view: () => ThemeView;
   thumbnails: (folder: string | null, includeSubfolders: boolean) => Thumbnails | null;
   problems: () => readonly ProblemView[];
-  dim?: boolean;
+  /** Dims and locks the rows (DESIGN.md §9.5): the column's, while no connected display uses them. */
+  locked?: boolean;
 }) {
   const target: Target =
     props.display === null ? { kind: 'shared' } : { kind: 'display', key: props.display };
@@ -76,7 +77,7 @@ export function BackgroundRows(props: {
   };
   const placed = () => themeFields(props.problems(), shown());
   return (
-    <div class="rows" classList={{ dim: props.dim === true }}>
+    <fieldset class="rows" classList={{ dim: props.locked === true }} disabled={props.locked === true}>
       <div class="row">
         <div class="lbl">Background</div>
         <div>
@@ -118,6 +119,7 @@ export function BackgroundRows(props: {
             matched={matched()}
             send={props.send}
             problems={placed().path}
+            locked={props.locked === true}
             fitChoices={fitChoices(props.snapshot, props.theme, props.display)}
             notes={(fit) => [
               spanNote(props.snapshot, props.theme, props.display, fit),
@@ -133,6 +135,7 @@ export function BackgroundRows(props: {
             recent={props.snapshot.config.recentColors}
             send={props.send}
             target={target}
+            locked={props.locked === true}
           />
           <Show when={shown().mode === 'slideshow'}>
             <div class="row">
@@ -147,6 +150,6 @@ export function BackgroundRows(props: {
           </Show>
         </Match>
       </Switch>
-    </div>
+    </fieldset>
   );
 }

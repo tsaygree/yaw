@@ -220,6 +220,13 @@
   color: var(--text2);
 }
 
+.field:disabled,
+.sel > .field[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+  background: var(--ctrl);
+}
+
 .menu {
   padding: 4px;
   border-radius: var(--radius-card);

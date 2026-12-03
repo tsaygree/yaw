@@ -75,6 +75,12 @@ export function ControlsPage() {
               </div>
             </div>
             <div class="row">
+              <div class="lbl">Disabled</div>
+              <div>
+                <Dropdown options={FITS} value="fill" onChange={() => {}} label="Fit, disabled" disabled />
+              </div>
+            </div>
+            <div class="row">
               <div class="lbl">Change every</div>
               <div class="inline wrap">
                 <NumberInput

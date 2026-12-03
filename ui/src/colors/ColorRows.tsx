@@ -20,6 +20,7 @@ export function ColorRows(props: {
   recent: readonly Color[];
   send: Backend['send'];
   target: Target;
+  locked?: boolean;
 }) {
   const [revision, setRevision] = createSignal(0);
   const background = () => props.background();
@@ -47,7 +48,12 @@ export function ColorRows(props: {
       <Show when={background().mode === 'slideshow'}>
         <div class="row">
           <div class="lbl">Colors</div>
-          <ColorList part={part()} current={props.current()} onEdit={editor.edit} />
+          <ColorList
+            part={part()}
+            current={props.current()}
+            onEdit={editor.edit}
+            disabled={props.locked === true}
+          />
         </div>
       </Show>
       <div class="row full">

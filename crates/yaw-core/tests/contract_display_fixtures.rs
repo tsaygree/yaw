@@ -250,6 +250,31 @@ fn write_display_fixtures_from_real_engines() {
     ));
     drop(engine);
 
+    // displays-all-own: A and B both have their own Light, so no connected display uses the shared Light.
+    let mut own_light = Background::defaults(Theme::Light);
+    own_light.source = Source::Color;
+    own_light.mode = Mode::Single;
+    own_light.color.value = C_LIGHT;
+    let cfg = set_own(b_own(), &a(), Theme::Light, Some(own_light));
+    let world = fixture_world(&cfg, &normal_state(), two_displays());
+    let engine = start_raw!(world, now);
+    let snapshot = engine.snapshot(&now);
+    assert_eq!(listed(&snapshot), vec![row(1, "A", IPS), row(2, "B", OLED)]);
+    assert_eq!(
+        view(&snapshot, &a()).light.current,
+        Current::Color { value: C_LIGHT }
+    );
+    assert_b_own(&snapshot);
+    assert_eq!(view(&snapshot, &a()).dark.current, snapshot.dark.current);
+    assert_eq!(view(&snapshot, &b()).dark.current, snapshot.dark.current);
+    fixtures.push((
+        "displays-all-own",
+        snapshot,
+        vec![path(DAY), path(HDR)],
+        vec![hdr("aurora.jxr")],
+    ));
+    drop(engine);
+
     // displays-span-spread: the shared Light on Span on both displays. Span works, so both followers show one
     // picture although the saved spread is Different (the window grays the spread line out).
     // displays-span: then B customized: its own copy has Fill, the shared settings keep Span (shown as Fill

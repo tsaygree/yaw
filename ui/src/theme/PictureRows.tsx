@@ -49,6 +49,7 @@ export function PictureRows(props: {
   problems: readonly ProblemView[];
   fitChoices: readonly Choice<Fit>[];
   notes: (fit: Fit) => (string | null)[];
+  locked: boolean;
 }) {
   const part = () => (props.shown().mode === 'single' ? 'picture' : 'pictureSlideshow');
   const browse = (kind: 'picture' | 'folder') => {
@@ -107,6 +108,7 @@ export function PictureRows(props: {
             options={props.fitChoices}
             value={props.shown()[part()].fit}
             onChange={(v) => props.editor.edit(setFit(part(), v))}
+            disabled={props.locked}
           />
         </div>
       </div>

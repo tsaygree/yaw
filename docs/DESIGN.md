@@ -346,8 +346,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   `contract_thumbnail_fixtures` also writes `fixtures/thumbnails/normal.json` with synthetic PNG data.
   `contract_preview_fixtures` writes `fixtures/previews/normal.json`: the current picture's preview image.
   `contract_display_fixtures` writes the `displays-*` fixtures (two, three, a disconnected and a single own
-  display, two after "Use the settings above again", a shared Span on both displays, and a shared Span with
-  one display customized) with their thumbnails and preview images.
+  display, two after "Use the settings above again", two that both have their own Light, a shared Span on
+  both displays, and a shared Span with one display customized) with their thumbnails and preview images.
   Generated types and fixtures are committed; core tests regenerate them and clean-tree rejects drift.
   Biome excludes these generated folders only.
 - **Browser mode:** `ui/browser.html` runs the settings window in a normal browser with a fake backend instead
@@ -1304,7 +1304,8 @@ Windows' WebP decoder is missing or fails to start; and with Windows Spotlight o
   While Span works (§5.3), the shared picture slideshow shows one picture across all displays,
   and the option is grayed out with the reason (§9.5).
 - **When every display has its own settings** for a theme, that theme's shared settings
-  gray out; they still apply to displays connected later.
+  gray out and lock until a connected display uses them again; they still apply to displays
+  connected later, which show them until the user changes them or customizes the display.
 - **A disconnected display keeps its settings,** listed as "not connected", so undocking a
   laptop loses nothing.
 - **Identity:** a display is recognised by a one-way hash of Windows' monitor path, plus its
@@ -1734,7 +1735,10 @@ own settings stay reachable), each theme column ends with a **Displays** list:
 - a display's problems show at its row: under its head, or, expanded, under its own Background row and path field;
   problems of displays that aren't listed stay in the column;
 - while no connected display uses the column's settings, the column shows "Not used now" ("Every display has its
-  own Light settings below. These apply to displays you connect later.") and its rows are dimmed;
+  own Light settings below. These apply to displays you connect later."), its rows are dimmed and locked (no clicks,
+  no focus; screen readers read them as unavailable), and its problems show above them. The rows unlock as soon as a
+  connected display uses the column's settings again: a display connected later, or one set back with "Use the
+  settings above again";
 - Span needs every connected display to use the column's settings: while a connected display has own settings,
   the column's Span is disabled, with the reason under it in the open list, and a saved Span stays "Span" in the
   closed box with a note that it shows as Fill; a display's own fit never offers Span (its list says why), and
@@ -1753,7 +1757,7 @@ the first:
 - **Colors:** the mockup's tokens, each with a light and a dark value. The window follows the Windows app theme
   through the webview's color scheme, so it switches along with the desktop. A preview can force one theme on its
   part of the window. A dropdown's open list is opaque (the mockup's menu color without its transparency, as the
-  window draws no blur behind it), and dimmed rows show fully while one of their lists is open.
+  window draws no blur behind it).
 - **Type and spacing:** Segoe UI Variable (Text for body text, Display for headings), 14 px body text, and the
   mockup's sizes, spacing and corners. Buttons, switches, segmented controls and dropdowns show a focus ring when
   used from the keyboard; number fields show an accent bottom border. There is no animation when Windows asks for
@@ -1776,7 +1780,8 @@ draft are their own.
 - **Dropdown:** Enter, Space, Alt+Down or an arrow key opens the list at the selected option; the arrow keys, Home
   and End move over the options that can be chosen; Enter or Space chooses; Esc, Tab or a click outside closes the
   list without a change. An option that can't be chosen may carry a short reason, shown on a line under its label in
-  the open list, which is at most 280 px wide; the closed box shows only the chosen option's label.
+  the open list, which is at most 280 px wide; the closed box shows only the chosen option's label. A disabled
+  dropdown takes no focus and doesn't open.
 - **Number input** (the editing feel of §4.3): while the user types, the field keeps the typed text as a draft,
   and snapshots don't overwrite it. 300 ms after typing stops, or on release (Enter, or focus leaving the field),
   a valid changed value is sent once, compared with the value shown at the start of the edit until the first
@@ -2051,3 +2056,4 @@ v0.1 (M4).
 | 2026-11-29 | Under Span YAW sets the picture once for all displays, through the provided `Wallpaper::set_picture_everywhere` (on Windows one `SetWallpaper` call with a null monitor ID, confirmed on every display it is set for), and then sets the Span fit again, because a shared slideshow stopped spanning at its next step: Windows doesn't span a picture set one display at a time, and after such pictures it ends up on Fill even when one picture is then set on all displays at once. The displays count as applied once Span is set again. The Span barrier and every other fit keep per-display calls. |
 | 2026-11-29 | In a shared Different picture slideshow, a card whose picture was deleted between steps is replaced on a message that doesn't rescan like any lasting refusal, from the current cards and the dealer, so one display may show the same picture as another until the next step even while unused pictures remain in the folder. This is intended and documented in §6.3 rather than changed: folder changes count from the next step, and the next step deals from a fresh scan. |
 | 2026-11-29 | While Span works the spread line stays, grayed out and unclickable, with "Span shows one picture across all displays." under it; it shows the saved choice, which applies again when Span stops. Span works by the core's rule (§5.3): a connected display with own settings for the theme stops it, a display that isn't connected doesn't. |
+| 2026-11-29 | While no connected display uses a theme's shared settings, the column's rows are locked, not only dimmed: no clicks, no focus, no drag, no list opens, no hover feedback; screen readers read them as unavailable, and they fade once, as before. There is no way to unlock them: a display connected later shows the shared settings until the user changes them (the rows unlock as soon as a connected display uses them) or customizes it. The column's problems show above locked rows, so an action stays usable. Dimmed rows no longer brighten on hover or while a list is open (no list opens). The maintainer chose this over an "Edit anyway" switch and over a summary line with Change. Color chips now carry an explicit draggable="true", so dragging reorders them as §9.2 describes: the bare attribute they had never enabled dragging. |

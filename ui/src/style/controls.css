@@ -96,11 +96,6 @@
   pointer-events: none;
 }
 
-.seg label:hover:not(:has(input:disabled)) {
-  color: var(--text);
-  background: var(--hover);
-}
-
 .seg label:has(input:checked) {
   background: var(--seg-on);
   color: var(--text);
@@ -113,6 +108,11 @@
 .seg label:has(input:disabled) {
   color: var(--text3);
   cursor: default;
+}
+
+.seg label:hover:not(:has(input:disabled)) {
+  color: var(--text);
+  background: var(--hover);
 }
 
 /* ---------- toggle switch ---------- */

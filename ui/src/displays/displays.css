@@ -120,12 +120,12 @@ button.drow-head:focus-visible {
   transform: rotate(180deg);
 }
 
-.drow-problems:empty {
-  display: none;
-}
-
 .drow-problems {
   padding: 0 10px 8px;
+}
+
+.drow-problems:empty {
+  display: none;
 }
 
 .dedit {

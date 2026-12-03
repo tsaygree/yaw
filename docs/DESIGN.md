@@ -667,6 +667,9 @@ YAW writes no logs. A problem is state, not a log line.
   service or local action; its permissions are checked regardless of key order. These format and
   permission checks do not establish that a remote action is safe or sandbox arbitrary run commands.
   Gitleaks and a privacy script check repository content; Dependabot runs monthly, grouped.
+  It skips solid-js major versions until vite-plugin-solid supports Solid 2: the plugin accepts only
+  Solid 1, so a Solid 2 update would keep the whole grouped npm update from installing. Minor and patch
+  updates of solid-js still come, and the rule holds back no security update.
 
 ### 4.7 Tests and guardrails
 
@@ -2057,3 +2060,4 @@ v0.1 (M4).
 | 2026-11-29 | In a shared Different picture slideshow, a card whose picture was deleted between steps is replaced on a message that doesn't rescan like any lasting refusal, from the current cards and the dealer, so one display may show the same picture as another until the next step even while unused pictures remain in the folder. This is intended and documented in §6.3 rather than changed: folder changes count from the next step, and the next step deals from a fresh scan. |
 | 2026-11-29 | While Span works the spread line stays, grayed out and unclickable, with "Span shows one picture across all displays." under it; it shows the saved choice, which applies again when Span stops. Span works by the core's rule (§5.3): a connected display with own settings for the theme stops it, a display that isn't connected doesn't. |
 | 2026-11-29 | While no connected display uses a theme's shared settings, the column's rows are locked, not only dimmed: no clicks, no focus, no drag, no list opens, no hover feedback; screen readers read them as unavailable, and they fade once, as before. There is no way to unlock them: a display connected later shows the shared settings until the user changes them (the rows unlock as soon as a connected display uses them) or customizes it. The column's problems show above locked rows, so an action stays usable. Dimmed rows no longer brighten on hover or while a list is open (no list opens). The maintainer chose this over an "Edit anyway" switch and over a summary line with Change. Color chips now carry an explicit draggable="true", so dragging reorders them as §9.2 describes: the bare attribute they had never enabled dragging. |
+| 2026-12-03 | Dependabot skips solid-js major versions: the npm entry has an ignore rule for `version-update:semver-major` of solid-js, because vite-plugin-solid accepts only Solid 1, so a Solid 2 proposal made the whole grouped npm update fail to install. Minor and patch updates of solid-js still come. Security updates are not held back: Dependabot applies an ignore rule's update types to version updates only, and the rule names no versions. The rule goes when vite-plugin-solid supports Solid 2. |

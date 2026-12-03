@@ -50,7 +50,7 @@ fn engine_snapshot() -> Snapshot {
     let now = "2026-11-14T12:00:00Z"
         .parse::<jiff::Timestamp>()
         .unwrap()
-        .to_zoned(jiff::tz::TimeZone::UTC);
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC);
     let engine = Engine::start(
         Platform {
             theme: FakeSystemTheme::new(&log),

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
 use crate::appearance::Theme;
 use crate::config::{Background, Config, Mode, Source};
@@ -123,7 +123,12 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
     Engine<T, W, F, S, R>
 {
     /// Load both files and run the sign-in check, retrying failures on later messages.
-    pub fn start(platform: Platform<T, W, F, S>, random: R, capabilities: Capabilities, now: &Zoned) -> Self {
+    pub fn start(
+        platform: Platform<T, W, F, S>,
+        random: R,
+        capabilities: Capabilities,
+        now: &ZonedDateTime,
+    ) -> Self {
         let mut engine = Self {
             platform,
             random,
@@ -153,7 +158,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
     }
 
     /// Process one message; unread files defer all commands and mutations.
-    pub fn handle(&mut self, message: Message, now: &Zoned) {
+    pub fn handle(&mut self, message: Message, now: &ZonedDateTime) {
         self.files.failure = None;
         self.next_check = now
             .timestamp()

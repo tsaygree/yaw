@@ -513,11 +513,11 @@ fn next_check_saturates_at_range_end() {
     let near = Timestamp::MAX
         .checked_sub(SignedDuration::from_secs(30))
         .unwrap()
-        .to_zoned(TimeZone::UTC);
+        .to_zoned_datetime(TimeZone::UTC);
     let mut engine = start!(world, near);
     assert_eq!(engine.next_check(), Timestamp::MAX);
 
-    let end = Timestamp::MAX.to_zoned(TimeZone::UTC);
+    let end = Timestamp::MAX.to_zoned_datetime(TimeZone::UTC);
     engine.handle(Message::Tick, &end);
     assert_eq!(engine.next_check(), Timestamp::MAX);
 }

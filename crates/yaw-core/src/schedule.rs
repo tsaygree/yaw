@@ -3,7 +3,7 @@
 
 use jiff::civil::{DateTime, Time};
 use jiff::tz::{AmbiguousOffset, Offset, TimeZone};
-use jiff::{Timestamp, ToSpan, Zoned};
+use jiff::{Timestamp, ToSpan, ZonedDateTime};
 
 use crate::appearance::Theme;
 use crate::config::{Schedule, TimeOfDay};
@@ -18,14 +18,14 @@ pub struct Switch {
 }
 
 /// Returns the theme effective at `now`, evaluated in the zone carried by `now`.
-pub fn theme_at(schedule: &Schedule, now: &Zoned) -> Theme {
+pub fn theme_at(schedule: &Schedule, now: &ZonedDateTime) -> Theme {
     let times = normalized_times(schedule);
     current_theme(&starts(times, now), times, now)
 }
 
 /// Returns the first theme change strictly after `now`, in its supplied time zone.
 /// Returns `None` when the supported timestamp range has no remaining switch.
-pub fn next_switch(schedule: &Schedule, now: &Zoned) -> Option<Switch> {
+pub fn next_switch(schedule: &Schedule, now: &ZonedDateTime) -> Option<Switch> {
     let times = normalized_times(schedule);
     let starts = starts(times, now);
     let current = current_theme(&starts, times, now);
@@ -76,7 +76,7 @@ fn wall_clock_theme((light, dark): (Time, Time), now: Time) -> Theme {
     if is_light { Theme::Light } else { Theme::Dark }
 }
 
-fn current_theme(starts: &[Switch], times: (Time, Time), now: &Zoned) -> Theme {
+fn current_theme(starts: &[Switch], times: (Time, Time), now: &ZonedDateTime) -> Theme {
     starts
         .iter()
         .rev()
@@ -84,7 +84,7 @@ fn current_theme(starts: &[Switch], times: (Time, Time), now: &Zoned) -> Theme {
         .map_or_else(|| wall_clock_theme(times, now.time()), |start| start.theme)
 }
 
-fn starts((light, dark): (Time, Time), now: &Zoned) -> Vec<Switch> {
+fn starts((light, dark): (Time, Time), now: &ZonedDateTime) -> Vec<Switch> {
     let pair = if light < dark {
         [(light, Theme::Light), (dark, Theme::Dark)]
     } else {

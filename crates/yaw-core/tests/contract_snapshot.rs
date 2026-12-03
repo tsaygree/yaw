@@ -21,7 +21,7 @@ use std::path::PathBuf;
 
 use engine_support::*;
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use serde::Serialize;
 use serde_json::{Value, json};
 use yaw_core::appearance::{Color, Fit, Theme};
@@ -64,7 +64,7 @@ macro_rules! view {
 macro_rules! status_at {
     ($config:expr, $now:expr) => {{
         let world = World::with(&$config);
-        let now: Zoned = $now;
+        let now: ZonedDateTime = $now;
         let engine = start!(world, now);
         engine.snapshot(&now).status
     }};
@@ -102,8 +102,8 @@ fn other(theme: Theme) -> Theme {
     }
 }
 
-fn max_utc() -> Zoned {
-    Timestamp::MAX.to_zoned(TimeZone::UTC)
+fn max_utc() -> ZonedDateTime {
+    Timestamp::MAX.to_zoned_datetime(TimeZone::UTC)
 }
 
 /// A slideshow folder, whether subfolders count, the saved picture and the picture it shows.
@@ -385,7 +385,7 @@ fn snapshot_uses_local_zone_and_elapsed_dst_time() {
     // US Eastern, spring forward at 02:00 on 2026-03-08. At 01:30 local, Dark at 04:00 local is
     // 1 h 30 min of elapsed time away, not the 2 h 30 min the wall clock suggests.
     let zone = TimeZone::posix("EST5EDT,M3.2.0/2,M11.1.0/2").unwrap();
-    let now = ts("2026-03-08T06:30:00Z").to_zoned(zone);
+    let now = ts("2026-03-08T06:30:00Z").to_zoned_datetime(zone);
     assert_eq!((now.hour(), now.minute()), (1, 30));
     let cfg = Config {
         schedule: Schedule {

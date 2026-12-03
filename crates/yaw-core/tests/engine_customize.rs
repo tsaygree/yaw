@@ -27,11 +27,11 @@ use yaw_core::config::{Config, DisplaySettings, DisplayTheme, Spread};
 use yaw_core::fakes::Call;
 use yaw_core::state::{DisplayKey, OwnBackground, State};
 
-fn non_due() -> jiff::Zoned {
+fn non_due() -> jiff::ZonedDateTime {
     at("12:00:30")
 }
 
-fn deadline() -> jiff::Zoned {
+fn deadline() -> jiff::ZonedDateTime {
     at("12:01")
 }
 

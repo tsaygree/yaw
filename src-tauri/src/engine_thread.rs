@@ -1,6 +1,6 @@
 //! The single engine owner, inbox, bounded timer and event-source lifecycle.
 use crate::runner::{Answer, Report, Runner};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use std::io;
 use std::marker::PhantomData;
 use std::rc::Rc;
@@ -25,7 +25,7 @@ pub fn wait_time(next: Timestamp, now: Timestamp) -> Duration {
 }
 
 pub trait Clock {
-    fn now(&mut self) -> Zoned;
+    fn now(&mut self) -> ZonedDateTime;
     fn zone_changed(&mut self);
 }
 
@@ -33,8 +33,8 @@ pub trait Clock {
 pub struct SystemClock;
 
 impl Clock for SystemClock {
-    fn now(&mut self) -> Zoned {
-        Zoned::now()
+    fn now(&mut self) -> ZonedDateTime {
+        ZonedDateTime::now()
     }
     fn zone_changed(&mut self) {
         jiff::tz::reset_system_time_zone_cache();

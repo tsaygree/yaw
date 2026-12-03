@@ -14,7 +14,7 @@
 //! each test.
 
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use yaw_core::appearance::Theme::{self, Dark, Light};
 use yaw_core::config::{Schedule, TimeOfDay};
 use yaw_core::state::{ManualSwitch, Pause};
@@ -67,8 +67,8 @@ fn ts(instant: &str) -> Timestamp {
     instant.parse().unwrap()
 }
 
-fn at(posix: &str, instant: &str) -> Zoned {
-    ts(instant).to_zoned(zone(posix))
+fn at(posix: &str, instant: &str) -> ZonedDateTime {
+    ts(instant).to_zoned_datetime(zone(posix))
 }
 
 /// An instant on 2026-11-13 in UTC, as "HH:MM" or "HH:MM:SS".
@@ -77,12 +77,12 @@ fn day(time: &str) -> Timestamp {
 }
 
 /// The moment `time` on 2026-11-13, in UTC.
-fn utc(time: &str) -> Zoned {
-    day(time).to_zoned(zone(UTC))
+fn utc(time: &str) -> ZonedDateTime {
+    day(time).to_zoned_datetime(zone(UTC))
 }
 
-fn max_in(posix: &str) -> Zoned {
-    Timestamp::MAX.to_zoned(zone(posix))
+fn max_in(posix: &str) -> ZonedDateTime {
+    Timestamp::MAX.to_zoned_datetime(zone(posix))
 }
 
 fn manual(theme: Theme, since: Timestamp) -> ManualSwitch {
@@ -473,7 +473,7 @@ fn pause_for_one_hour_saturates_at_the_end_of_time() {
     let now = Timestamp::MAX
         .checked_sub(SignedDuration::from_mins(30))
         .unwrap()
-        .to_zoned(zone(UTC));
+        .to_zoned_datetime(zone(UTC));
     let outcome = handle(Action::Pause(PauseKind::OneHour), &s(), None, None, &now);
     assert_eq!(
         outcome,

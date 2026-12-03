@@ -9,7 +9,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
     Engine<T, W, F, S, R>
 {
     /// Read the presentation model without advancing the engine or querying the platform.
-    pub fn snapshot(&self, now: &Zoned) -> Snapshot {
+    pub fn snapshot(&self, now: &ZonedDateTime) -> Snapshot {
         Snapshot {
             version: env!("CARGO_PKG_VERSION").into(),
             time: TimeOfDay::new(now.hour().unsigned_abs(), now.minute().unsigned_abs())
@@ -37,7 +37,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
         }
     }
 
-    fn status(&self, now: &Zoned) -> Status {
+    fn status(&self, now: &ZonedDateTime) -> Status {
         let control = manual_control::control_at(
             &self.config.schedule,
             self.state.manual_switch,
@@ -67,7 +67,7 @@ impl<T: SystemTheme, W: Wallpaper + DisplayNames, F: PictureFolder + Drawing, S:
         } else {
             let event = if let Some(rule) = control.manual_switch {
                 rule.until.and_then(|at| {
-                    let end = at.to_zoned(now.time_zone().clone());
+                    let end = at.to_zoned_datetime(now.time_zone().clone());
                     let theme = schedule::theme_at(&self.config.schedule, &end);
                     if theme != control.theme {
                         Some(schedule::Switch { at, theme })
@@ -121,8 +121,8 @@ fn theme_name(theme: Theme) -> &'static str {
     }
 }
 
-fn clock(at: Timestamp, now: &Zoned) -> String {
-    let local = at.to_zoned(now.time_zone().clone());
+fn clock(at: Timestamp, now: &ZonedDateTime) -> String {
+    let local = at.to_zoned_datetime(now.time_zone().clone());
     format!("{:02}:{:02}", local.hour(), local.minute())
 }
 

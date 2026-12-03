@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jiff::tz::{self, TimeZone};
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use yaw_core::appearance::{Color, Fit, Theme};
 use yaw_core::config::{Background, Config, Interval, LoadOutcome, Mode, Schedule, Source, TimeOfDay};
 use yaw_core::fakes::{Call, CallLog, FakePictureFolder, FakeStore, FakeSystemTheme, FakeWallpaper, Op};
@@ -141,34 +141,35 @@ pub fn ts(instant: &str) -> Timestamp {
 }
 
 /// `time` ("HH:MM" or "HH:MM:SS") on 2026-11-14, in UTC.
-pub fn at(time: &str) -> Zoned {
+pub fn at(time: &str) -> ZonedDateTime {
     on("2026-11-14", time)
 }
 
 /// `time` on the next day, 2026-11-15, in UTC.
-pub fn next_day(time: &str) -> Zoned {
+pub fn next_day(time: &str) -> ZonedDateTime {
     on("2026-11-15", time)
 }
 
-pub fn on(date: &str, time: &str) -> Zoned {
+pub fn on(date: &str, time: &str) -> ZonedDateTime {
     let time = if time.len() == 5 {
         format!("{time}:00")
     } else {
         time.to_string()
     };
-    ts(&format!("{date}T{time}Z")).to_zoned(TimeZone::UTC)
+    ts(&format!("{date}T{time}Z")).to_zoned_datetime(TimeZone::UTC)
 }
 
 /// The same instant in a fixed zone `hours` ahead of UTC.
-pub fn in_offset(now: &Zoned, hours: i8) -> Zoned {
-    now.timestamp().to_zoned(TimeZone::fixed(tz::offset(hours)))
+pub fn in_offset(now: &ZonedDateTime, hours: i8) -> ZonedDateTime {
+    now.timestamp()
+        .to_zoned_datetime(TimeZone::fixed(tz::offset(hours)))
 }
 
-pub fn plus_secs(now: &Zoned, seconds: i64) -> Zoned {
+pub fn plus_secs(now: &ZonedDateTime, seconds: i64) -> ZonedDateTime {
     now.checked_add(SignedDuration::from_secs(seconds)).unwrap()
 }
 
-pub fn plus_mins(now: &Zoned, minutes: i64) -> Zoned {
+pub fn plus_mins(now: &ZonedDateTime, minutes: i64) -> ZonedDateTime {
     plus_secs(now, minutes * 60)
 }
 
@@ -782,7 +783,7 @@ pub fn set_spread(mut config: Config, theme: Theme, picture: Spread, color: Spre
 }
 
 /// A position showing `item` since `at`, with an empty bag.
-pub fn shown_since<T>(item: T, at: &Zoned) -> SlideshowState<T> {
+pub fn shown_since<T>(item: T, at: &ZonedDateTime) -> SlideshowState<T> {
     SlideshowState {
         current: Some(Shown {
             item,

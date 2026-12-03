@@ -1,5 +1,5 @@
 //! Engine unwind boundary and disk-backed recovery.
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use yaw_core::contract::{Command, Request, Snapshot, request};
 use yaw_core::engine::{Capabilities, Engine, Message, Platform};
@@ -89,7 +89,7 @@ impl<
     P: Report,
 > Runner<T, W, F, S, R, M, P>
 {
-    pub fn start(make: M, capabilities: Capabilities, report: P, now: &Zoned) -> Self {
+    pub fn start(make: M, capabilities: Capabilities, report: P, now: &ZonedDateTime) -> Self {
         let mut runner = Self {
             engine: None,
             make,
@@ -105,7 +105,7 @@ impl<
         runner
     }
 
-    fn build(&mut self, now: &Zoned, recovered: bool) {
+    fn build(&mut self, now: &ZonedDateTime, recovered: bool) {
         let (platform, random) = (self.make)();
         self.engine = Some(Engine::start(platform, random, self.capabilities, now));
         if let Some(engine) = &mut self.engine {
@@ -129,7 +129,7 @@ impl<
         }
     }
 
-    pub fn handle(&mut self, message: Message, now: &Zoned) {
+    pub fn handle(&mut self, message: Message, now: &ZonedDateTime) {
         if self.stopped {
             return;
         }
@@ -159,7 +159,7 @@ impl<
 
     /// Handle one window command at `now` and return the snapshot to reply with, or None once the
     /// runner has stopped (see [`Runner::ask`]).
-    pub fn command(&mut self, command: Command, now: &Zoned) -> Option<Snapshot> {
+    pub fn command(&mut self, command: Command, now: &ZonedDateTime) -> Option<Snapshot> {
         self.ask(command, now).map(|answer| answer.snapshot)
     }
 
@@ -167,7 +167,7 @@ impl<
     /// exactly like an inbox message; snapshot reads and the Rust-only requests change nothing here,
     /// and the Rust-only ones are returned for the shell to perform. Each reply gets a new revision.
     /// A panic is recovered like any other (§4.5).
-    pub fn ask(&mut self, command: Command, now: &Zoned) -> Option<Answer> {
+    pub fn ask(&mut self, command: Command, now: &ZonedDateTime) -> Option<Answer> {
         if self.stopped {
             return None;
         }
@@ -238,7 +238,7 @@ impl<
         }
     }
 
-    fn finish(&mut self, mut result: std::thread::Result<()>, now: &Zoned) {
+    fn finish(&mut self, mut result: std::thread::Result<()>, now: &ZonedDateTime) {
         while let Err(payload) = result {
             std::mem::forget(payload);
             let verdict = self.panics.record(now.timestamp());

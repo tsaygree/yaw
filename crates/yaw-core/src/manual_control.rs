@@ -1,7 +1,7 @@
 //! Pure manual-switch and pause rules, evaluated with the supplied schedule and time zone.
 //! Desired themes are independent of the desktop frozen by a pause; the engine applies outcomes.
 
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -88,7 +88,7 @@ pub fn control_at(
     schedule: &Schedule,
     manual_switch: Option<ManualSwitch>,
     pause: Option<Pause>,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Control {
     let manual_switch =
         manual_switch.and_then(|rule| retain(rule, anchored_end(schedule, rule.since, now), now.timestamp()));
@@ -118,7 +118,7 @@ pub fn handle(
     schedule: &Schedule,
     manual_switch: Option<ManualSwitch>,
     pause: Option<Pause>,
-    now: &Zoned,
+    now: &ZonedDateTime,
 ) -> Outcome {
     let control = control_at(schedule, manual_switch, pause, now);
     let mut manual_switch = control.manual_switch.map(|active| active.rule);
@@ -164,8 +164,8 @@ pub fn handle(
     }
 }
 
-fn anchored_end(schedule: &Schedule, since: Timestamp, now: &Zoned) -> Option<Timestamp> {
-    let anchor = since.to_zoned(now.time_zone().clone());
+fn anchored_end(schedule: &Schedule, since: Timestamp, now: &ZonedDateTime) -> Option<Timestamp> {
+    let anchor = since.to_zoned_datetime(now.time_zone().clone());
     schedule::next_switch(schedule, &anchor).map(|switch| switch.at)
 }
 

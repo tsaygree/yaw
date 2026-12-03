@@ -25,7 +25,7 @@ use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 use jiff::tz::TimeZone;
-use jiff::{SignedDuration, Timestamp, Zoned};
+use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use yaw_core::appearance::{Color, Fit, Theme};
 use yaw_core::config::{Background, Config, Interval, Mode, Schedule, Source, TimeOfDay};
 use yaw_core::contract::{ProblemKind, Snapshot};
@@ -74,7 +74,7 @@ macro_rules! test_clock {
         struct TestClock(crate::support::Control);
 
         impl yaw_shell::engine_thread::Clock for TestClock {
-            fn now(&mut self) -> jiff::Zoned {
+            fn now(&mut self) -> jiff::ZonedDateTime {
                 self.0.read_clock()
             }
 
@@ -167,16 +167,16 @@ pub fn ts(instant: &str) -> Timestamp {
 }
 
 /// `time` ("HH:MM" or "HH:MM:SS") on 2026-11-14, in UTC.
-pub fn at(time: &str) -> Zoned {
+pub fn at(time: &str) -> ZonedDateTime {
     let time = if time.len() == 5 {
         format!("{time}:00")
     } else {
         time.to_string()
     };
-    ts(&format!("2026-11-14T{time}Z")).to_zoned(TimeZone::UTC)
+    ts(&format!("2026-11-14T{time}Z")).to_zoned_datetime(TimeZone::UTC)
 }
 
-pub fn plus_secs(now: &Zoned, seconds: i64) -> Zoned {
+pub fn plus_secs(now: &ZonedDateTime, seconds: i64) -> ZonedDateTime {
     now.checked_add(SignedDuration::from_secs(seconds)).unwrap()
 }
 
@@ -683,7 +683,7 @@ pub fn mtime(path: &Path) -> Timestamp {
 /// Set a file's modification instant explicitly.
 pub fn set_mtime(path: &Path, at: Timestamp) {
     let file = fs::File::options().write(true).open(path).unwrap();
-    file.set_times(fs::FileTimes::new().set_modified(std::time::SystemTime::from(at)))
+    file.set_times(fs::FileTimes::new().set_modified(std::time::SystemTime::try_from(at).unwrap()))
         .unwrap();
 }
 
@@ -981,15 +981,15 @@ pub fn gated_reporter<U: Send + 'static>(
 /// One clock event, with the thread it happened on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClockEvent {
-    Now { at: Zoned, thread: ThreadId },
+    Now { at: ZonedDateTime, thread: ThreadId },
     ZoneChanged { thread: ThreadId },
 }
 
 struct ControlState {
-    now: Zoned,
+    now: ZonedDateTime,
     step: SignedDuration,
     steps_left: u32,
-    last: Option<Zoned>,
+    last: Option<ZonedDateTime>,
     zone_after_change: Option<TimeZone>,
     events: Vec<ClockEvent>,
     reads: u64,
@@ -1004,11 +1004,11 @@ struct ControlState {
 pub struct Control(Arc<(Mutex<ControlState>, Condvar)>);
 
 impl Control {
-    pub fn fixed(now: Zoned) -> Self {
+    pub fn fixed(now: ZonedDateTime) -> Self {
         Self::stepping(now, 0, 0)
     }
 
-    pub fn stepping(start: Zoned, step_secs: i64, steps: u32) -> Self {
+    pub fn stepping(start: ZonedDateTime, step_secs: i64, steps: u32) -> Self {
         Self(Arc::new((
             Mutex::new(ControlState {
                 now: start,
@@ -1039,12 +1039,12 @@ impl Control {
     }
 
     /// Set the controlled time (a fixed clock keeps it).
-    pub fn set(&self, now: Zoned) {
+    pub fn set(&self, now: ZonedDateTime) {
         self.lock().now = now;
     }
 
     /// The clock's read, as the engine thread sees it.
-    pub fn read_clock(&self) -> Zoned {
+    pub fn read_clock(&self) -> ZonedDateTime {
         let mut state = self.lock();
         let now = state.now.clone();
         if state.steps_left > 0 {
@@ -1073,7 +1073,7 @@ impl Control {
     }
 
     /// The last time the clock returned (the controlled time if it was never read).
-    pub fn last_now(&self) -> Zoned {
+    pub fn last_now(&self) -> ZonedDateTime {
         let state = self.lock();
         state.last.clone().unwrap_or_else(|| state.now.clone())
     }

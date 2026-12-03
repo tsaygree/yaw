@@ -14,7 +14,7 @@
 //! schedule code.
 
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 use yaw_core::appearance::Theme::{self, Dark, Light};
 use yaw_core::config::{Schedule, TimeOfDay};
 
@@ -49,16 +49,16 @@ fn ts(instant: &str) -> Timestamp {
     instant.parse().unwrap()
 }
 
-fn at(posix: &str, instant: &str) -> Zoned {
-    ts(instant).to_zoned(zone(posix))
+fn at(posix: &str, instant: &str) -> ZonedDateTime {
+    ts(instant).to_zoned_datetime(zone(posix))
 }
 
-fn theme_at(schedule: &Schedule, now: &Zoned) -> Theme {
+fn theme_at(schedule: &Schedule, now: &ZonedDateTime) -> Theme {
     yaw_core::schedule::theme_at(schedule, now)
 }
 
 /// `next_switch` as (instant, theme), for comparison with expected values.
-fn next_switch(schedule: &Schedule, now: &Zoned) -> Option<(Timestamp, Theme)> {
+fn next_switch(schedule: &Schedule, now: &ZonedDateTime) -> Option<(Timestamp, Theme)> {
     yaw_core::schedule::next_switch(schedule, now).map(|switch| (switch.at, switch.theme))
 }
 
@@ -71,7 +71,7 @@ fn switch(instant: &str, theme: Theme) -> Option<yaw_core::schedule::Switch> {
 }
 
 /// Asserts the theme at `now` and the complete next switch.
-fn check(schedule: &Schedule, now: &Zoned, theme: Theme, next: (&str, Theme)) {
+fn check(schedule: &Schedule, now: &ZonedDateTime, theme: Theme, next: (&str, Theme)) {
     assert_eq!(theme_at(schedule, now), theme, "theme at {now}");
     assert_eq!(
         yaw_core::schedule::next_switch(schedule, now),
@@ -81,13 +81,13 @@ fn check(schedule: &Schedule, now: &Zoned, theme: Theme, next: (&str, Theme)) {
 }
 
 /// Asserts the theme at `now` and that there is no next switch.
-fn check_last(schedule: &Schedule, now: &Zoned, theme: Theme) {
+fn check_last(schedule: &Schedule, now: &ZonedDateTime, theme: Theme) {
     assert_eq!(theme_at(schedule, now), theme, "theme at {now}");
     assert_eq!(next_switch(schedule, now), None, "next switch from {now}");
 }
 
 /// Asserts the theme at `now` only.
-fn check_theme(schedule: &Schedule, now: &Zoned, theme: Theme) {
+fn check_theme(schedule: &Schedule, now: &ZonedDateTime, theme: Theme) {
     assert_eq!(theme_at(schedule, now), theme, "theme at {now}");
 }
 
@@ -488,13 +488,13 @@ fn timestamp_limits_are_safe() {
     // The -9999-01-01 starts read below MIN and count as reached at MIN.
     check(
         &s,
-        &Timestamp::MIN.to_zoned(zone(UTC)),
+        &Timestamp::MIN.to_zoned_datetime(zone(UTC)),
         Dark,
         ("-009999-01-02T08:00:00Z", Light),
     );
-    check_last(&s, &Timestamp::MAX.to_zoned(zone(UTC)), Dark);
-    check_last(&s, &Timestamp::MAX.to_zoned(zone(US)), Dark);
-    check_last(&s, &Timestamp::MAX.to_zoned(zone(LH)), Light);
+    check_last(&s, &Timestamp::MAX.to_zoned_datetime(zone(UTC)), Dark);
+    check_last(&s, &Timestamp::MAX.to_zoned_datetime(zone(US)), Dark);
+    check_last(&s, &Timestamp::MAX.to_zoned_datetime(zone(LH)), Light);
 }
 
 #[test]
@@ -504,7 +504,7 @@ fn gap_after_min_keeps_representable_jump() {
     let s = sched((2, 30), (19, 0));
     check(
         &s,
-        &Timestamp::MIN.to_zoned(zone(tz)),
+        &Timestamp::MIN.to_zoned_datetime(zone(tz)),
         Dark,
         ("-009999-01-02T02:00:00Z", Light),
     );
@@ -523,7 +523,7 @@ fn gap_at_min_is_already_applied() {
     let s = sched((2, 30), (19, 0));
     check(
         &s,
-        &Timestamp::MIN.to_zoned(zone(tz)),
+        &Timestamp::MIN.to_zoned_datetime(zone(tz)),
         Light,
         ("-009999-01-02T18:00:00Z", Dark),
     );
@@ -536,7 +536,7 @@ fn gap_before_min_is_already_applied() {
     let s = sched((2, 30), (19, 0));
     check(
         &s,
-        &Timestamp::MIN.to_zoned(zone(tz)),
+        &Timestamp::MIN.to_zoned_datetime(zone(tz)),
         Light,
         ("-009999-01-02T18:00:00Z", Dark),
     );
@@ -550,7 +550,7 @@ fn fold_before_min_does_not_repeat_in_range() {
     let s = sched((8, 0), (2, 0));
     check(
         &s,
-        &Timestamp::MIN.to_zoned(zone(tz)),
+        &Timestamp::MIN.to_zoned_datetime(zone(tz)),
         Dark,
         ("-009999-01-02T08:00:00Z", Light),
     );
@@ -575,5 +575,5 @@ fn gap_near_max_keeps_last_representable_switch() {
         ("9999-12-30T21:30:00Z", Light),
     );
     check_last(&s, &at(tz, "9999-12-30T21:30:00Z"), Light);
-    check_last(&s, &Timestamp::MAX.to_zoned(zone(tz)), Light);
+    check_last(&s, &Timestamp::MAX.to_zoned_datetime(zone(tz)), Light);
 }

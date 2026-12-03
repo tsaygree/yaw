@@ -16,7 +16,7 @@
 mod engine_support;
 
 use engine_support::*;
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use yaw_core::config::Config;
 use yaw_core::contract::{Command, Request, request};
 use yaw_core::engine::{Capabilities, Engine, Message, Platform};
@@ -27,7 +27,7 @@ use yaw_core::problems::Problem;
 type TestEngine = Engine<FakeSystemTheme, TestWallpaper, FakePictureFolder, TestStore, TestRandom>;
 
 /// Start an engine on the world's fakes and `autostart` (a clone of the shared entry) at `now`.
-fn start(world: &World, autostart: &FakeAutostart, now: &Zoned) -> TestEngine {
+fn start(world: &World, autostart: &FakeAutostart, now: &ZonedDateTime) -> TestEngine {
     Engine::start(
         Platform {
             theme: world.theme.clone(),
@@ -54,7 +54,7 @@ fn off() -> Config {
 }
 
 /// The settings toggle: the UI's command, routed as the shell routes it.
-fn toggle(engine: &mut TestEngine, on: bool, now: &Zoned) {
+fn toggle(engine: &mut TestEngine, on: bool, now: &ZonedDateTime) {
     let message = match request(Command::SetStartWithWindows { on }, engine.config()) {
         Request::Engine(message) => message,
         other => panic!("setStartWithWindows routes to the engine, not {other:?}"),

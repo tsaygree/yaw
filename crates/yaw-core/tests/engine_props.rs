@@ -261,12 +261,12 @@ proptest! {
         use yaw_core::engine::Message;
 
         let world = case.world();
-        let mut engine = start!(world, case.now.to_zoned(case.zone.clone()));
+        let mut engine = start!(world, case.now.to_zoned_datetime(case.zone.clone()));
         check_bounds(engine.next_check(), case.now)?;
 
         let next = ahead(case.now, later);
         let message = if locked { Message::Locked } else { Message::Tick };
-        engine.handle(message, &next.to_zoned(case.zone.clone()));
+        engine.handle(message, &next.to_zoned_datetime(case.zone.clone()));
         check_bounds(engine.next_check(), next)?;
     }
 
@@ -275,7 +275,7 @@ proptest! {
         use yaw_core::engine::Message;
 
         let world = case.world();
-        let now = case.now.to_zoned(case.zone.clone());
+        let now = case.now.to_zoned_datetime(case.zone.clone());
         let mut engine = start!(world, now);
         world.take();
 
@@ -380,7 +380,7 @@ proptest! {
     fn snapshot_before_wallpaper_before_theme(takeover in takeover_strategy()) {
         let case = takeover.case;
         let world = case.world();
-        let _engine = start!(world, case.now.to_zoned(case.zone.clone()));
+        let _engine = start!(world, case.now.to_zoned_datetime(case.zone.clone()));
 
         let calls = world.calls();
         let writes = world.state_writes();

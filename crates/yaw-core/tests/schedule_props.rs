@@ -182,7 +182,7 @@ fn check_switch_invariants(
     use proptest::{prop_assert, prop_assert_eq, prop_assert_ne};
     use yaw_core::schedule::{next_switch, theme_at};
 
-    let zoned = now.to_zoned(tz.clone());
+    let zoned = now.to_zoned_datetime(tz.clone());
     let theme = theme_at(s, &zoned);
     let next = next_switch(s, &zoned);
     let Some(switch) = next else {
@@ -199,7 +199,7 @@ fn check_switch_invariants(
     prop_assert_ne!(switch.theme, theme, "next {:?} from {}", switch, zoned);
     // P3: the new theme is on at the switch.
     prop_assert_eq!(
-        theme_at(s, &switch.at.to_zoned(tz.clone())),
+        theme_at(s, &switch.at.to_zoned_datetime(tz.clone())),
         switch.theme,
         "theme at the switch {:?} from {}",
         switch,
@@ -208,7 +208,7 @@ fn check_switch_invariants(
     // P4: the old theme is still on one nanosecond before.
     let before = switch.at.checked_sub(SignedDuration::from_nanos(1)).unwrap();
     prop_assert_eq!(
-        theme_at(s, &before.to_zoned(tz.clone())),
+        theme_at(s, &before.to_zoned_datetime(tz.clone())),
         theme,
         "theme just before the switch {:?} from {}",
         switch,
@@ -225,7 +225,7 @@ fn check_switch_invariants(
         let offset = 1 + (((span - 1) * i128::from(fraction)) >> 64);
         prop_assert!(0 < offset && offset < span);
         let between = Timestamp::from_nanosecond(now.as_nanosecond() + offset).unwrap();
-        let between = between.to_zoned(tz.clone());
+        let between = between.to_zoned_datetime(tz.clone());
         prop_assert_eq!(
             theme_at(s, &between),
             theme,
@@ -282,7 +282,7 @@ fn fixed_zones_match_wall_clock_periods() {
     runner()
         .run(&strategy, |(zone, (light, dark), (second, nanos))| {
             let tz = TimeZone::posix(ZONES[zone].0).unwrap();
-            let now = Timestamp::new(second, nanos).unwrap().to_zoned(tz);
+            let now = Timestamp::new(second, nanos).unwrap().to_zoned_datetime(tz);
             // P7.
             prop_assert_eq!(
                 yaw_core::schedule::theme_at(&schedule(light, dark), &now),
@@ -326,7 +326,7 @@ fn range_edges_preserve_switch_invariants() {
                     .map_err(|e| TestCaseError::fail(format!("zone {name}: {e}")))?;
                 if fixed {
                     // P7 for the fixed zones, extreme offsets included.
-                    let zoned = now.to_zoned(tz);
+                    let zoned = now.to_zoned_datetime(tz);
                     prop_assert_eq!(
                         yaw_core::schedule::theme_at(&s, &zoned),
                         wall_clock_theme(light, dark, zoned.time()),

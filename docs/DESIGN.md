@@ -442,9 +442,11 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 - **Uninstall.** When not in update mode, the uninstaller removes the `Run` value and the identity key. It
   removes the folder only when "Delete the application data" is ticked on its confirm page, because an
   upgrade through Tauri's "Uninstall before installing" runs the old uninstaller too, and the settings must
-  survive it. A command-line uninstall (`/S`, `/P`) shows no page and keeps the folder. An upgrade through
-  that choice removes the `Run` value and the identity key too: YAW writes both again at its next start, and
-  the installer's finish page starts YAW by default. Ticking the box during an upgrade deletes the settings.
+  survive it. A command-line uninstall (`/S`, `/P`) shows no page and keeps the folder, unless it is given
+  `/DELETEAPPDATA`, which Tauri's uninstaller takes as the box ticked (on the page, the box starts ticked); an
+  upgrade never passes it. An upgrade through that choice removes the `Run` value and the identity key too:
+  YAW writes both again at its next start, and the installer's finish page starts YAW by default. Ticking the
+  box during an upgrade deletes the settings.
   Of the installer's own keys, Tauri's uninstaller removes the Settings > Apps entry every time, and
   `HKCU\Software\YAW\YAW` only when the box is ticked and not in update mode: an uninstall that keeps the
   settings keeps this key too, so the next install, like an upgrade, offers the folder chosen before. YAW's
@@ -711,7 +713,7 @@ The screenshots never go into the repository (§8).
 | Nothing private in the repo | Privacy script (home paths, emails, keys, pipeline files) + gitleaks | CI |
 | Actions pinned to exact commits; restricted YAML subset; read-only root permissions; no secrets context; only release job contents writes; writing job limited to pinned remote actions and run steps, no checkout or release caches | Repository-format workflow checker over decoded values, quote-aware expressions, keys, permissions, triggers and every `uses:`; actionlint checks GitHub syntax | CI |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
-| The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script | Every cycle (guardrails); release gate (installer build) |
+| The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script and the files it includes | Every cycle (guardrails); release gate (installer build) |
 
 **CI layout:** a Linux job (core, UI, guardrails, privacy) and a Windows job (full build,
 Windows-layer tests, Tauri app and NSIS installer build), both on every pull request and every push to `main`; one
@@ -2061,3 +2063,4 @@ v0.1 (M4).
 | 2026-11-29 | While Span works the spread line stays, grayed out and unclickable, with "Span shows one picture across all displays." under it; it shows the saved choice, which applies again when Span stops. Span works by the core's rule (§5.3): a connected display with own settings for the theme stops it, a display that isn't connected doesn't. |
 | 2026-11-29 | While no connected display uses a theme's shared settings, the column's rows are locked, not only dimmed: no clicks, no focus, no drag, no list opens, no hover feedback; screen readers read them as unavailable, and they fade once, as before. There is no way to unlock them: a display connected later shows the shared settings until the user changes them (the rows unlock as soon as a connected display uses them) or customizes it. The column's problems show above locked rows, so an action stays usable. Dimmed rows no longer brighten on hover or while a list is open (no list opens). The maintainer chose this over an "Edit anyway" switch and over a summary line with Change. Color chips now carry an explicit draggable="true", so dragging reorders them as §9.2 describes: the bare attribute they had never enabled dragging. |
 | 2026-12-03 | Dependabot skips solid-js major versions: the npm entry has an ignore rule for `version-update:semver-major` of solid-js, because vite-plugin-solid accepts only Solid 1, so a Solid 2 proposal made the whole grouped npm update fail to install. Minor and patch updates of solid-js still come. Security updates are not held back: Dependabot applies an ignore rule's update types to version updates only, and the rule names no versions. The rule goes when vite-plugin-solid supports Solid 2. |
+| 2026-12-05 | Tauri 2.13 (crate, build, API and CLI together). Its NSIS template moves the uninstaller's confirm page, with the "Delete the application data" checkbox, into include files next to the generated script, so the generated-script check reads the script with the files it includes; it also checks that `/DELETEAPPDATA` appears only as the uninstaller's own option. Tauri's uninstaller now takes `/DELETEAPPDATA` as the box ticked; YAW's hook follows the box, so the flag deletes YAW's folder too, and an upgrade never passes it. tauri-build 2.8 links Tauri's app manifest into the test programs, so YAW's build script no longer embeds its own: two manifests don't link. |

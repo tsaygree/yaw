@@ -4,11 +4,12 @@
 // only YAW's uninstall clean-up (the Run value and the notification identity key outside update mode,
 // YAW's folder only when "Delete the application data" is ticked); the names in the hook are the names
 // the Rust code uses. With --rendered, after the installer step has bundled: Tauri's generated NSIS
-// script still includes the hook and provides what it relies on.
+// script, read with the files it includes from the bundler's output folder, still includes the hook and
+// provides what it relies on, and passes /DELETEAPPDATA only as the uninstaller's own option.
 // Fixed executable, installer and uninstaller icons use icons/icon.ico.
 // Usage: node scripts/check-installer.mjs [--rendered [--target <Windows target triple>]]
 import { existsSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { isMain, ROOT, readJson, report } from './lib.mjs';
 
 export const RUN_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run';
@@ -176,7 +177,53 @@ export function checkNames(sources) {
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Findings for Tauri's generated installer.nsi: it still includes the hook and provides what it relies on. */
+/**
+ * The generated script's text with each relative `!include "<path>"` line followed by the included file's text,
+ * as makensis reads it from the bundler's output folder (Tauri 2.13 splits its template into such files).
+ * `read(path)` gets the path's segments joined with `/` and returns the file's text or undefined. Absolute
+ * paths, paths with a `..` segment, unquoted names (NSIS's own headers) and files `read` does not know stay as
+ * they are, and a file is not expanded again inside itself. A leading BOM is removed from each text.
+ */
+export function expandIncludes(text, read) {
+  const expand = (t, chain) =>
+    String(t ?? '')
+      .replace(/^\uFEFF/, '')
+      .split(/\r?\n/)
+      .flatMap((line) => {
+        const m = /^\s*!include\s+"([^"\r\n]+)"\s*$/.exec(line);
+        if (!m || /^(?:[A-Za-z]:|[\\/])/.test(m[1])) return [line];
+        const segments = m[1].split(/[\\/]/);
+        const path = segments.join('/');
+        const key = path.toLowerCase();
+        if (segments.includes('..') || chain.includes(key)) return [line];
+        const inner = read(path);
+        return typeof inner === 'string' ? [line, expand(inner, [...chain, key])] : [line];
+      })
+      .join('\n');
+  return expand(text, []);
+}
+
+/** A file's text, or undefined when it is missing or is not a readable file. */
+function readText(path) {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+/** Tauri's generated installer.nsi in `dir` with the files it includes from `dir`, or undefined without it. */
+export function readRendered(dir) {
+  const text = readText(join(dir, 'installer.nsi'));
+  return text === undefined
+    ? undefined
+    : expandIncludes(text, (path) => readText(join(dir, ...path.split('/'))));
+}
+
+/**
+ * Findings for Tauri's generated installer.nsi with its includes expanded (readRendered): it still includes the
+ * hook, provides what it relies on, and passes /DELETEAPPDATA only as the uninstaller's own option.
+ */
 export function checkRendered(text, identifier, expectedArch) {
   const t = String(text ?? '').replace(/^﻿/, '');
   const review = '; review src-tauri/installer/hooks.nsh';
@@ -194,9 +241,12 @@ export function checkRendered(text, identifier, expectedArch) {
       new RegExp(`^!define BUNDLEID "${escapeRegExp(String(identifier))}"\\s*$`, 'm'),
       `BUNDLEID is not the identifier "${identifier}"`,
     ],
-    [/^Var(\s+\/GLOBAL)?\s+UpdateMode\s*$/m, `Tauri's template no longer declares $UpdateMode${review}`],
     [
-      /^Var(\s+\/GLOBAL)?\s+DeleteAppDataCheckboxState\s*$/m,
+      /^Var(\s+\/GLOBAL)?\s+UpdateMode(?:[ \t]+[;#][^\r\n]*)?\s*$/m,
+      `Tauri's template no longer declares $UpdateMode${review}`,
+    ],
+    [
+      /^Var(\s+\/GLOBAL)?\s+DeleteAppDataCheckboxState(?:[ \t]+[;#][^\r\n]*)?\s*$/m,
       `Tauri's template no longer declares $DeleteAppDataCheckboxState${review}`,
     ],
     [
@@ -217,6 +267,19 @@ export function checkRendered(text, identifier, expectedArch) {
     ]);
   }
   const findings = rules.filter(([re]) => !re.test(t)).map(([, what]) => `generated installer.nsi: ${what}`);
+  // Tauri 2.13's uninstaller takes /DELETEAPPDATA as "Delete the application data" ticked, so only the user may
+  // pass it: the template itself (an upgrade's uninstall) must not. A `;` or `#` after a space starts a comment.
+  const deleteOption =
+    /^\s*\$\{GetOptions\}\s+\$CMDLINE\s+"\/DELETEAPPDATA"\s+\$DeleteAppDataCheckboxState\s*$/;
+  const passed = t.split(/\r?\n/).some((line) => {
+    const code = line.replace(/(^|[ \t])[;#].*$/, '');
+    return /\/DELETEAPPDATA/i.test(code) && !deleteOption.test(code);
+  });
+  if (passed) {
+    findings.push(
+      `generated installer.nsi: /DELETEAPPDATA appears outside the uninstaller's own option, so an upgrade could pass it${review}`,
+    );
+  }
   if (
     expectedArch !== undefined &&
     !new RegExp(`^!define ARCH "${escapeRegExp(expectedArch)}"[ \\t]*\\r?$`, 'm').test(t)
@@ -280,7 +343,7 @@ function main() {
   const conf = readJson(join(ROOT, 'src-tauri', 'tauri.conf.json'));
   if (rendered) {
     const path = renderedPath(process.arch, target);
-    const text = readIfExists(path);
+    const text = readRendered(dirname(path));
     const findings =
       text === undefined
         ? [`${relative(ROOT, path).split(sep).join('/')}: missing (build it with the installer step)`]

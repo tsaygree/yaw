@@ -389,6 +389,62 @@ test('the generated-script check flags a template that no longer fits the hook',
   one(checkRendered(renderedWithout('!include'), id), /does not include src-tauri\/installer\/hooks\.nsh/);
 });
 
+test('the generated-script check accepts a comment after a declaration, as Tauri 2.13 writes them', async () => {
+  const { checkRendered } = await import('../check-installer.mjs');
+  const id = 'app.yaw.desktop';
+  // RENDERED with the line that starts with `start` replaced by `line`.
+  const replaced = (start, line) => RENDERED_LINES.map((l) => (l.startsWith(start) ? line : l)).join('\n');
+
+  assert.deepEqual(checkRendered(replaced('Var UpdateMode', 'Var UpdateMode     ; /UPDATE'), id), []);
+  assert.deepEqual(
+    checkRendered(replaced('Var UpdateMode', 'Var UpdateMode\t# /UPDATE').replaceAll('\n', '\r\n'), id),
+    [],
+  );
+  assert.deepEqual(checkRendered(replaced('Var UpdateMode', 'Var /GLOBAL UpdateMode ; /UPDATE'), id), []);
+  assert.deepEqual(
+    checkRendered(
+      replaced(
+        'Var DeleteAppDataCheckboxState',
+        'Var DeleteAppDataCheckboxState ; read by Section Uninstall',
+      ),
+      id,
+    ),
+    [],
+  );
+
+  one(checkRendered(replaced('Var UpdateMode', '; Var UpdateMode ; /UPDATE'), id), /declares \$UpdateMode/);
+  one(checkRendered(replaced('Var UpdateMode', 'Var UpdateModeX ; /UPDATE'), id), /declares \$UpdateMode/);
+  one(checkRendered(replaced('Var UpdateMode', 'Var UpdateMode /UPDATE'), id), /declares \$UpdateMode/);
+  one(
+    checkRendered(replaced('Var DeleteAppDataCheckboxState', 'Var DeleteAppDataCheckboxStateX ; x'), id),
+    /declares \$DeleteAppDataCheckboxState/,
+  );
+});
+
+test("the generated-script check allows /DELETEAPPDATA only as the uninstaller's own option", async () => {
+  const { checkRendered } = await import('../check-installer.mjs');
+  const id = 'app.yaw.desktop';
+  // RENDERED with `line` added after un.onInit's /UPDATE option.
+  const withLine = (line) =>
+    RENDERED_LINES.flatMap((l) => (l.includes('"/UPDATE"') ? [l, line] : [l])).join('\n');
+
+  for (const line of [
+    '  ${GetOptions} $CMDLINE "/DELETEAPPDATA" $DeleteAppDataCheckboxState',
+    '  ; Delete app data without user interaction, e.g. /DELETEAPPDATA',
+    '  ${If} $DeleteAppDataCheckboxState = 1 ; Pre-checked by `/DELETEAPPDATA`',
+  ]) {
+    assert.deepEqual(checkRendered(withLine(line), id), [], line);
+  }
+  for (const line of [
+    '  StrCpy $UninstallCommand "$UninstallCommand /DELETEAPPDATA"',
+    '  StrCpy $UninstallCommand "$UninstallCommand /deleteappdata"',
+    '  ${GetOptions} $CMDLINE "/DELETEAPPDATA" $R0',
+    '  Exec \'"$INSTDIR\\uninstall.exe" /S /DELETEAPPDATA\'',
+  ]) {
+    one(checkRendered(withLine(line), id), /\/DELETEAPPDATA appears outside the uninstaller's own option/);
+  }
+});
+
 for (const key of ['installerIcon', 'uninstallerIcon']) {
   test(`bundle check requires the fixed ${key}`, async () => {
     const { checkBundle } = await import('../check-installer.mjs');

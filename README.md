@@ -1,72 +1,139 @@
 # YAW — Yet Another Wallpaper
 
-Scheduled light/dark theme and wallpapers for Windows 11.
+YAW switches Windows 11 between light and dark mode on a daily schedule. The taskbar,
+Explorer and apps that follow the Windows theme switch together.
 
-Automatically switch Windows 11 between light and dark mode on a schedule, with a separate
-desktop background for each mode: a picture, a solid color, or a slideshow of either.
+Show a folder of photos during the day and a solid color at night, or keep your current
+wallpaper in both modes. You can choose a different background for each display.
 
-> **Status:** early development. The app skeleton is in place (a tray icon, no features yet). See
-> [docs/DESIGN.md](docs/DESIGN.md), the plan in [docs/ROADMAP.md](docs/ROADMAP.md) and the clickable UI
-> mockup in [design/mockup/index.html](design/mockup/index.html) (open it in a browser).
-
-## Planned features
-
-- Daily schedule: choose when light mode and dark mode start.
-- Switches both app and system mode, so everything that follows Windows' theme follows YAW.
-- Per-mode background: leave unchanged, a single picture, a single color, a picture slideshow
-  from a folder, or a color slideshow.
-- Slideshow options: change every N minutes, shuffle, and fit (Fit, Fill, Stretch, Tile,
-  Center, Span), with a color of your choice around pictures that don't fill the screen.
-- Color palette with a custom color picker.
-- Tray icon: switch now, next background, pause.
-- Reset all settings in one step.
-- Later (after v0.1): different backgrounds per display, for example HDR screenshots on an
-  OLED display that change every minute.
-
-## Windows limits
-
-Things Windows doesn't allow or makes hard, found in YAW's risk tests
-([docs/DESIGN.md](docs/DESIGN.md) §11), and what YAW does about each. The list grows as new
-ones turn up.
-
-| Windows | What YAW does |
-|---|---|
-| Apps can set the background of the current virtual desktop only. | Changes the current desktop; your other desktops keep their backgrounds. |
-| Every background an app sets is added to "Recent images" in Settings, pushing out your own. | Leaves the list as Windows keeps it: YAW's pictures appear there and can push out your own, which you can still choose again with Browse. YAW doesn't write Windows' undocumented history of that list. |
-| Apps can't turn Windows Spotlight on, and Windows' wallpaper interface doesn't say whether it's on. | Reads Spotlight's setting without changing it. When your own background used Spotlight, YAW shows your saved color and a button that opens Settings, where you turn Spotlight back on. |
-| The fit and the color around a picture are one setting for all displays. | From v0.2, draws a display's picture with that display's own fit and color when they differ. |
-| A display can't show a solid color while another display shows a picture. | From v0.2, draws a solid-color picture for that display. |
-| HDR pictures (`.jxr`) can't be redrawn without losing HDR. | HDR pictures always use Windows' shared fit and color. |
-| Switching virtual desktops shows one picture on every display, replacing per-display pictures. | A known limitation from v0.2: YAW's per-display backgrounds come back the next time it changes the background. |
-| Windows reads WebP pictures only with a working WebP decoder, and not every Windows 11 installation has one (some have one that fails to start). | Leaves WebP pictures out while Windows' WebP decoder is missing or fails to start, and says how to get it (Microsoft Store); YAW installs nothing. |
-| Windows' wallpaper interface doesn't say whether it can show HDR (`.jxr`) pictures. | Uses Windows 11 24H2 (build 26100) or later for HDR pictures; skips them with a message on older builds. |
-| Replacing a read-only file and replacing a file another program holds without delete sharing can both report access denied. | Treats access denied during the final file rename as short-lived, retains pending settings and state, and retries the replacement. |
-| Windows keeps its own on/off switch for each startup entry (Task Manager, Settings > Apps > Startup), separate from the entry itself. | Writes only its own entry and never changes that switch: if YAW is turned off there, it stays off until the user turns it back on there. |
-| Windows stores a desktop app's notifications under any app identity, but shows them only under one registered with it (by an installer's shortcut or a per-user registry key), and it keeps the name and icon it knew at that identity's first notification. | At every start, before its first notification, YAW registers its identity for the current user (`HKCU\Software\Classes\AppUserModelId`, with its name and icon). Where that identity already notified unregistered, as with earlier builds, notifications appear under the identifier, without the icon. A build run from Cargo's `target\debug` or `target\release` folder registers nothing and notifies under PowerShell's identity, so its notifications say "Windows PowerShell"; so does a YAW that could not register its name and icon. |
-| A program that uses Common Controls 6 (Tauri does) doesn't start without an application manifest naming it, and that includes the test programs that link Tauri. | Relies on Tauri's build step, which from tauri-build 2.8 on links its manifest into the test programs too. YAW's build script adds no manifest of its own: a second one doesn't link. |
-| On Windows, module lookup ignores letter case, so TypeScript can select `timeline.ts` for an import intended for `Timeline.tsx`. | Uses distinct module stems (`timeline.ts` and `ScheduleTimeline.tsx`). |
-| WebView2, which shows YAW's settings window, connects to Microsoft on its own (Edge's experiments, component updates, a sign-in library), and only browser arguments turn this off, some of them WebView2's internal feature names. | Starts WebView2 with browser arguments that turn these off. A WebView2 update could change those names; YAW's tests open the window and fail on any connection. |
-| WebView2 sends its crash reports to Microsoft as Windows' diagnostic data settings allow, unless the app turns on WebView2's own crash-reporting option when it creates WebView2, which Tauri doesn't offer. | Accepted for now: if the settings window's WebView2 crashes, Windows' diagnostic data settings decide whether its report goes to Microsoft. |
-| Each time WebView2 (Chromium) loads a page, it checks whether the PC can reach IPv6: it connects a UDP socket to a public IPv6 address, which sends no packet, only to learn whether Windows has a route, and so whether its host lookups should ask for IPv6 addresses. No browser argument turns the check off. | Accepted: nothing leaves the PC, and the socket closes within a millisecond. The settings window loads only YAW's own page, and every host name but `localhost` is unknown to it. |
-| Windows file dialogs require an STA and a valid owner window; a modal dialog can otherwise block application work. | Opens dialogs on their own STA thread, owned by the settings window, with one dialog per app; the engine and system events remain responsive. |
-| WebView2 and a new window paint white until the page paints its first frame, whatever the Windows theme. | YAW gives the settings window and its WebView2 the current theme's window color when it opens the window, and again when the theme changes. |
-| WebView2 loads the graphics driver into a new GPU process each time it starts, which delayed the page's first content by about 0.2 s in measurements. | The settings window's WebView2 draws with Windows' software renderer (`--disable-gpu`). |
-| WebView2 has a per-start cost: about 0.25 s in measurements with cached runtime files; keeping the measured settings window hidden instead used about 70 MB of private working set. | Starts WebView2 when settings open and ends it on close. First content took about a third of a second on an idle system and about 0.7 to 1 s in sampled opens under full processor load; YAW alone used about 10 MB of private working set while settings were closed. |
-| System backdrops for Win32 are documented from Windows 11 22H2 (build 22621) and need transparent window and WebView2 content. | YAW requests Mica only from that build and clears both backgrounds only after Windows accepts; otherwise, including on 21H2, it retains the solid theme color. |
-| Windows records a process's parent id when the process starts and gives the ids of ended processes to new ones, so a new process can look like the parent of older processes it never started. | YAW's tests that watch the settings window's WebView2 processes count a process as a child only if it started no earlier than its parent. |
-| Windows' slideshow, when an app starts it again, keeps each display's current picture until its next change, and advancing it without naming a display moves only the display due to change next. | After restoring your slideshow, YAW advances it once on every display, so each shows one of your slideshow's pictures at once; this skips the picture each display would have shown next. |
-| Windows keeps its own records about an app that ran: Task Manager's startup switch, notification settings and history, tray icon settings. | YAW never writes them, and its uninstaller leaves them. Unless "Delete the application data" is ticked, the uninstaller also keeps the installer's key `HKCU\Software\YAW\YAW` (the install folder and the installer's language, offered again by the next install) along with your settings. |
-| Windows takes the exe, shortcut, installer, Settings > Apps and notification icons from fixed pictures; a notification identity keeps the icon it first knew. System icon metrics use system DPI, so Windows rescales on another monitor scale or after a scale change. | YAW switches its tray and window's small and big icons with the current theme and keeps the split circle with a small sun in its yellow half and a crescent in its blue half elsewhere. It selects dedicated sizes at system DPI; per-monitor icon refresh is not implemented. |
-| Windows may warn about or block unsigned downloads, including through Smart App Control when enabled. | Installers remain unsigned until code signing for the public release; review them before use. |
-| Windows' monitor path can change when a display moves to another port. | YAW hashes the path for identity; a changed path uses shared settings, while the old display settings stay remembered. |
-| Windows may not report a monitor model name. | YAW omits an unavailable or blank name; the hashed display identity still works. |
-| Windows' own display numbers (the ones its Settings show) aren't available to apps. | YAW numbers displays itself: the main display first, then left to right. Identify displays shows YAW's numbers on the screens, so the numbers in the window can be matched to the displays. |
-| Span is part of Windows' one fit for all displays. | Span works while no connected display has its own settings for that theme; otherwise YAW shows a Span picture as Fill. |
-| Under Span, pictures set one display at a time don't span: each display shows its picture on its own, and Windows ends up on Fill even when one picture is then set on all displays at once. | Sets a Span picture on all displays with one call, then sets Span again. |
+| Light from 08:00 · Picture slideshow | Switched to Dark early · Color slideshow |
+| --- | --- |
+| ![YAW in Light mode with a folder of daytime pictures](docs/images/settings-light.png) | ![YAW in Dark mode with the option to return to the schedule](docs/images/settings-dark.png) |
 
 ## Requirements
 
-Windows 11. HDR pictures (`.jxr`) need Windows 11 24H2 or later.
+- Windows 11 21H2 (build 22000) or later, x64 or ARM64.
+- Microsoft Edge WebView2 Runtime for the settings window. Windows 11 normally includes it.
+- YAW supports JPEG, PNG, BMP, GIF and TIFF. WebP needs a working Windows WebP decoder.
+  HDR pictures (`.jxr`) need Windows 11 24H2 or later.
+
+## Installation and updates
+
+**Before the first public release**, [build from source](#development). Local builds are
+unsigned. The [release policy](docs/RELEASING.md) requires signed installers for public downloads.
+
+Once a release is published, open [GitHub Releases](https://github.com/tsaygree/yaw/releases)
+and choose `YAW_<version>_x64-setup.exe` or `YAW_<version>_arm64-setup.exe` to match your PC.
+Follow the verification instructions in the release notes, then run the installer. It installs
+for your Windows account without administrator rights.
+
+YAW doesn't check for updates. Compare **About YAW** with the latest release. To upgrade,
+choose **Exit** from the tray menu and run the verified installer over your existing version,
+keeping your application data.
+
+## Set up your day
+
+1. Start YAW and click its sun or moon icon in the system tray to open settings. By default,
+   Light starts at 07:00 and Dark at 19:00. Both leave your wallpaper alone.
+2. Drag the handles on the timeline or type two local times. Light must start before Dark.
+   In the example above, Light starts at 08:00 and Dark starts at 17:00.
+3. In each column, choose **Picture** or **Color**, then **Single** or **Slideshow**.
+   For a slideshow, pick a folder or make a list of colors, set the interval (1–1440 minutes)
+   and choose whether to shuffle. Picture slideshows can include subfolders. For pictures,
+   choose **Fill**, **Fit**, **Stretch**, **Tile**, **Center** or **Span**. With Fit or Center,
+   you can also pick the color around the picture.
+4. Close settings. YAW saves changes automatically and keeps running in the tray.
+   **Start with Windows** is on by default.
+
+Choose **Don't change** to bring back the background you had before YAW changed it and
+leave it alone during that period. **Reset all…** restores the default times and backgrounds
+after confirmation. It keeps your recent colors and startup preference.
+
+### Temporary changes
+
+Right-click the tray icon to switch modes now, advance slideshows with **Next background**
+or **Pause** automatic changes for an hour, until the next switch or until you resume.
+A manual switch lasts until the next scheduled switch. Choose **Back to schedule** in
+settings to end it early.
+
+### Multiple displays
+
+All displays follow the same schedule. A shared slideshow can show the same picture or
+color on every display or a different one on each. To give one screen its own settings,
+click **Identify displays**, then **Customize** beside its number in the Light or Dark
+column. The other column stays as it was. YAW remembers your choices when you disconnect
+a display.
+
+![Display 2 uses its own HDR folder in Light. Both displays share a color in Dark.](docs/images/displays.png)
+
+## Privacy
+
+YAW makes no network requests and writes no logs. It has no accounts, telemetry or analytics.
+WebView2 runs only while settings are open. If it crashes, Windows' diagnostic data settings
+determine whether a crash report goes to Microsoft.
+
+YAW saves settings, including picture and folder paths, in `%LocalAppData%\Yaw\config.json`.
+It identifies displays by a hash of the Windows monitor path and saves model names when
+available. In the same folder, `state.json` records slideshow positions, your previous background
+settings and what YAW last applied. YAW also keeps its notification icon, WebView2 data
+and any pictures it renders for individual displays there. Previews and thumbnails stay in memory.
+
+**About YAW → Copy details** puts the version, Windows build, current problems and settings
+on your clipboard. It replaces picture and folder paths with placeholders. You decide
+whether to share the report.
+
+To remove saved data when uninstalling, select **Delete the application data**. The
+uninstaller removes YAW's startup entry and notification registration either way.
+
+## Windows limits
+
+### Wallpapers and displays
+
+| Windows behavior | What to expect in YAW |
+| --- | --- |
+| Windows changes the wallpaper on the current virtual desktop only. | Other virtual desktops keep their backgrounds. Switching desktops can put one picture on all displays until YAW next applies their individual backgrounds. |
+| Each wallpaper goes into **Recent images** in Windows Settings. | A slideshow can push your pictures off the list. YAW leaves the history alone. Use **Browse** to choose a picture again. |
+| Applying a background turns off Windows Spotlight. Windows offers no documented way for an app to turn it back on. | YAW reads the Spotlight setting. When restoring your background, it shows your saved color and offers **Open Settings** so you can turn Spotlight back on. |
+| Windows runs one slideshow across displays and keeps the old pictures when it restarts. | YAW restores the Windows slideshow when all displays return to **Don't change**. It advances each display once to show the slideshow immediately, skipping one picture. While other displays still use YAW backgrounds, it restores individual pictures or the saved color instead. |
+| Windows shares one fit and background color across displays. It can't mix a solid color on one display with a picture on another. | YAW renders a picture at the display's size when it needs a different fit or border color. It renders solid colors as pictures when needed, too. |
+| Redrawing HDR pictures would lose HDR. Windows doesn't report HDR wallpaper support. | YAW uses the shared Windows fit and color for HDR pictures. It skips `.jxr` files with a message before Windows 11 24H2 (build 26100). |
+| **Span** applies to all displays. Pictures set one display at a time don't span. | YAW sets one picture across all displays and reapplies Span. If any connected display has its own settings for that mode, YAW uses **Fill** without changing the saved choice. |
+| Windows may lack a working WebP decoder. | YAW skips WebP files and points you to WebP Image Extensions in the Microsoft Store. It installs nothing. |
+| Windows doesn't expose its display numbers to apps. | YAW numbers the main display first, then the others from left to right. **Identify displays** shows YAW's numbers on the screens. |
+| Changing ports can change a monitor's path. Windows may also omit its model name. | A new path gets shared settings. YAW remembers the old settings and can identify a display without its name. |
+
+### Startup, notifications and installation
+
+- Windows has its own startup switch. If YAW is disabled in **Settings → Apps → Startup**,
+  turn it back on there. YAW only manages its own startup entry.
+- Windows remembers the name and icon from an app's first notification. YAW registers both
+  at startup. Older installations may still show the app identifier. Notifications say
+  **Windows PowerShell** if registration fails or you run YAW from `target\debug` or `target\release`.
+- Windows keeps its own startup switch, notification settings and history, and tray preferences
+  after uninstall. Keeping application data also keeps the installer's folder and language preferences.
+- Windows may warn about or block unsigned builds, including through Smart App Control.
+  Even a signed download can trigger a SmartScreen warning while it's new.
+
+<details>
+<summary>WebView2, window appearance and implementation details</summary>
+
+| Windows behavior | How YAW handles it |
+| --- | --- |
+| WebView2 can contact Microsoft for experiments, component updates and sign-in. | YAW disables these background connections with browser arguments. Since feature names can change, tests watch for TCP connections and lasting UDP sockets on startup. |
+| WebView2 checks for an IPv6 route on page load. | The brief UDP socket sends no packet. YAW loads only its own page and blocks host lookups other than `localhost`. |
+| WebView2 crash reporting depends on Windows diagnostics. | Tauri doesn't expose the WebView2 option to handle these reports separately. Windows settings determine whether a report goes to Microsoft. |
+| Starting WebView2 takes time, especially when loading graphics drivers. Keeping a hidden window uses memory. | YAW starts WebView2 on demand, uses software rendering and shuts it down when settings close. |
+| A new window can flash white. Mica needs transparent content and Windows 11 22H2 or later. | YAW starts with the current theme's solid color and updates it on theme changes. It enables transparency only if Windows accepts Mica. |
+| Windows uses fixed images for shortcuts, installers, executables and notifications, and rescales icons on displays with different scaling. | YAW changes the tray and window icons with the theme. It selects sizes at system DPI and keeps the split sun and moon icon elsewhere. |
+| Windows file dialogs need an owner window and a single-threaded apartment. | YAW opens one dialog at a time on a separate thread, with the settings window as its owner, so switching can continue. |
+| A file lock and a read-only file can both cause access denied during replacement. | YAW keeps pending settings and state and retries the final rename. |
+| Windows reuses process IDs. | WebView2 tests check process start times to avoid counting an older process as a child. |
+| Common Controls 6 needs an application manifest, including for tests that link Tauri. | Tauri's build step supplies the manifest. Adding a second one would break linking. |
+| Windows module lookup ignores case. | The timeline modules use distinct names, `timeline.ts` and `ScheduleTimeline.tsx`. |
+
+See the [Windows risk tests](docs/DESIGN.md#11-risks-to-test-first) for the observations behind these choices.
+
+</details>
 
 ## Development
 
@@ -93,23 +160,8 @@ node scripts/check.mjs ui-build app-build-arm64 installer-arm64
 The ARM64 steps belong to neither `dev` nor `gate`. The installer is in
 `target/aarch64-pc-windows-msvc/release/bundle/nsis`; runtime testing needs an ARM64 PC.
 
-The rules for contributors and agents are in [AGENTS.md](AGENTS.md).
-
-## Releases
-
-The version lives in the `yaw` package in `Cargo.toml`. A maintainer tags a commit on main
-with `v<version>` and pushes that tag. The Release workflow checks the version and main
-ancestry, builds `YAW_<version>_x64-setup.exe` and `YAW_<version>_arm64-setup.exe`, and creates
-a draft release. The maintainer reviews the installers and publishes the draft. Agents never
-push version tags. A manual workflow run is a dry run that produces workflow artifacts only.
-
-These builds are unsigned: Windows may warn or block them, including Smart App Control when
-enabled. Code signing remains required before the public release.
-
-## Privacy
-
-YAW makes no network calls, writes no logs and collects nothing. It stores only your
-settings, in `%LocalAppData%\Yaw\`.
+See the [design](docs/DESIGN.md), [roadmap](docs/ROADMAP.md), [UI mockup](design/mockup/index.html)
+and [contributor guidelines](AGENTS.md).
 
 ## License
 

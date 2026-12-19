@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>YAW social preview</title>
+<style>
+  body { margin: 0; font-family: "Segoe UI", sans-serif; color: #142852; }
+  svg { display: block; width: 100vw; height: 100vh; }
+  header { position: absolute; top: 90px; left: 94px; }
+  h1 { display: flex; align-items: center; gap: 22px; margin: 0 0 26px -6px;
+       font-size: 120px; line-height: 1; font-weight: 700; letter-spacing: -2px; }
+  p { font-size: 37px; line-height: 1.27; margin: 0; letter-spacing: -0.9px; }
+  /* Use the landscape on its own for the sample wallpapers. */
+  :target ~ header, #day:target ~ svg .night { display: none; }
+  #day:target ~ svg .sun { transform: translate(270px, -36px); }
+  #night:target ~ svg .night { clip-path: none; }
+</style>
+<div id="day"></div>
+<div id="night"></div>
+<div id="dusk"></div>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" preserveAspectRatio="xMidYMid slice"
+     role="img" aria-label="Sunlight and moonlight over the same mountain lake">
+  <defs>
+    <linearGradient id="sunrise" x2="0" y2="1">
+      <stop stop-color="#fff6d8"/>
+      <stop offset=".56" stop-color="#ffda87"/>
+      <stop offset="1" stop-color="#ff9361"/>
+    </linearGradient>
+    <linearGradient id="midnight" x2="0" y2="1">
+      <stop stop-color="#0d1948"/>
+      <stop offset=".55" stop-color="#3055ad"/>
+      <stop offset="1" stop-color="#b09de5"/>
+    </linearGradient>
+    <clipPath id="diagonal"><path d="M1030 0H1280V640H390Z"/></clipPath>
+    <path id="star" d="M0 -9 Q1 -1 7 0 Q1 1 0 9 Q-1 1 -7 0 Q-1 -1 0 -9"/>
+    <path id="fir" d="M0 0l-8 26 4-2-10 23 7-3-12 25 16-5v13h6V64l16 5-12-25 7 3-10-23 4 2Z"/>
+    <g id="shore">
+      <path d="M0 400L140 454 265 409 345 436 479 374 505 382 604 323 629 334 704 277
+               850 379 975 310 1022 320 1141 243 1280 330V640H0Z" fill="var(--far)"/>
+      <path d="M704 277L652 372 718 342 775 384 850 379ZM1141 243L1051 386 1164 323 1280 356V330Z"
+            fill="var(--shade)"/>
+      <path d="M0 488L213 461 295 477 498 420 560 431 725 374 771 389 936 312 1090 401
+               1200 361 1280 390V640H0Z" fill="var(--middle)"/>
+      <path d="M936 312L885 396 955 373 1056 421 1090 401Z" fill="var(--ridge)"/>
+      <path d="M0 444L124 475 243 467 380 508 507 480 612 472 786 414 872 428 992 402
+               1035 413 1197 335 1280 358V640H0Z" fill="var(--near)"/>
+      <path d="M0 487H1280V640H0Z" fill="var(--lake)"/>
+      <path d="M410 496h330m-18 13h145m-310 9h92m133 14h215m-401 10h159m-80 18h240m-111 13h149"
+            fill="none" stroke="var(--glint)" stroke-width="3" stroke-linecap="round"/>
+      <g fill="var(--shore)">
+        <path d="M0 425L219 496 370 512 486 549 650 568 537 584 748 640H0ZM1280 408L1150 435
+                 1075 471 964 486 887 504 1137 513 1067 538 948 553 781 640H1280Z"/>
+        <use href="#fir" transform="translate(1114 406) scale(.8)"/>
+        <use href="#fir" transform="translate(1134 381) scale(1.1)"/>
+        <use href="#fir" transform="translate(1160 410) scale(.55)"/>
+        <use href="#fir" transform="translate(1089 433) scale(.5)"/>
+      </g>
+      <g fill="var(--front)">
+        <path d="M0 490L253 570 313 577 482 640H0ZM1280 452L1145 530 1068 548 900 640H1280Z"/>
+        <use href="#fir" transform="translate(58 363) scale(2.3)"/>
+        <use href="#fir" transform="translate(111 445) scale(1.3)"/>
+        <use href="#fir" transform="translate(151 480) scale(.95)"/>
+        <use href="#fir" transform="translate(1137 454) scale(1.24)"/>
+        <use href="#fir" transform="translate(1193 361) scale(2.15)"/>
+        <use href="#fir" transform="translate(1253 289) scale(2.9)"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="1280" height="640" fill="url(#sunrise)"/>
+  <g class="sun" fill="#fffbe5">
+    <circle cx="671" cy="237" r="142" opacity=".18"/>
+    <circle cx="671" cy="237" r="111" opacity=".36"/>
+    <circle cx="671" cy="237" r="80"/>
+  </g>
+  <use href="#shore" style="--far:#ffb150; --shade:#ff9452; --middle:#ef774a; --ridge:#e55f49;
+       --near:#c64e49; --lake:#ffae5c; --glint:#ffe7a3; --shore:#8c384e; --front:#482748"/>
+  <g class="night" clip-path="url(#diagonal)">
+    <rect width="1280" height="640" fill="url(#midnight)"/>
+    <g fill="#f1f6ff">
+      <path d="M1068 100a64 64 0 1 0 62 107 78 78 0 1 1-62-107"/>
+      <use href="#star" x="960" y="130"/>
+      <use href="#star" x="1189" y="86"/>
+      <use href="#star" x="838" y="269"/>
+      <path d="M936 193h.1m-32 34h.1m113-172h.1m95 58h.1m30 65h.1m96-142h.1m-23 177h.1
+               M1171 223h.1m-87-151h.1m-112 206h.1m238-138h.1m-350 157h.1m282-261h.1"
+            stroke="#bcdcff" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <use href="#shore" style="--far:#708ae4; --shade:#536ace; --middle:#3d56b5; --ridge:#30439a;
+         --near:#253981; --lake:#5178d4; --glint:#a6d7ff; --shore:#162564; --front:#0a153c"/>
+  </g>
+</svg>
+<header>
+  <h1><img src="../src-tauri/icons/128x128.png" width="120" height="120" alt="">YAW</h1>
+  <p>Switch themes and wallpapers<br>on a schedule in Windows 11.</p>
+</header>
+</html>

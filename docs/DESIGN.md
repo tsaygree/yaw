@@ -1563,8 +1563,8 @@ the repo can be made public without cleanup.
 - Never commit `config.json`, `state.json`, IDE user files or build output (`.gitignore`).
 - Test data is either generated during the test or small synthetic files. The mockup's
   sample pictures are drawn in code.
-- No signing certificates or keys in the repo. Code signing for a public release comes
-  from CI secrets.
+- No signing certificates or keys in the repo. Any signing credentials belong only in
+  protected release CI. The current workflow rules (§4.6) still forbid secrets.
 - No files from the development pipeline (state, reports, screenshots); they live outside
   the repo (ROADMAP.md).
 - CI runs the repository checks and gitleaks (§4.7). The privacy check looks for home and
@@ -1978,8 +1978,10 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - YAW uses the [MIT License](../LICENSE).
-- Code-sign releases so SmartScreen doesn't block them.
-- Choose distribution: GitHub Releases, winget, or Microsoft Store.
+- Sign and timestamp the app and installers for both architectures. SmartScreen may
+  still warn about new downloads.
+- Publish through GitHub Releases following the [release policy](RELEASING.md).
+  Update discovery stays outside YAW (§8).
 - Review the repo history against §8.
 - Turn on branch protection for `main` (available once the repo is public).
 - Review the README's "Windows limits" list against this document, including that YAW

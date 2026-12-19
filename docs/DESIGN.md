@@ -11,8 +11,8 @@ schedule and gives each mode its own desktop background: a picture, a solid colo
 slideshow of either.
 
 Inspired by [Auto Dark Mode](https://github.com/AutoDarkMode/Windows-Auto-Night-Mode).
-The architecture follows the desktop client of [Zerus](https://github.com/ufna/zerus)
-(Rust core, Tauri 2, SolidJS), scaled down to a small tray utility.
+YAW keeps the tray utility small by running the Rust core in a Tauri 2 shell and loading
+the SolidJS interface only when the settings window opens.
 
 ### Example setup
 
@@ -61,7 +61,7 @@ displays change pictures every 30 minutes.
 | Date and time | [jiff](https://crates.io/crates/jiff) | Handles daylight-saving gaps and overlaps and time-zone changes directly. |
 | Windows integration | Rust crate `yaw-windows`, [`windows`](https://crates.io/crates/windows) crate | Registry, `IDesktopWallpaper`, WIC image decoding, system events. |
 | App shell | Tauri 2 (crate `yaw`) | One small process with a tray icon; a settings window uses the system WebView2, which Windows 11 already includes. Tiny download. |
-| UI | SolidJS + TypeScript + Vite | Small and fast, proven inside Tauri (Zerus). Our own components (not the browser's built-in controls) with a per-platform style layer: Windows 11 colors, spacing, Mica and controls now; other platforms later. |
+| UI | SolidJS + TypeScript + Vite | Small and fast inside Tauri. YAW's components use a per-platform style layer with Windows 11 colors, spacing, Mica and controls now and support for other platforms later. |
 | UI↔Rust types | [ts-rs](https://crates.io/crates/ts-rs) | TypeScript generated from the Rust contract types (§4.3). |
 | Tauri plugins | `single-instance`, `dialog` (tray icon is built in); notifications through the `tauri-winrt-notification` crate, which Tauri's `notification` plugin uses on Windows; start with Windows through YAW's own `HKCU\…\Run` entry (§4.4) | Each is called from Rust only (§4.6). The notification plugin would add some 46 crates for other platforms; the autostart plugin can write a machine-wide entry and doesn't quote the program path. |
 | Storage | JSON files in `%LocalAppData%\Yaw\` | Easy to read, diff and edit by hand. |
@@ -697,7 +697,8 @@ A run without `--fixture` also checks that the controls page (§9.6), the colors
 (§9.2) and the window pages of §9.1 (the Reset dialog, About, and the bar after a reset) render, and saves them as
 `controls-light.png`, `controls-dark.png`, `colors-*.png`, `color-picker-*.png`, `theme-light.png`,
 `theme-dark.png`, `reset-*.png`, `about-*.png` and `reset-done-*.png`.
-The screenshots never go into the repository (§8).
+These local test captures stay outside the repository (§8). Documentation may include reviewed
+PNG screenshots made with synthetic data. Review the visible content as well as the metadata.
 
 | Rule | Check | Where |
 |---|---|---|
@@ -710,7 +711,9 @@ The screenshots never go into the repository (§8).
 | Every released config version still loads | Sample files in core tests | Every cycle, CI |
 | Core logic is tested | Line coverage of `yaw-core` ≥ 90%; cargo-mutants at milestones | CI; milestones |
 | No network, licenses, known vulnerabilities | cargo-deny, npm audit | CI |
-| Nothing private in the repo | Privacy script (home paths, emails, keys, pipeline files) + gitleaks | CI |
+| Repository privacy and hygiene | Privacy, image metadata, local Markdown links, work notes and Git ignore rules (§8) | Every cycle, CI |
+| Secrets in Git history | gitleaks | Release gate, CI |
+| No local build paths in release files | Remap compiler paths and scan the app and NSIS installers | Windows CI (x64), release builds (x64 and ARM64) |
 | Actions pinned to exact commits; restricted YAML subset; read-only root permissions; no secrets context; only release job contents writes; writing job limited to pinned remote actions and run steps, no checkout or release caches | Repository-format workflow checker over decoded values, quote-aware expressions, keys, permissions, triggers and every `uses:`; actionlint checks GitHub syntax | CI |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
 | The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script and the files it includes | Every cycle (guardrails); release gate (installer build) |
@@ -720,6 +723,12 @@ Windows-layer tests, Tauri app and NSIS installer build), both on every pull req
 combined **CI gate** check. Every check runs through `scripts/check.mjs` (groups `dev` and
 `gate`), the same script developers and agents run locally. Details of the workflow around it
 are in [ROADMAP.md](ROADMAP.md). Both the release gate and Windows CI build and check the NSIS installer (step `installer`).
+
+The two release builds remap the checkout, home and Cargo cache paths to stable virtual paths
+in Rust compiler output. Each build checks `yaw.exe`. Each installer step checks that same app
+before bundling and every matching `*-setup.exe` after the generated NSIS script passes its
+checks. The scanner looks for local paths in raw UTF-8 and UTF-16LE strings, including paths to
+debug symbols. It cannot inspect compressed payloads, which is why it checks the app separately.
 
 The release workflow builds x64 and ARM64 installers on Windows. A version tag starts a draft
 release containing both installers, after checking that the stable tag equals `v` plus the yaw
@@ -1551,7 +1560,23 @@ the repo can be made public without cleanup.
   from CI secrets.
 - No files from the development pipeline (state, reports, screenshots); they live outside
   the repo (ROADMAP.md).
-- Checked in CI by a privacy script and gitleaks (§4.7).
+- CI runs the repository checks and gitleaks (§4.7). The privacy check looks for home and
+  drive paths, network shares, private addresses, internal origins, email addresses and keys.
+  Local runs also check the current user and computer names. Use placeholder home names as
+  above and keep synthetic drive roots confined to the fixtures that need them.
+  - To check additional names or phrases, set `YAW_PRIVACY_DENYLIST` to the absolute path of a
+    UTF-8 file outside the repository. Put one literal per line. The check trims whitespace,
+    ignores blank lines and lines starting with `#`, and matches whole terms without regard
+    to case in filenames and text. An explicit list also applies in CI. An unreadable or
+    invalid list fails the check. Review unfamiliar names and machine details by hand.
+  - The image check inspects PNG chunks and each ICO frame, rejecting text and EXIF chunks,
+    malformed containers and unsupported raster formats. It does not review the pixels.
+  - The hygiene check verifies local Markdown file and directory links with exact case.
+    It skips anchors and external destinations. It also checks for unfinished work notes
+    and tests the ignore rules with Git against private and intentionally tracked examples.
+  - Before making the repository public, run `node scripts/check.mjs public-check` to check
+    current documentation, the license and package and app metadata. This step stays outside
+    `dev`, `gate`, CI and release builds until the public transition.
 
 ## 9. UI
 
@@ -1970,7 +1995,7 @@ v0.1 (M4).
 | 2026-11-12 | Windows 11 only for now; the core stays portable for later platforms. |
 | 2026-11-12 | Named YAW (Yet Another Wallpaper), replacing the working name, which was too close to the band "Bee Gees". Code uses `Yaw`. |
 | 2026-11-12 | YAW runs its own slideshow engine instead of Windows' built-in slideshow. |
-| 2026-11-12 | Stack: Rust core + Tauri 2 + SolidJS/TypeScript, following Zerus's desktop client. Replaces the earlier C#/WinUI 3 plan. |
+| 2026-11-12 | Chose a Rust core, Tauri 2 and SolidJS/TypeScript for a small tray app with a portable core. This replaces the earlier C#/WinUI 3 plan. |
 | 2026-11-12 | One process (tray + core); the settings window is created on demand and destroyed on close. |
 | 2026-11-12 | The webview gets no general permissions; everything goes through typed Rust commands. Strict Content Security Policy. |
 | 2026-11-12 | No heavy machinery: autostart through `tauri-plugin-autostart` is the only persistence mechanism. |

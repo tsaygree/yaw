@@ -13,11 +13,14 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { ARM64, checkOutputs, releaseEnv } from './check-artifacts.mjs';
 import { capture, isMain, ROOT } from './lib.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const CI = Boolean(process.env.CI);
-export const ARM64 = 'aarch64-pc-windows-msvc';
+
+export { ARM64 };
+
 const UI = join(ROOT, 'ui');
 
 // Tools installed with rustup or cargo install may not be on PATH in an already-open terminal.
@@ -44,6 +47,10 @@ function npm(args) {
 
 const node = (script, ...args) => ({ command: process.execPath, args: [join('scripts', script), ...args] });
 const cargo = (...args) => ({ command: 'cargo', args });
+const releaseBuild = (...target) => ({
+  ...cargo('build', '-p', 'yaw', '--release', '--locked', '--features', 'custom-protocol', ...target),
+  env: releaseEnv(process.env, ROOT, homedir()),
+});
 const crates = WINDOWS ? ['--workspace'] : ['-p', 'yaw-core', '-p', 'yaw-windows'];
 const has = (command, args) =>
   spawnSync(command, args, { env, windowsHide: true, stdio: 'ignore' }).status === 0;
@@ -61,15 +68,21 @@ function needsArm64() {
 
 export const STEPS = {
   guardrails: {
-    what: 'architecture, privacy, workflow, webview and installer rules, and the tests of these checks',
+    what: 'architecture, privacy, images, hygiene, workflows, webview, installer and their tests',
     run: () => [
       node('check-architecture.mjs'),
       node('check-privacy.mjs'),
+      node('check-images.mjs'),
+      node('check-hygiene.mjs'),
       node('check-workflows.mjs'),
       node('check-webview.mjs'),
       node('check-installer.mjs'),
       { command: process.execPath, args: ['--test', 'scripts/tests/*.test.mjs'] },
     ],
+  },
+  'public-check': {
+    what: 'check documentation and package metadata before making the repository public',
+    run: () => [node('check-public.mjs')],
   },
   'rust-format': { what: 'rustfmt', run: () => [cargo('fmt', '--all', '--check')] },
   'rust-lint': {
@@ -106,9 +119,11 @@ export const STEPS = {
   'app-build': {
     what: 'release build of yaw.exe with the UI embedded (needs ui-build first)',
     windowsOnly: true,
-    run: () => [cargo('build', '-p', 'yaw', '--release', '--locked', '--features', 'custom-protocol')],
+    output: 'app',
+    run: () => [releaseBuild()],
   },
   installer: {
+    output: 'installer',
     what: "Tauri's NSIS per-user installer from the release build (needs app-build first), and a check of its generated script",
     windowsOnly: true,
     run: () => [
@@ -123,21 +138,13 @@ export const STEPS = {
     what: 'ARM64 release build (needs ui-build and Visual Studio ARM64 C++ tools)',
     windowsOnly: true,
     needs: needsArm64,
-    run: () => [
-      cargo(
-        'build',
-        '-p',
-        'yaw',
-        '--release',
-        '--locked',
-        '--features',
-        'custom-protocol',
-        '--target',
-        ARM64,
-      ),
-    ],
+    output: 'app',
+    target: ARM64,
+    run: () => [releaseBuild('--target', ARM64)],
   },
   'installer-arm64': {
+    output: 'installer',
+    target: ARM64,
     what: 'ARM64 NSIS installer and generated-script architecture check (needs app-build-arm64)',
     windowsOnly: true,
     needs: needsArm64,
@@ -213,12 +220,12 @@ function runCommand(c) {
   }
   const r = spawnSync(c.command, c.args, {
     cwd: c.cwd ?? ROOT,
-    env,
+    env: { ...env, ...c.env },
     stdio: 'inherit',
     windowsHide: true,
     shell: c.shell ?? false,
   });
-  return { ok: r.status === 0, note: r.error ? r.error.message : '' };
+  return { ok: r.status === 0, note: r.error ? 'command could not start' : '' };
 }
 
 // GitHub Actions folds each step's output into a collapsible group.
@@ -239,8 +246,25 @@ function runStepCommands(name) {
     return CI
       ? { status: 'failed', note: `${missing} is not installed` }
       : { status: 'skipped', note: `${missing} is not installed` };
-  // Every command of a step runs, so one failing guardrail does not hide another.
-  const results = step.run().map(runCommand);
+  return executeStep(name);
+}
+
+export function executeStep(name, run = runCommand, check = checkOutputs) {
+  const step = STEPS[name];
+  if (step.output) {
+    if (step.output === 'installer') {
+      const input = check(ROOT, 'app', step.target);
+      if (input.length) return { status: 'failed', note: input.join('; ') };
+    }
+    for (const command of step.run()) {
+      const result = run(command);
+      if (!result.ok) return { status: 'failed', note: result.note };
+    }
+    const findings = check(ROOT, step.output, step.target);
+    return { status: findings.length ? 'failed' : 'passed', note: findings.join('; ') };
+  }
+  // Run independent checks even after a failure, so one guardrail does not hide another.
+  const results = step.run().map(run);
   const notes = results.map((r) => r.note).filter(Boolean);
   return { status: results.every((r) => r.ok) ? 'passed' : 'failed', note: notes.join('; ') };
 }

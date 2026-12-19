@@ -1,6 +1,7 @@
 [package]
 name = "yaw"
 description = "YAW: scheduled light/dark theme and wallpapers for Windows 11"
+license.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

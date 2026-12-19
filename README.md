@@ -113,4 +113,4 @@ settings, in `%LocalAppData%\Yaw\`.
 
 ## License
 
-Not chosen yet.
+YAW uses the [MIT License](LICENSE). Dependencies retain their own licenses.

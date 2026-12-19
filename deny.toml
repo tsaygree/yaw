@@ -12,7 +12,8 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# Permissive licenses only. Add one here with the reason in the PR that needs it.
+# Approved licenses include MPL-2.0, which applies copyleft at the file level.
+# Explain the reason for any addition in the PR that needs it.
 allow = [
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
@@ -30,8 +31,7 @@ allow = [
 confidence-threshold = 0.9
 # The list is the policy; a license nobody uses yet is fine.
 unused-allowed-license = "allow"
-# YAW's own crates have no license yet (DESIGN.md §13).
-private = { ignore = true }
+private = { ignore = false }
 
 [bans]
 multiple-versions = "allow"

@@ -1,6 +1,7 @@
 [package]
 name = "yaw-windows"
 description = "YAW's Windows layer: theme, wallpaper, folders and system events behind yaw-core's interfaces"
+license.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

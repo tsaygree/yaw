@@ -1,6 +1,7 @@
 [package]
 name = "yaw-core"
 description = "YAW's data model, rules and engine: pure Rust with no I/O, clock, threads or OS calls"
+license.workspace = true
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

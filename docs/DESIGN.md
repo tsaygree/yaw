@@ -1970,7 +1970,7 @@ v0.1 (M4).
 
 ## 13. Before a public release
 
-- Choose a license.
+- YAW uses the [MIT License](../LICENSE).
 - Choose the final app identifier (`app.yaw.desktop` in `tauri.conf.json` is a placeholder; it
   names YAW to Windows for notifications). It is also the name of the registry key YAW writes for
   its notifications (§4.4), so changing it leaves the old key behind on PCs that ran YAW.

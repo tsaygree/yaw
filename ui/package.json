@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "license": "MIT",
   "description": "YAW's settings window: SolidJS, TypeScript and Vite.",
+  "homepage": "https://github.com/tsaygree/yaw",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tsaygree/yaw.git",
+    "directory": "ui"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",

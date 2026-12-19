@@ -8,6 +8,8 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+repository = "https://github.com/tsaygree/yaw"
+homepage = "https://github.com/tsaygree/yaw"
 
 # Every crate opts in with `[lints] workspace = true` (scripts/check-architecture.mjs checks it).
 [workspace.lints.rust]

@@ -6,6 +6,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 # Implements yaw-core's interfaces. Never depends on Tauri: only the app shell (src-tauri) does
 # (scripts/check-architecture.mjs).

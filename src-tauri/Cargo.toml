@@ -6,6 +6,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 [features]
 # Production build: the UI is embedded in yaw.exe instead of loaded from the Vite dev server.

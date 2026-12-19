@@ -429,17 +429,19 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 └─ WebView2\            the settings window's browser engine folder
 ```
 
-- **One folder.** Outside it, YAW writes only two per-user entries: the start-with-Windows entry, the
-  value `YAW` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, holding the quoted path of
-  `yaw.exe`; and YAW's notification identity, the key `HKCU\Software\Classes\AppUserModelId\<identifier>`
-  with `DisplayName` "YAW" and `IconUri`, the path of `icon.png` (§9.4). A YAW outside Cargo's target
-  folder writes the key again at every start. The installer keeps two per-user keys of its own, neither
+- **One folder.** Outside it, YAW writes only two per-user entries. To start with Windows, it stores the
+  quoted path of `yaw.exe` in the value `YAW` in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+  For notifications, it registers `HKCU\Software\Classes\AppUserModelId\io.github.tsaygree.yaw-desktop`
+  with `DisplayName` "YAW" and `IconUri` pointing to `icon.png` (§9.4). YAW writes this key at every
+  start except when run from Cargo's `target\debug` or `target\release` folder, where it uses
+  PowerShell's identity. The installer keeps two per-user keys of its own, neither
   holding settings: the Settings > Apps entry `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\YAW`,
   and `HKCU\Software\YAW\YAW`, whose default value is the install folder and whose `Installer Language` is
   the language chosen; the next install reads it to offer the same folder and language.
 - **Installed program.** The installer's default folder is `%LocalAppData%\YAW`, the same folder (Windows
   ignores case); the user can choose another one.
-- **Uninstall.** When not in update mode, the uninstaller removes the `Run` value and the identity key. It
+- **Uninstall.** In update mode, YAW's uninstall hook skips cleanup. Otherwise it removes the `Run`
+  value and the notification identity key of the build being uninstalled, even if settings are kept. It
   removes the folder only when "Delete the application data" is ticked on its confirm page, because an
   upgrade through Tauri's "Uninstall before installing" runs the old uninstaller too, and the settings must
   survive it. A command-line uninstall (`/S`, `/P`) shows no page and keeps the folder, unless it is given
@@ -451,6 +453,11 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   `HKCU\Software\YAW\YAW` only when the box is ticked and not in update mode: an uninstall that keeps the
   settings keeps this key too, so the next install, like an upgrade, offers the folder chosen before. YAW's
   hook leaves the key to the installer.
+- **Switching from a pre-release build.** Quit the old build before starting one with a different
+  identifier. Single-instance handover uses the identifier, and both builds share the settings folder.
+  Replacing the old build in place can leave its separate notification key behind. If the old build
+  included the cleanup hook, uninstalling it normally before switching can remove that key. The new
+  build neither migrates nor deletes another identifier's key.
 - **Start with Windows:** once both files are read, the engine sets the entry whenever `startWithWindows`
   differs from what it last set successfully in this run. So every start registers YAW again (a moved
   `yaw.exe` is found) or removes the entry, and the toggle or a hand edit takes effect with the next message.
@@ -1971,11 +1978,6 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - YAW uses the [MIT License](../LICENSE).
-- Choose the final app identifier (`app.yaw.desktop` in `tauri.conf.json` is a placeholder; it
-  names YAW to Windows for notifications). It is also the name of the registry key YAW writes for
-  its notifications (§4.4), so changing it leaves the old key behind on PCs that ran YAW.
-- Re-check the name for conflicts. As of 2026-11-12 there's no winget package or known
-  Windows app named YAW; the nearest is YAWD (Yet Another Wallpaper Downloader).
 - Code-sign releases so SmartScreen doesn't block them.
 - Choose distribution: GitHub Releases, winget, or Microsoft Store.
 - Review the repo history against §8.
@@ -2089,3 +2091,4 @@ v0.1 (M4).
 | 2026-11-29 | While no connected display uses a theme's shared settings, the column's rows are locked, not only dimmed: no clicks, no focus, no drag, no list opens, no hover feedback; screen readers read them as unavailable, and they fade once, as before. There is no way to unlock them: a display connected later shows the shared settings until the user changes them (the rows unlock as soon as a connected display uses them) or customizes it. The column's problems show above locked rows, so an action stays usable. Dimmed rows no longer brighten on hover or while a list is open (no list opens). The maintainer chose this over an "Edit anyway" switch and over a summary line with Change. Color chips now carry an explicit draggable="true", so dragging reorders them as §9.2 describes: the bare attribute they had never enabled dragging. |
 | 2026-12-03 | Dependabot skips solid-js major versions: the npm entry has an ignore rule for `version-update:semver-major` of solid-js, because vite-plugin-solid accepts only Solid 1, so a Solid 2 proposal made the whole grouped npm update fail to install. Minor and patch updates of solid-js still come. Security updates are not held back: Dependabot applies an ignore rule's update types to version updates only, and the rule names no versions. The rule goes when vite-plugin-solid supports Solid 2. |
 | 2026-12-05 | Tauri 2.13 (crate, build, API and CLI together). Its NSIS template moves the uninstaller's confirm page, with the "Delete the application data" checkbox, into include files next to the generated script, so the generated-script check reads the script with the files it includes; it also checks that `/DELETEAPPDATA` appears only as the uninstaller's own option. Tauri's uninstaller now takes `/DELETEAPPDATA` as the box ticked; YAW's hook follows the box, so the flag deletes YAW's folder too, and an upgrade never passes it. tauri-build 2.8 links Tauri's app manifest into the test programs, so YAW's build script no longer embeds its own: two manifests don't link. |
+| 2026-12-19 | Use `io.github.tsaygree.yaw-desktop` to tie the Windows notification identity and single-instance handover to this project's desktop app (§4.4). Keep YAW (Yet Another Wallpaper) because searches for both names found no exact match for a Windows wallpaper app in the results reviewed. Public GitHub results included unrelated `yaw` projects and YAWM (Yet Another Wallpaper Manager for Linux and Windows). WinGet found only unrelated substring matches. Microsoft Store searches in the configured market found neither name. On crates.io, `yaw` is a YAML editor. YAW's crates remain unpublished. |

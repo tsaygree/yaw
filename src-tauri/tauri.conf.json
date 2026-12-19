@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "YAW",
-  "identifier": "app.yaw.desktop",
+  "identifier": "io.github.tsaygree.yaw-desktop",
   "build": {
     "devUrl": "http://localhost:1420",
     "frontendDist": "../ui/dist"
@@ -19,6 +19,8 @@
     "active": true,
     "targets": ["nsis"],
     "publisher": "YAW",
+    "homepage": "https://github.com/tsaygree/yaw",
+    "shortDescription": "YAW: scheduled light/dark theme and wallpapers for Windows 11",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "windows": {
       "webviewInstallMode": { "type": "skip" },

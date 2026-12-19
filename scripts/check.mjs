@@ -51,6 +51,19 @@ const releaseBuild = (...target) => ({
   ...cargo('build', '-p', 'yaw', '--release', '--locked', '--features', 'custom-protocol', ...target),
   env: releaseEnv(process.env, ROOT, homedir()),
 });
+// Tauri's bundle-type patch would change the app after verification and invalidate its signature.
+const bundleNsis = (...target) => ({
+  ...uiTool('@tauri-apps/cli', 'tauri', [
+    'bundle',
+    '--bundles',
+    'nsis',
+    '--no-sign',
+    '--no-binary-patching',
+    '--ci',
+    ...target,
+  ]),
+  cwd: ROOT,
+});
 const crates = WINDOWS ? ['--workspace'] : ['-p', 'yaw-core', '-p', 'yaw-windows'];
 const has = (command, args) =>
   spawnSync(command, args, { env, windowsHide: true, stdio: 'ignore' }).status === 0;
@@ -83,6 +96,10 @@ export const STEPS = {
   'public-check': {
     what: 'check documentation and package metadata before making the repository public',
     run: () => [node('check-public.mjs')],
+  },
+  'verify-signatures': {
+    what: 'verify Windows signatures on both apps and both installers against the approved certificate',
+    run: () => [node('check-signatures.mjs')],
   },
   'rust-format': { what: 'rustfmt', run: () => [cargo('fmt', '--all', '--check')] },
   'rust-lint': {
@@ -126,13 +143,7 @@ export const STEPS = {
     output: 'installer',
     what: "Tauri's NSIS per-user installer from the release build (needs app-build first), and a check of its generated script",
     windowsOnly: true,
-    run: () => [
-      {
-        ...uiTool('@tauri-apps/cli', 'tauri', ['bundle', '--bundles', 'nsis', '--no-sign', '--ci']),
-        cwd: ROOT,
-      },
-      node('check-installer.mjs', '--rendered'),
-    ],
+    run: () => [bundleNsis(), node('check-installer.mjs', '--rendered')],
   },
   'app-build-arm64': {
     what: 'ARM64 release build (needs ui-build and Visual Studio ARM64 C++ tools)',
@@ -148,21 +159,7 @@ export const STEPS = {
     what: 'ARM64 NSIS installer and generated-script architecture check (needs app-build-arm64)',
     windowsOnly: true,
     needs: needsArm64,
-    run: () => [
-      {
-        ...uiTool('@tauri-apps/cli', 'tauri', [
-          'bundle',
-          '--bundles',
-          'nsis',
-          '--no-sign',
-          '--ci',
-          '--target',
-          ARM64,
-        ]),
-        cwd: ROOT,
-      },
-      node('check-installer.mjs', '--rendered', '--target', ARM64),
-    ],
+    run: () => [bundleNsis('--target', ARM64), node('check-installer.mjs', '--rendered', '--target', ARM64)],
   },
   'npm-audit': {
     what: 'npm audit of the UI packages',

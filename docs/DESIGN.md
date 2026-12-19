@@ -660,20 +660,17 @@ YAW writes no logs. A problem is state, not a log line.
   prompt), no download (WebView2 comes with Windows 11), no updater, no service, no scheduled task.
   The app manifest is `asInvoker`. Single instance is per user session: a second start hands
   over to the running YAW and exits before it starts a tray icon or an engine; the running YAW
-  opens or focuses its settings window. Code signing comes with the public release (§13).
+  opens or focuses its settings window. Public releases require code signing (§13).
 - **Supply chain:** committed lockfiles used as is (`--locked`, `npm ci`); cargo-deny
   (advisories, licenses, bans, crates.io only); npm audit; a short npm list (solid-js,
   @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome, and the Tauri CLI
   `@tauri-apps/cli`, build only: it packages the installer), and a new dependency
-  needs a stated reason in its PR; GitHub Actions pinned to exact commits with read-only
-  permissions and no secrets in any workflow; only `release.yml` may grant job-level
-  `contents: write`, to its tag-only draft job, which checks out no code. Release builds use
-  no caches. The repository-format workflow checker accepts only a restricted block-YAML subset;
-  unsupported structural syntax is a finding, and actionlint checks GitHub syntax. It checks decoded
-  scalar values, rejects every secrets-context reference (including whole-context expressions and
-  implicit `if` expressions), and distinguishes expression code from quoted string literals. The
-  writing job is limited to pinned remote actions and run steps, with no reusable workflow, container,
-  service or local action; its permissions are checked regardless of key order. These format and
+  needs a stated reason in its PR. GitHub Actions are pinned to exact commits. All workflows
+  require read-only permissions at every scope and forbid secrets. Release builds use no caches.
+  The repository-format workflow checker accepts only a restricted block-YAML subset and flags
+  unsupported structural syntax. It checks decoded scalar values, rejects every secrets-context
+  reference (including whole-context expressions and implicit `if` expressions), and distinguishes
+  expression code from quoted string literals. Actionlint checks GitHub syntax. These format and
   permission checks do not establish that a remote action is safe or sandbox arbitrary run commands.
   Gitleaks and a privacy script check repository content; Dependabot runs monthly, grouped.
   It skips solid-js major versions until vite-plugin-solid supports Solid 2: the plugin accepts only
@@ -721,7 +718,9 @@ PNG screenshots made with synthetic data. Review the visible content as well as 
 | Repository privacy and hygiene | Privacy, image metadata, local Markdown links, work notes and Git ignore rules (§8) | Every cycle, CI |
 | Secrets in Git history | gitleaks | Release gate, CI |
 | No local build paths in release files | Remap compiler paths and scan the app and NSIS installers | Windows CI (x64), release builds (x64 and ARM64) |
-| Actions pinned to exact commits; restricted YAML subset; read-only root permissions; no secrets context; only release job contents writes; writing job limited to pinned remote actions and run steps, no checkout or release caches | Repository-format workflow checker over decoded values, quote-aware expressions, keys, permissions, triggers and every `uses:`; actionlint checks GitHub syntax | CI |
+| Pinned actions, restricted YAML, read-only permissions at every scope, no secrets or release caches | Workflow checker over decoded values, expressions, keys, permissions, triggers and every `uses:`. Actionlint checks GitHub syntax | CI |
+| Tag pushes stop before building. Only private manual runs upload unsigned previews | Tests of the Release job, step order, commands and conditions | Every cycle, CI |
+| Public releases require timestamped signatures from the approved certificate on both apps and both installers | `verify-signatures` runs Windows SDK SignTool and rejects warnings | Explicit Windows check outside `dev`, `gate` and workflows |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
 | The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script and the files it includes | Every cycle (guardrails); release gate (installer build) |
 
@@ -734,17 +733,25 @@ are in [ROADMAP.md](ROADMAP.md). Both the release gate and Windows CI build and 
 The two release builds remap the checkout, home and Cargo cache paths to stable virtual paths
 in Rust compiler output. Each build checks `yaw.exe`. Each installer step checks that same app
 before bundling and every matching `*-setup.exe` after the generated NSIS script passes its
-checks. The scanner looks for local paths in raw UTF-8 and UTF-16LE strings, including paths to
-debug symbols. It cannot inspect compressed payloads, which is why it checks the app separately.
+checks. Both use `tauri bundle --no-sign --no-binary-patching` to leave the app bytes intact.
+YAW uses only NSIS and has no updater. The scanner looks for local paths in raw UTF-8 and
+UTF-16LE strings, including paths to debug symbols. It cannot inspect compressed payloads,
+which is why it checks the app separately.
 
-The release workflow builds x64 and ARM64 installers on Windows. A version tag starts a draft
-release containing both installers, after checking that the stable tag equals `v` plus the yaw
-package version and that the commit belongs to `origin/main`. Its separate writing job downloads
-only this run's artifacts and creates a draft for maintainer review. A manual run builds workflow
-artifacts only. Agents never push version tags. Local `app-build-arm64` and `installer-arm64`
-steps are outside both `dev` and `gate`; they need the Rust ARM64 target and Visual Studio ARM64
-C++ tools. ARM64 runtime validation needs an ARM64 PC. Builds are unsigned until code signing
-for the public release; Windows may warn or block them, including Smart App Control when enabled.
+The Release workflow checks that a matching tag is stable, equals `v` plus the yaw package
+version and points to a commit on `origin/main`. Even a valid tag fails immediately afterwards,
+before installing UI dependencies, building or uploading. There is no draft job. Do not tag a
+release until signing is enabled. Agents never push version tags.
+
+Manual runs build unsigned x64 and ARM64 installers on Windows. Only a dispatch from a private
+repository uploads the previews, retained for seven days. Windows may warn or block them,
+including Smart App Control when enabled. Local `app-build-arm64` and `installer-arm64` steps
+are outside both `dev` and `gate`. They need the Rust ARM64 target and Visual Studio ARM64 C++
+tools. ARM64 runtime validation needs an ARM64 PC.
+
+The [release policy](RELEASING.md) describes the independent signer thumbprint and four files
+required by `node scripts/check.mjs verify-signatures`. Missing prerequisites or unsigned
+previews fail this check. It never signs files or authorizes publication.
 
 ### 4.8 Repository layout
 
@@ -1563,8 +1570,9 @@ the repo can be made public without cleanup.
 - Never commit `config.json`, `state.json`, IDE user files or build output (`.gitignore`).
 - Test data is either generated during the test or small synthetic files. The mockup's
   sample pictures are drawn in code.
-- No signing certificates or keys in the repo. Any signing credentials belong only in
-  protected release CI. The current workflow rules (§4.6) still forbid secrets.
+- Keep signing certificates and keys outside the repo. No workflow has signing access,
+  secrets or write permission (§4.6). Supply the approved thumbprint only to the verification
+  process. The check reports fixed failure categories without paths or certificate data.
 - No files from the development pipeline (state, reports, screenshots); they live outside
   the repo (ROADMAP.md).
 - CI runs the repository checks and gitleaks (§4.7). The privacy check looks for home and
@@ -1584,6 +1592,8 @@ the repo can be made public without cleanup.
   - Before making the repository public, run `node scripts/check.mjs public-check` to check
     current documentation, the license and package and app metadata. This step stays outside
     `dev`, `gate`, CI and release builds until the public transition.
+    Drain private workflow runs, prevent reruns of old revisions and remove or expire preview
+    artifacts before changing visibility. Review old drafts too.
 
 ## 9. UI
 
@@ -1978,8 +1988,11 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - YAW uses the [MIT License](../LICENSE).
-- Sign and timestamp the app and installers for both architectures. SmartScreen may
-  still warn about new downloads.
+- Bundle third-party notices and provide access to the corresponding source for covered
+  MPL components before distributing binaries.
+- Approve a signing provider and protected release process. Sign, timestamp and verify the
+  app and installer for both architectures. Check the installed apps against the signed inputs
+  and assess the uninstaller. SmartScreen may still warn about new downloads.
 - Publish through GitHub Releases following the [release policy](RELEASING.md).
   Update discovery stays outside YAW (§8).
 - Review the repo history against §8.
@@ -2094,3 +2107,4 @@ v0.1 (M4).
 | 2026-12-03 | Dependabot skips solid-js major versions: the npm entry has an ignore rule for `version-update:semver-major` of solid-js, because vite-plugin-solid accepts only Solid 1, so a Solid 2 proposal made the whole grouped npm update fail to install. Minor and patch updates of solid-js still come. Security updates are not held back: Dependabot applies an ignore rule's update types to version updates only, and the rule names no versions. The rule goes when vite-plugin-solid supports Solid 2. |
 | 2026-12-05 | Tauri 2.13 (crate, build, API and CLI together). Its NSIS template moves the uninstaller's confirm page, with the "Delete the application data" checkbox, into include files next to the generated script, so the generated-script check reads the script with the files it includes; it also checks that `/DELETEAPPDATA` appears only as the uninstaller's own option. Tauri's uninstaller now takes `/DELETEAPPDATA` as the box ticked; YAW's hook follows the box, so the flag deletes YAW's folder too, and an upgrade never passes it. tauri-build 2.8 links Tauri's app manifest into the test programs, so YAW's build script no longer embeds its own: two manifests don't link. |
 | 2026-12-19 | Use `io.github.tsaygree.yaw-desktop` to tie the Windows notification identity and single-instance handover to this project's desktop app (§4.4). Keep YAW (Yet Another Wallpaper) because searches for both names found no exact match for a Windows wallpaper app in the results reviewed. Public GitHub results included unrelated `yaw` projects and YAWM (Yet Another Wallpaper Manager for Linux and Windows). WinGet found only unrelated substring matches. Microsoft Store searches in the configured market found neither name. On crates.io, `yaw` is a YAML editor. YAW's crates remain unpublished. |
+| 2026-12-19 | Block release tags after validation and remove the draft job until protected signing is ready. Keep all workflows read-only and free of secrets. Allow seven-day unsigned previews only on private manual runs. Preserve both app binaries during NSIS bundling and offer a standalone check of all four signatures against one approved certificate. |

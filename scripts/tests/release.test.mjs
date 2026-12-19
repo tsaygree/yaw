@@ -72,6 +72,7 @@ const checkSteps = (run) =>
     .filter(Boolean)
     .slice(2);
 const usesOf = (step) => (has(step, 'uses') ? value(step, 'uses') : '');
+const condOf = (step) => value(step, 'if').replace(/^\$\{\{\s*(.*?)\s*\}\}$/, '$1');
 
 test('release version comes only from the yaw package', async () => {
   const { versionOf } = await import('../check-release.mjs');
@@ -156,24 +157,49 @@ test('release CLI reports invalid usage without a stack trace', async () => {
   }
 });
 
-test('release workflow builds both installers before a tag-only draft job', () => {
+test('release blocks tag pushes and uploads unsigned previews only on private dispatch', () => {
   const text = readWorkflow('release.yml');
   const root = meaningful(text);
+  const jobs = block(root, 'jobs');
+  assert.deepEqual(keys(jobs), ['build'], 'only the read-only build job');
 
-  // Triggers: a stable version tag, or a manual run.
+  // Triggers: stable version tags and an empty manual dispatch only.
   const on = block(root, 'on');
   assert.deepEqual(keys(on).sort(), ['push', 'workflow_dispatch']);
+  const dispatch = entry(on, 'workflow_dispatch');
+  assert.equal(scalar(dispatch.value), '', 'empty workflow_dispatch value');
+  assert.deepEqual(dispatch.body, [], 'empty workflow_dispatch has no inputs');
   const push = block(on, 'push');
   assert.deepEqual(keys(push), ['tags']);
-  const tags = [entry(push, 'tags').value, ...block(push, 'tags')].join(' ');
-  assert.ok(tags.includes('v[0-9]+.[0-9]+.[0-9]+'), `tags filter: ${tags}`);
-  assert.deepEqual(map(block(root, 'permissions')), { contents: 'read' });
+  const tagsEntry = entry(push, 'tags');
+  const tagPatterns = tagsEntry.body.length
+    ? items(tagsEntry.body).map((it) => scalar(it[0]))
+    : scalar(tagsEntry.value)
+        .replace(/^\[(.*)\]$/, '$1')
+        .split(',')
+        .map((s) => scalar(s))
+        .filter(Boolean);
+  assert.deepEqual(tagPatterns, ['v[0-9]+.[0-9]+.[0-9]+'], 'exact stable tag pattern');
 
-  // The build job: both installers from one matrix.
-  const jobs = block(root, 'jobs');
+  // Read-only root permissions and preserved concurrency.
+  assert.deepEqual(map(block(root, 'permissions')), { contents: 'read' });
+  assert.deepEqual(map(block(root, 'concurrency')), {
+    group: `release-${E('github.ref')}`,
+    'cancel-in-progress': 'false',
+  });
+  const rootEnv = map(block(root, 'env'));
+  assert.deepEqual(rootEnv, { CARGO_TERM_COLOR: 'always', CARGO_INCREMENTAL: '0' });
+
+  // Single Windows build job with no job-level bypass, permissions override, or approval environment.
   const build = block(jobs, 'build');
   assert.equal(value(build, 'runs-on'), 'windows-2025');
-  const rows = items(block(build, 'strategy', 'matrix', 'include')).map(map);
+  assert.equal(value(build, 'timeout-minutes'), '60');
+  for (const forbidden of ['if', 'permissions', 'environment', 'continue-on-error', 'uses', 'secrets']) {
+    assert.ok(!has(build, forbidden), `build job must not define ${forbidden}`);
+  }
+  const strategy = block(build, 'strategy');
+  assert.equal(value(strategy, 'fail-fast'), 'false');
+  const rows = items(block(strategy, 'matrix', 'include')).map(map);
   assert.deepEqual(
     rows.find((r) => r.arch === 'x64'),
     { arch: 'x64', build: 'app-build', installer: 'installer', out: 'target/release/bundle/nsis' },
@@ -189,91 +215,106 @@ test('release workflow builds both installers before a tag-only draft job', () =
   );
   assert.equal(rows.length, 2);
 
+  // Exactly the nine ordered steps.
   const steps = items(block(build, 'steps'));
-  const runs = steps.map((s) => runOf(s) ?? '');
-  assert.ok(
-    runs.some((r) => r.includes('rustup target add aarch64-pc-windows-msvc')),
-    'the ARM64 Rust target is installed',
-  );
-  const checkout = steps.find((s) => /^actions\/checkout@[0-9a-f]{40}$/.test(usesOf(s).split(' ')[0]));
-  assert.ok(checkout, 'a pinned checkout');
-  const checkoutWith = map(block(checkout, 'with'));
-  assert.equal(checkoutWith['fetch-depth'], '0');
-  assert.equal(checkoutWith['persist-credentials'], 'false');
-  const node = steps.find((s) => /^actions\/setup-node@[0-9a-f]{40}$/.test(usesOf(s).split(' ')[0]));
-  assert.ok(node, 'a pinned setup-node');
-  assert.equal(value(block(node, 'with'), 'node-version'), '24');
-  assert.ok(!has(block(node, 'with'), 'cache'), 'setup-node without a cache');
-  for (const line of root) {
-    assert.doesNotMatch(line, /actions\/cache|rust-cache|^\s*cache(-dependency-path)?:/i, 'no cache');
+  assert.equal(steps.length, 9, 'build job has exactly nine steps');
+  for (const [i, step] of steps.entries()) {
+    for (const forbidden of ['continue-on-error', 'permissions', 'secrets']) {
+      assert.ok(!has(step, forbidden), `step ${i + 1} must not define ${forbidden}`);
+    }
+    assert.ok(!(has(step, 'uses') && has(step, 'run')), `step ${i + 1} cannot mix uses and run`);
+    if (has(step, 'if')) {
+      assert.doesNotMatch(
+        condOf(step),
+        /\b(?:always|failure|cancelled|success)\s*\(/i,
+        `step ${i + 1} has no status check override`,
+      );
+    }
   }
 
-  // The tag is checked before anything is installed or built, through the environment.
-  const verify = runs.findIndex((r) => /check-release\.mjs/.test(r));
-  const install = runs.indexOf('node scripts/check.mjs ui-install');
-  const make = runs.findIndex((r) => r.startsWith('node scripts/check.mjs') && r.includes('matrix.build'));
-  const upload = steps.findIndex((s) =>
-    /^actions\/upload-artifact@[0-9a-f]{40}$/.test(usesOf(s).split(' ')[0]),
-  );
-  assert.ok(verify >= 0 && install >= 0 && make >= 0 && upload >= 0, `steps: ${runs.join(' | ')}`);
-  assert.ok(verify < install && install < make && make < upload, 'check-release, ui-install, build, upload');
-  const tagStep = steps[verify];
-  assert.match(value(tagStep, 'if'), /^github\.event_name == 'push'$/);
-  assert.deepEqual(map(block(tagStep, 'env')), { TAG: E('github.ref_name') });
-  assert.equal(runs[verify], 'node scripts/check-release.mjs --tag "$env:TAG"');
+  // 1. Pinned checkout with full history and credentials disabled.
+  assert.match(usesOf(steps[0]), /^actions\/checkout@[0-9a-f]{40}$/, 'step 1 is pinned checkout');
+  assert.ok(!has(steps[0], 'if') && !has(steps[0], 'env'), 'step 1 has no guard or env');
+  assert.deepEqual(map(block(steps[0], 'with')), {
+    'fetch-depth': '0',
+    'persist-credentials': 'false',
+  });
 
-  assert.deepEqual(checkSteps(runs[make]), [
+  // 2. Pinned setup-node 24 without cache.
+  assert.match(usesOf(steps[1]), /^actions\/setup-node@[0-9a-f]{40}$/, 'step 2 is pinned setup-node');
+  assert.ok(!has(steps[1], 'if') && !has(steps[1], 'env'), 'step 2 has no guard or env');
+  assert.deepEqual(map(block(steps[1], 'with')), { 'node-version': '24' });
+
+  // 3. Rust toolchain install.
+  assert.ok(!has(steps[2], 'uses') && !has(steps[2], 'if') && !has(steps[2], 'env'), 'step 3 is plain run');
+  assert.equal(runOf(steps[2]), 'rustup toolchain install');
+
+  // 4. ARM64 target install only for arm64.
+  assert.ok(!has(steps[3], 'uses') && !has(steps[3], 'env'), 'step 4 is conditional run');
+  assert.equal(condOf(steps[3]), "matrix.arch == 'arm64'");
+  assert.equal(runOf(steps[3]), 'rustup target add aarch64-pc-windows-msvc');
+
+  // 5. Push-only tag and main ancestry validation.
+  assert.ok(!has(steps[4], 'uses') && !has(steps[4], 'with'), 'step 5 is validation run');
+  assert.equal(condOf(steps[4]), "github.event_name == 'push'");
+  assert.deepEqual(map(block(steps[4], 'env')), { TAG: E('github.ref_name') });
+  assert.equal(runOf(steps[4]), 'node scripts/check-release.mjs --tag "$env:TAG"');
+
+  // 6. Named literal blocker immediately after validation on tag push.
+  assert.ok(has(steps[5], 'name') && value(steps[5], 'name').length > 0, 'step 6 is named');
+  assert.ok(!has(steps[5], 'uses') && !has(steps[5], 'env') && !has(steps[5], 'with'), 'step 6 is fixed run');
+  assert.equal(condOf(steps[5]), "github.event_name == 'push'");
+  assert.equal(value(steps[5], 'shell'), 'pwsh');
+  assert.equal(runOf(steps[5]), "throw 'Public releases are blocked until code signing is configured.'");
+
+  // 7. Unconditional UI dependency install.
+  assert.ok(!has(steps[6], 'uses') && !has(steps[6], 'if') && !has(steps[6], 'env'), 'step 7 is plain run');
+  assert.equal(runOf(steps[6]), 'node scripts/check.mjs ui-install');
+
+  // 8. Unconditional guardrails, UI build, target build, target installer, clean-tree.
+  assert.ok(!has(steps[7], 'uses') && !has(steps[7], 'if') && !has(steps[7], 'env'), 'step 8 is plain run');
+  assert.equal(
+    scalar(runOf(steps[7])),
+    `node scripts/check.mjs guardrails ui-build ${E('matrix.build')} ${E('matrix.installer')} clean-tree`,
+  );
+  assert.deepEqual(checkSteps(runOf(steps[7])), [
     'guardrails',
     'ui-build',
     'matrix.build',
     'matrix.installer',
     'clean-tree',
   ]);
-  const uploadWith = map(block(steps[upload], 'with'));
-  assert.equal(uploadWith.name, `installer-${E('matrix.arch')}`);
-  assert.equal(uploadWith.path, `${E('matrix.out')}/*-setup.exe`);
-  assert.equal(uploadWith['if-no-files-found'], 'error');
 
-  // The draft job: tags only, contents write, no repository code.
-  const release = block(jobs, 'release');
-  assert.equal(value(release, 'needs'), 'build');
-  assert.equal(
-    value(release, 'if').replace(/^\$\{\{\s*(.*?)\s*\}\}$/, '$1'),
-    "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
+  // 9. Sole upload: private workflow_dispatch only, unsigned-preview name, 7-day retention.
+  assert.match(
+    usesOf(steps[8]),
+    /^actions\/upload-artifact@[0-9a-f]{40}$/,
+    'step 9 is pinned upload-artifact',
   );
-  assert.match(value(release, 'runs-on'), /^ubuntu-/);
-  assert.deepEqual(map(block(release, 'permissions')), { contents: 'write' });
-  const releaseSteps = items(block(release, 'steps'));
-  for (const step of releaseSteps) {
-    assert.doesNotMatch(usesOf(step), /checkout/i, 'the writing job checks out no code');
-  }
-  const downloads = releaseSteps.filter((s) => usesOf(s) !== '');
-  assert.equal(downloads.length, 1, 'one action in the writing job');
-  assert.match(usesOf(downloads[0]), /^actions\/download-artifact@[0-9a-f]{40}\b/);
-  const download = map(block(downloads[0], 'with'));
-  assert.equal(download.pattern, 'installer-*');
-  assert.equal(download['merge-multiple'], 'true');
-  assert.equal(download.path, 'dist');
-  assert.equal(download['digest-mismatch'], 'error');
-  for (const input of ['repository', 'run-id', 'github-token']) {
-    assert.ok(!(input in download), `the download stays in this run: no ${input}`);
-  }
+  assert.ok(!has(steps[8], 'env'), 'step 9 has no env');
+  assert.equal(
+    condOf(steps[8]),
+    "github.event_name == 'workflow_dispatch' && github.event.repository.private == true",
+  );
+  assert.deepEqual(map(block(steps[8], 'with')), {
+    name: `unsigned-preview-${E('matrix.arch')}`,
+    path: `${E('matrix.out')}/*-setup.exe`,
+    'if-no-files-found': 'error',
+    'retention-days': '7',
+  });
 
-  const draft = releaseSteps.find((s) => (runOf(s) ?? '').includes('gh release create'));
-  assert.ok(draft, 'a gh release create step');
-  const draftEnv = map(block(draft, 'env'));
-  assert.equal(draftEnv.GH_TOKEN, E('github.token'));
-  assert.equal(draftEnv.GH_REPO, E('github.repository'));
-  assert.equal(draftEnv.TAG, E('github.ref_name'));
-  const script = runOf(draft);
-  assert.ok(script.includes('dist/YAW_*_x64-setup.exe'), 'the x64 installer pattern');
-  assert.ok(script.includes('dist/YAW_*_arm64-setup.exe'), 'the arm64 installer pattern');
-  assert.match(script, /\$\{#x64\[@\]\}"?\s+-eq\s+1/);
-  assert.match(script, /\$\{#arm64\[@\]\}"?\s+-eq\s+1/);
-  assert.match(script, /--draft\b/);
-  assert.match(script, /--verify-tag\b/);
-  assert.equal(text.match(/gh release create/g)?.length, 1, 'one gh release create');
-  assert.doesNotMatch(text, /gh release (edit|upload|delete)\b|--draft[= ]false|gh api\b/);
+  // Non-comment workflow body must contain no caches, tokens, gh commands, downloads, or signing tools.
+  for (const line of root) {
+    assert.doesNotMatch(line, /actions\/cache|rust-cache|^\s*cache(-dependency-path)?:/i, 'no cache');
+    assert.doesNotMatch(line, /actions\/download-artifact/i, 'no download-artifact');
+    assert.doesNotMatch(line, /\bgh\s+(?:release|api)\b/i, 'no gh release or api command');
+    assert.doesNotMatch(line, /\b(?:GH_TOKEN|GITHUB_TOKEN|github\.token)\b/i, 'no token mapping');
+    assert.doesNotMatch(
+      line,
+      /\b(?:signtool|signpath|azure-artifact-signing|codesign)\b/i,
+      'no signing invocation',
+    );
+  }
 });
 
 test('release workflow passes the workflow policy', async () => {

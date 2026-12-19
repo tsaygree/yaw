@@ -39,11 +39,12 @@ const E = (expr) => `$\{{ ${expr} }}`;
 const PIN = (action) => `${action}@${SHA} # v1.0.0`;
 
 // A valid release workflow: tags and manual triggers, read-only root, a read-only build job with a checkout,
-// and a separate job that may write contents and runs no repository code.
+// and a second read-only job retained as a swap anchor for syntax, cache, secret, and permission tests.
 const ON = ['on:', '  push:', '    tags: ["v[0-9]+.[0-9]+.[0-9]+"]', '  workflow_dispatch:'];
 const ON_TEXT = `${ON.join('\n')}\n`;
 const ROOT_PERMS = '\npermissions:\n  contents: read\n';
-const JOB_PERMS = '    permissions:\n      contents: write\n';
+const JOB_PERMS = '    permissions:\n      contents: read\n';
+const JOB_WRITE = '    permissions:\n      contents: write\n';
 const BUILD_RUN = '      - run: node scripts/check.mjs installer\n';
 const DOWNLOAD = `      - uses: ${PIN('actions/download-artifact')}\n`;
 const DRAFT_RUN = '          gh release create "$TAG" dist/app.exe --draft\n';
@@ -64,7 +65,7 @@ const V = [
   '    needs: build',
   '    runs-on: ubuntu-24.04',
   '    permissions:',
-  '      contents: write',
+  '      contents: read',
   '    steps:',
   `      - uses: ${PIN('actions/download-artifact')}`,
   '        with:',
@@ -91,11 +92,13 @@ function flagged(findings, re, what) {
   );
 }
 
-test('release is the only workflow permitted to write', async () => {
-  const { WRITE_ALLOWED, checkWorkflow } = await import('../check-workflows.mjs');
-  assert.deepEqual(WRITE_ALLOWED, ['release.yml']);
+test('no workflow may grant a release job contents write', async () => {
+  const { checkWorkflow } = await import('../check-workflows.mjs');
   assert.deepEqual(checkWorkflow('release.yml', V), []);
-  flagged(checkWorkflow('deploy.yml', V), /write/i, 'the release fixture under another name');
+  const writer = swap(V, JOB_PERMS, JOB_WRITE);
+  flagged(checkWorkflow('release.yml', writer), /write/i, 'isolated release writer');
+  flagged(checkWorkflow('deploy.yml', writer), /write/i, 'deploy.yml writer');
+  flagged(checkWorkflow('ci.yml', writer), /write/i, 'ci.yml writer');
 });
 
 test('release workflows keep root permissions read-only and reject secrets', async () => {
@@ -154,43 +157,98 @@ test('release triggers require filtered tags or a manual dispatch', async () => 
   flagged(checkWorkflow('release.yml', swap(V, ON_TEXT, '')), /trigger/i, 'no on: key');
 });
 
-test('release write grants are contents-only job permissions', async () => {
+test('release rejects inline quoted and mixed write grants', async () => {
   const { checkWorkflow } = await import('../check-workflows.mjs');
   assert.deepEqual(checkWorkflow('release.yml', V), []);
   assert.deepEqual(
-    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    permissions: { contents: write }\n')),
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    permissions: { contents: read }\n')),
     [],
+    'inline read-only control',
   );
+  assert.deepEqual(
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    permissions: read-all\n')),
+    [],
+    'read-all control',
+  );
+  assert.deepEqual(
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    permissions: {}\n')),
+    [],
+    'empty map control',
+  );
+
+  flagged(
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    permissions: { contents: write }\n')),
+    /write/i,
+    'inline contents write',
+  );
+
   const grants = [
-    '    permissions:\n      contents: write\n      packages: write\n',
-    '    permissions:\n      packages: write\n',
-    '    permissions:\n      contents: write\n      packages: "write"\n',
-    '    permissions: write-all\n',
-    "    permissions: 'write-all'\n",
-    '    permissions: { contents: write, packages: write }\n',
+    ['single-quoted block write', "    permissions:\n      contents: 'write'\n"],
+    ['single-quoted inline write', "    permissions: { contents: 'write' }\n"],
+    ['double-quoted block write', '    permissions:\n      contents: "write"\n'],
+    ['double-quoted inline write', '    permissions: { contents: "write" }\n'],
+    ['YAML-escaped block write', '    permissions:\n      contents: "\\u0077rite"\n'],
+    ['YAML-escaped inline write', '    permissions: { contents: "\\u0077rite" }\n'],
+    ['mixed read then write (block)', '    permissions:\n      contents: read\n      packages: write\n'],
+    ['mixed write then read (block)', '    permissions:\n      packages: write\n      contents: read\n'],
+    ['mixed read then write (inline)', '    permissions: { contents: read, packages: write }\n'],
+    ['mixed write then read (inline)', '    permissions: { packages: write, contents: read }\n'],
+    [
+      'mixed actions read and contents write',
+      '    permissions:\n      actions: read\n      contents: write\n',
+    ],
+    [
+      'mixed contents write and actions read',
+      '    permissions:\n      contents: write\n      actions: read\n',
+    ],
+    ['id-token write (block)', '    permissions:\n      id-token: write\n'],
+    ['id-token write (inline)', '    permissions: { id-token: write }\n'],
+    ['packages write', '    permissions:\n      packages: write\n'],
+    ['combined block grants', '    permissions:\n      contents: write\n      packages: write\n'],
+    ['combined quoted block grants', '    permissions:\n      contents: write\n      packages: "write"\n'],
+    ['combined inline grants', '    permissions: { contents: write, packages: write }\n'],
+    ['plain write-all', '    permissions: write-all\n'],
+    ['single-quoted write-all', "    permissions: 'write-all'\n"],
+    ['double-quoted write-all', '    permissions: "write-all"\n'],
   ];
-  for (const grant of grants) {
-    flagged(checkWorkflow('release.yml', swap(V, JOB_PERMS, grant)), /write|permission/i, grant);
+  for (const [label, grant] of grants) {
+    flagged(checkWorkflow('release.yml', swap(V, JOB_PERMS, grant)), /write/i, label);
   }
+
   const onStep = swap(
     swap(V, JOB_PERMS, ''),
     '      - name: Draft\n',
     '      - name: Draft\n        permissions:\n          contents: write\n',
   );
-  flagged(checkWorkflow('release.yml', onStep), /write|permission/i, 'a write grant under a step');
+  flagged(checkWorkflow('release.yml', onStep), /write/i, 'a write grant under a step');
+
+  flagged(
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    Permissions:\n      contents: write\n')),
+    /unsupported|write/i,
+    'differently cased Permissions job key (block)',
+  );
+  flagged(
+    checkWorkflow('release.yml', swap(V, JOB_PERMS, '    Permissions: { contents: write }\n')),
+    /unsupported|write/i,
+    'differently cased Permissions job key (inline)',
+  );
 });
 
-test('writing jobs cannot check out code but read-only jobs can', async () => {
+test('checkout never substitutes for rejecting the write grant', async () => {
   const { checkWorkflow } = await import('../check-workflows.mjs');
-  assert.deepEqual(checkWorkflow('release.yml', V), []);
   for (const action of ['actions/checkout', 'Actions/Checkout']) {
     const checkout = `      - uses: ${PIN(action)}\n        with:\n          persist-credentials: false\n`;
-    const inWriter = swap(V, DOWNLOAD, `${checkout}${DOWNLOAD}`);
-    flagged(checkWorkflow('release.yml', inWriter), /checkout/i, `${action} in the writing job`);
+    const withCheckout = swap(V, DOWNLOAD, `${checkout}${DOWNLOAD}`);
+    assert.deepEqual(checkWorkflow('release.yml', withCheckout), [], `${action} in a read-only job`);
     flagged(
-      checkWorkflow('release.yml', swap(inWriter, JOB_PERMS, '    permissions: { contents: write }\n')),
-      /checkout/i,
-      `${action} in a writing job with inline permissions`,
+      checkWorkflow('release.yml', swap(withCheckout, JOB_PERMS, JOB_WRITE)),
+      /write/i,
+      `write grant with checkout (${action}, block)`,
+    );
+    flagged(
+      checkWorkflow('release.yml', swap(withCheckout, JOB_PERMS, '    permissions: { contents: write }\n')),
+      /write/i,
+      `write grant with checkout (${action}, inline)`,
     );
   }
 });
@@ -337,10 +395,10 @@ const C2_WRITER_STEPS = `${DOWNLOAD}${C2_DRAFT}`;
 /** The read-only build job; `extra` goes before its steps. */
 const c2Build = ({ steps = C2_BUILD_STEPS, extra = '', body } = {}) =>
   `  build:\n${body ?? `    runs-on: windows-2025\n${extra}    steps:\n${steps}`}`;
-/** The writing job: `before` goes before its permissions, `extra` after them; `body` replaces all of it. */
-const c2Writer = ({ steps = C2_WRITER_STEPS, before = '', extra = '', body } = {}) =>
+/** The second job (read-only by default): `before` goes before its permissions, `extra` after them; `body` replaces all of it. */
+const c2Writer = ({ steps = C2_WRITER_STEPS, before = '', extra = '', perms = JOB_PERMS, body } = {}) =>
   `  release:\n${
-    body ?? `    needs: build\n${before}    runs-on: ubuntu-24.04\n${JOB_PERMS}${extra}    steps:\n${steps}`
+    body ?? `    needs: build\n${before}    runs-on: ubuntu-24.04\n${perms}${extra}    steps:\n${steps}`
   }`;
 const c2 = ({ head = C2_HEAD, build = c2Build(), writer = c2Writer() } = {}) => `${head}${build}${writer}`;
 
@@ -660,38 +718,77 @@ test('every secrets-context reference is rejected', async () => {
   for (const steps of fine) assert.deepEqual(checkWorkflow('release.yml', build(steps)), [], steps);
 });
 
-test('writing jobs run only pinned remote actions and run steps', async () => {
+test('release rejects writes regardless of job shape or key order', async () => {
   const { checkWorkflow } = await import('../check-workflows.mjs');
   assert.deepEqual(checkWorkflow('release.yml', c2()), []);
+  const afterSteps = c2({
+    writer: c2Writer({
+      body: `    needs: build\n    runs-on: ubuntu-24.04\n    steps:\n${C2_WRITER_STEPS}${JOB_WRITE}`,
+    }),
+  });
+  rejected(checkWorkflow, 'release.yml', afterSteps, /write/i, 'permissions after steps');
   assert.deepEqual(
     checkWorkflow('release.yml', c2({ build: c2Build({ extra: '    container: node:24\n' }) })),
     [],
     'a read-only build job may run in a container',
   );
-  const WRITER = /writing[ -]jobs?|unsupported|local/i;
   const caller = (uses) =>
-    c2({ writer: c2Writer({ body: `    needs: build\n${JOB_PERMS}    uses: ${uses}\n` }) });
+    c2({ writer: c2Writer({ body: `    needs: build\n${JOB_WRITE}    uses: ${uses}\n` }) });
   const cases = [
     ['a local reusable-workflow caller', placed(caller('./.github/workflows/x.yml'), 'release', 'uses: ./')],
     ['a remote reusable-workflow caller', caller(`owner/repo/.github/workflows/x.yml@${SHA}`)],
-    ['a container', c2({ writer: c2Writer({ extra: '    container: node:24\n' }) })],
+    ['a container', c2({ writer: c2Writer({ perms: JOB_WRITE, extra: '    container: node:24\n' }) })],
     [
       'services',
-      c2({ writer: c2Writer({ extra: '    services:\n      db:\n        image: example/db:1\n' }) }),
+      c2({
+        writer: c2Writer({
+          perms: JOB_WRITE,
+          extra: '    services:\n      db:\n        image: example/db:1\n',
+        }),
+      }),
     ],
     [
       'a strategy',
-      c2({ writer: c2Writer({ extra: '    strategy:\n      fail-fast: false\n      max-parallel: 1\n' }) }),
+      c2({
+        writer: c2Writer({
+          perms: JOB_WRITE,
+          extra: '    strategy:\n      fail-fast: false\n      max-parallel: 1\n',
+        }),
+      }),
     ],
-    ['with', c2({ writer: c2Writer({ extra: '    with:\n      mode: draft\n' }) })],
-    ['defaults', c2({ writer: c2Writer({ extra: '    defaults:\n      run:\n        shell: bash\n' }) })],
-    ['outputs', c2({ writer: c2Writer({ extra: '    outputs:\n      id: x\n' }) })],
+    ['with', c2({ writer: c2Writer({ perms: JOB_WRITE, extra: '    with:\n      mode: draft\n' }) })],
+    [
+      'defaults',
+      c2({
+        writer: c2Writer({ perms: JOB_WRITE, extra: '    defaults:\n      run:\n        shell: bash\n' }),
+      }),
+    ],
+    ['outputs', c2({ writer: c2Writer({ perms: JOB_WRITE, extra: '    outputs:\n      id: x\n' }) })],
     [
       'a local action step',
-      c2({ writer: c2Writer({ steps: `      - uses: ./.github/actions/x\n${C2_WRITER_STEPS}` }) }),
+      c2({
+        writer: c2Writer({
+          perms: JOB_WRITE,
+          steps: `      - uses: ./.github/actions/x\n${C2_WRITER_STEPS}`,
+        }),
+      }),
     ],
-    ['a container before the permissions', c2({ writer: c2Writer({ before: '    container: node:24\n' }) })],
+    [
+      'a container before the permissions',
+      c2({ writer: c2Writer({ perms: JOB_WRITE, before: '    container: node:24\n' }) }),
+    ],
   ];
-  for (const [what, text] of cases)
-    rejected(checkWorkflow, 'release.yml', text, WRITER, `writing job: ${what}`);
+  for (const [what, text] of cases) {
+    rejected(checkWorkflow, 'release.yml', text, /write/i, `write grant with ${what}`);
+  }
+
+  const secretAndWrite = c2({
+    writer: c2Writer({
+      perms: JOB_WRITE,
+      steps: `${C2_WRITER_STEPS}      - run: echo '${E('secrets.CANARY_SIGN_KEY')}'\n`,
+    }),
+  });
+  const combined = rejected(checkWorkflow, 'release.yml', secretAndWrite, /write/i, 'secret and write grant');
+  flagged(combined, /secret/i, 'secret and write grant (secret)');
+  quiet(combined, 'secret and write grant');
 });

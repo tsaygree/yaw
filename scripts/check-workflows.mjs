@@ -1,24 +1,11 @@
 // GitHub Actions supply-chain rules (DESIGN.md section 4.6).
 // A repository-format checker for a closed YAML subset; actionlint checks GitHub syntax.
-// Only the constrained release workflow may grant job-level contents write. No secrets context.
+// All workflows are read-only and must avoid the secrets context.
 // Usage: node scripts/check-workflows.mjs
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMain, ROOT, report } from './lib.mjs';
 
-export const WRITE_ALLOWED = ['release.yml'];
-const WRITER_KEYS = new Set([
-  'name',
-  'needs',
-  'if',
-  'runs-on',
-  'timeout-minutes',
-  'permissions',
-  'env',
-  'concurrency',
-  'environment',
-  'steps',
-]);
 const EVENT_LISTS = new Set([
   'branches',
   'branches-ignore',
@@ -131,13 +118,13 @@ function flowParts(source) {
   return parts;
 }
 
-function listPath(path, allowed) {
-  if (path.length === 1 && path[0] === 'on') return !allowed;
+function listPath(path, isRelease) {
+  if (path.length === 1 && path[0] === 'on') return !isRelease;
   if (path[0] === 'on' && path.length >= 3 && EVENT_LISTS.has(path.at(-1))) return true;
   return path.length === 3 && path[0] === 'jobs' && path[2] === 'needs';
 }
 
-function parseValue(source, path, allowed) {
+function parseValue(source, path, isRelease) {
   const s = withoutComment(source).trim();
   if (!s) return { kind: 'mapping', value: '' };
   if (/^[|>](?:[+-][1-9]?|[1-9][+-]?)?$/.test(s)) return { kind: 'block', value: s };
@@ -157,7 +144,7 @@ function parseValue(source, path, allowed) {
     }
     return { kind: 'permissions', value: s, entries };
   }
-  if (s.startsWith('[') && s.endsWith(']') && listPath(path, allowed)) {
+  if (s.startsWith('[') && s.endsWith(']') && listPath(path, isRelease)) {
     const parts = flowParts(s.slice(1, -1));
     if (!parts) return undefined;
     const values = parts.map(plainOrQuoted);
@@ -210,7 +197,7 @@ function expressions(source, line, add, bare = false) {
 export function checkWorkflow(name, text) {
   const findings = new Set();
   const add = (line, message) => findings.add(`${name}:${line}: ${message}`);
-  const allowed = WRITE_ALLOWED.includes(name);
+  const isRelease = name === 'release.yml';
   const nodes = [];
   const root = { path: [], indent: -1, kind: 'mapping', keys: new Set() };
   const stack = [root];
@@ -272,7 +259,7 @@ export function checkWorkflow(name, text) {
     const match = source.match(/^([A-Za-z_][A-Za-z0-9_-]*):(?:\s+(.*)|\s*)$/);
     if (sequence && !match) {
       const scalar = plainOrQuoted(withoutComment(source));
-      if (!listPath(parent.path, allowed) || !scalar) {
+      if (!listPath(parent.path, isRelease) || !scalar) {
         unsupported(n);
         continue;
       }
@@ -298,7 +285,7 @@ export function checkWorkflow(name, text) {
     const key = match[1];
     const path = [...parent.path, key];
     const sourceValue = match[2] ?? '';
-    const parsed = parseValue(sourceValue, path, allowed);
+    const parsed = parseValue(sourceValue, path, isRelease);
     if (!parsed) {
       unsupported(n);
       continue;
@@ -339,58 +326,40 @@ export function checkWorkflow(name, text) {
   finishBlock();
   expressions(rawExpressions.join('\n'), 1, add);
 
-  const writers = new Set();
-  const permission = (node, scope, value) => {
-    if (!['read', 'write', 'none'].includes(value)) {
-      add(node.line, 'unsupported permission syntax');
-      return;
-    }
-    if (value !== 'write') return;
-    const p = node.path;
-    if (p[0] === 'permissions') add(node.line, 'top-level write permissions are forbidden');
-    if (!allowed) add(node.line, 'asks for write permission');
-    else if (
-      p[0] === 'jobs' &&
-      p[2] === 'permissions' &&
-      (p.length === 3 || p.length === 4) &&
-      scope === 'contents'
-    )
-      writers.add(p[1]);
-    else add(node.line, 'write permission must be job-level contents only');
+  const permission = (node, grant, valid) => {
+    if (valid.includes(grant)) return;
+    if (grant !== 'write' && grant !== 'write-all') add(node.line, 'unsupported permission syntax');
+    else if (node.path[0] === 'permissions') add(node.line, 'top-level write permissions are forbidden');
+    else if (grant === 'write-all') add(node.line, 'write-all permission is forbidden');
+    else add(node.line, 'asks for write permission');
   };
   for (const node of nodes) {
     const { key, value, path, line: n } = node;
     if (key === 'pull_request_target' || (key === 'on' && /\bpull_request_target\b/.test(value)))
       add(n, 'pull_request_target runs untrusted code with secrets; use pull_request');
+    if (key.toLowerCase() === 'permissions' && key !== 'permissions') unsupported(n);
     if (key === 'permissions') {
       if (node.entries) {
         for (const [scope, grant] of node.entries) {
           if (scope.toLowerCase() === 'secrets') add(n, 'uses a secret context');
-          permission(node, scope, grant);
+          permission(node, grant, ['read', 'none']);
         }
-      } else if (value === 'write-all')
-        add(
-          n,
-          path.length === 1
-            ? 'top-level write permissions are forbidden'
-            : 'write-all permission is forbidden',
-        );
-      else if (!['', '{}', 'read-all'].includes(value)) add(n, 'unsupported permission syntax');
-    } else if (path.includes('permissions')) permission(node, key, value);
+      } else if (node.kind !== 'mapping' && node.kind !== 'empty-map') permission(node, value, ['read-all']);
+    } else if (path.includes('permissions')) permission(node, value, ['read', 'none']);
     if (key === 'uses') {
       const ref = value;
       if (node.kind !== 'scalar' || (!ref.startsWith('./') && !/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/.test(ref)))
         add(n, 'action is not pinned to a full commit hash');
       const action = ref.split('@')[0].toLowerCase();
-      if (allowed && /^(actions\/cache(?:\/|$)|swatinem\/rust-cache$)/.test(action))
+      if (isRelease && /^(actions\/cache(?:\/|$)|swatinem\/rust-cache$)/.test(action))
         add(n, 'release workflows cannot use cache actions');
     }
-    if (allowed && key === 'cache' && path.includes('steps') && path.includes('with'))
+    if (isRelease && key === 'cache' && path.includes('steps') && path.includes('with'))
       add(n, 'release workflows cannot use a cache input');
   }
   if (!nodes.some((x) => x.path.length === 1 && x.key === 'permissions'))
     findings.add(`${name}: no top-level "permissions:" (use contents: read)`);
-  if (allowed) {
+  if (isRelease) {
     const trigger = nodes.find((x) => x.path.length === 1 && x.key === 'on');
     const events = nodes.filter((x) => x.path.length === 2 && x.path[0] === 'on');
     if (!trigger || trigger.value || !events.length)
@@ -410,16 +379,6 @@ export function checkWorkflow(name, text) {
           !(tags.values?.some((v) => v.trim()) || (tags.kind === 'scalar' && tags.value.trim()))
         )
           add(event.line, 'push trigger requires a nonempty tags filter only');
-      }
-    }
-    for (const node of nodes) {
-      const p = node.path;
-      if (p[0] !== 'jobs' || !writers.has(p[1])) continue;
-      if (p.length === 3 && !WRITER_KEYS.has(node.key)) add(node.line, 'unsupported writing job key');
-      if (p.includes('steps') && node.key === 'uses') {
-        const action = node.value.split('@')[0].toLowerCase();
-        if (action === 'actions/checkout') add(node.line, 'writing jobs cannot use checkout');
-        if (node.value.startsWith('./')) add(node.line, 'writing jobs cannot use local actions');
       }
     }
   }

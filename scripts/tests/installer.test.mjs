@@ -515,7 +515,14 @@ test('check.mjs builds the installer on Windows, in the gate right after app-bui
   } else {
     assert.equal(bundleCommand.command, process.execPath);
     assert.match(bundleCommand.args[0], /[\\/]@tauri-apps[\\/]cli[\\/]tauri\.js$/);
-    assert.deepEqual(bundleCommand.args.slice(1), ['bundle', '--bundles', 'nsis', '--no-sign', '--ci']);
+    assert.deepEqual(bundleCommand.args.slice(1), [
+      'bundle',
+      '--bundles',
+      'nsis',
+      '--no-sign',
+      '--no-binary-patching',
+      '--ci',
+    ]);
     assert.equal(bundleCommand.cwd, ROOT);
   }
   assert.deepEqual(rendered, {
@@ -617,6 +624,7 @@ test('ARM64 build and installer steps use the cross target outside both groups',
       '--bundles',
       'nsis',
       '--no-sign',
+      '--no-binary-patching',
       '--ci',
       '--target',
       ARM64_TARGET,

@@ -427,8 +427,14 @@ test('always-on guards and explicit cutover check use the intended routes', asyn
     'CI windows runs app-build then installer',
   );
 
-  // Release build job runs guardrails, matrix.build and matrix.installer before upload-artifact.
-  const relBuildMatch = release.match(/build:[\s\S]*?(?=\n\s{2}release:)/);
+  // Release workflow has only the read-only build job, running guardrails before private preview upload.
+  const relJobsMatch = release.match(/(?:^|\n)jobs:\n([\s\S]*)$/);
+  assert.ok(relJobsMatch, 'release workflow has jobs block');
+  const relJobsText = relJobsMatch[1].split(/\n(?=[^\s])/)[0];
+  const relJobIds = [...relJobsText.matchAll(/(?:^|\n) {2}([A-Za-z_][A-Za-z0-9_-]*):/g)].map((m) => m[1]);
+  assert.deepEqual(relJobIds, ['build'], 'release has no writer');
+
+  const relBuildMatch = relJobsText.match(/(?:^|\n) {2}build:\n[\s\S]*?(?=\n {2}[A-Za-z_][A-Za-z0-9_-]*:|$)/);
   assert.ok(relBuildMatch, 'release workflow has build job');
   const relBuild = relBuildMatch[0];
   const checkIdx = relBuild.search(
@@ -437,4 +443,11 @@ test('always-on guards and explicit cutover check use the intended routes', asyn
   const uploadIdx = relBuild.indexOf('actions/upload-artifact@');
   assert.ok(checkIdx >= 0, 'release invokes guardrails, matrix.build and matrix.installer');
   assert.ok(uploadIdx > checkIdx, 'release checks run before upload-artifact');
+  const uploadStep = relBuild.split(/\n(?= +- )/).find((s) => s.includes('actions/upload-artifact@'));
+  assert.ok(uploadStep, 'release workflow has upload step');
+  assert.match(
+    uploadStep,
+    /^\s+if:\s*(?:\$\{\{\s*)?github\.event_name == 'workflow_dispatch' && github\.event\.repository\.private == true(?:\s*\}\})?\s*$/m,
+    'release upload runs only on private workflow_dispatch',
+  );
 });

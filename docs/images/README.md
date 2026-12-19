@@ -20,9 +20,9 @@ For the settings images, work in a temporary copy of the UI outside the reposito
 In the [browser fixtures](../../ui/src/contract/fixtures/), copy `normal.json` to
 `manual-switch.json` in both `previews/` and `thumbnails/`. Keep the original snapshots.
 Replace the picture payloads' solid swatches with PNG data URLs for the day, night and
-split landscapes, in that order. Use the night landscape for display 2. Match the
-fictional paths across snapshots, previews and thumbnails, including
-`D:\Wallpapers\Day\Sunrise.jpg` for the first picture.
+split landscapes, in that order. Use the night landscape for display 2. Keep the
+fictional paths consistent across snapshots, previews and thumbnails. Name the
+first picture `Sunrise.jpg` and place it in the `Wallpapers\Day` folder.
 
 Build with `vite build --mode browser` and serve the output on loopback. Open
 `browser.html?fixture=<name>` in headless Edge at 2× with the matching color scheme. Use

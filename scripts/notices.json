@@ -1,0 +1,1588 @@
+{
+  "schema": 1,
+  "locks": {
+    "cargo": "9b13f98988dedecd03e3ab3a42bfff677dd9a43febc04da5ac051f58978df6f2",
+    "npm": "561380a97a7ac3f8efc5ba2021244fa00ca161d24b570fb5eb3cd8bf3c2e8fde",
+    "toolchain": "2005a6440b4cf56de43085410f26315d73dece6d34a6d32920669f65f33062c4"
+  },
+  "tools": {
+    "nsis": {
+      "version": "3.13",
+      "sha256": "ba63dffc4410ee89193e1cb5a41989991bd77c61068da17e3156d136b7b0b3d8",
+      "tree": "585c50cb99816fbf8775053c71ce2f4ee9ee098cc1f1d0749a28379a6a8c8a10"
+    },
+    "plugin": {
+      "version": "0.6.1",
+      "sha256": "83aede92017ac290a7f2bd606b01950cab2c0e88093d5f2dc9d2ae83bd94db96",
+      "tree": "2999aed85dda5b80b751312f3e8eb59c2457d32a6a78fc57cff9f8718919f33c"
+    }
+  },
+  "wizard": "3ad2dc318056d0a2024af1804ea741146cfc18cc404649a44610cbf8b2056cf2",
+  "plugins": {
+    "nsis_tauri_utils.dll": "fc918620b9b0cf5166bf2d341e961c60a10b27161f668225e6bff41e5371a8b9",
+    "System.dll": "afe032f942e2ed0bf7494ec08ba813f5739fb522c640bde81d30ecaf9f894432",
+    "nsDialogs.dll": "9c76f4d53ceee2a471c936e0899688405e1009ce962d140e9acb49ed68d114cb",
+    "StartMenu.dll": "39870682e7d1c026cd2b33ca25591db28250dde17de7eb1feec404222d534ffc"
+  },
+  "sdk": {
+    "version": "1.0.3800.47",
+    "sha256": "56c9f26bdd07916a2d1949fb58a5c7e434dfa1173577dca879206050c4e718db",
+    "license": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55",
+    "notice": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90",
+    "loaders": {
+      "x64": "89c6b872783b8f6c3cedbff618adb42082d455c615453ae10cfc753f1e8f25d8",
+      "arm64": "4a1ca4b518337c508aa0d778b220c6e59558fce21f4fd0d79a6ea944dd9d5208"
+    }
+  },
+  "roots": {
+    "alloc-stdlib": {
+      "repository": "a6074cd618bcfa150d611ad79a4d0eaa8176644e77600d346117b2c8bd2293bb",
+      "revision": "0a81fd6928ea3b33c8cd484aa4575d50ffb98012"
+    },
+    "ts-rs": {
+      "repository": "889dc119d68fe397086fd61e74483da217cdb0fb8048313549a5b000f34c413f",
+      "revision": "7182ad8289596097235406b715fa04506443b4ad"
+    },
+    "webview2-com": {
+      "repository": "d9d35525b83c0d689270f3941f75b8f3fb396b498f6034437202ba94b9605e14",
+      "revision": "edc2caf886175ccaebe86078c9cfe1ae2a187328"
+    },
+    "webview2-com-sys": {
+      "repository": "d9d35525b83c0d689270f3941f75b8f3fb396b498f6034437202ba94b9605e14",
+      "revision": "edc2caf886175ccaebe86078c9cfe1ae2a187328"
+    }
+  },
+  "archives": {
+    "iana": "01b4a91cec5167ed48c11e8ab78f2048cead78ce94b0cafcad0ae8c5a3044d3d",
+    "nsisPlugin": "0e852f681af8063801d7cc4d611e95eec8129e80987c038c4fb96e205a6e5e04"
+  },
+  "dev": [
+    {
+      "name": "@tauri-apps/cli",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "integrity": "sha512-NhPUU24BnPfofhfPlPCJFPHVG9sVq7B4V9zGCRXFEhXFeNnLtjwnHSDoiR3IXoJUumsKd/q6sNLsMr/rr88GBQ=="
+    },
+    {
+      "name": "vite",
+      "version": "8.4.0",
+      "license": "MIT",
+      "integrity": "sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw=="
+    }
+  ],
+  "rust": [
+    {
+      "name": "aho-corasick",
+      "version": "1.1.5",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "alloc-no-stdlib",
+      "version": "3.0.0",
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "parts": ["alloc-no-stdlib"]
+    },
+    {
+      "name": "alloc-stdlib",
+      "version": "0.3.0",
+      "license": "BSD-3-Clause",
+      "selected": "BSD-3-Clause",
+      "parts": ["alloc-stdlib"]
+    },
+    {
+      "name": "anyhow",
+      "version": "1.0.104",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "base64",
+      "version": "0.23.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["base64"]
+    },
+    {
+      "name": "bitflags",
+      "version": "2.13.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags"]
+    },
+    {
+      "name": "brotli",
+      "version": "9.1.1",
+      "license": "BSD-3-Clause AND MIT",
+      "selected": "BSD-3-Clause AND MIT",
+      "parts": ["brotli", "brotli-mit"]
+    },
+    {
+      "name": "brotli-decompressor",
+      "version": "6.3.1",
+      "license": "BSD-3-Clause/MIT",
+      "selected": "BSD-3-Clause",
+      "parts": ["alloc-no-stdlib"]
+    },
+    {
+      "name": "bytes",
+      "version": "1.12.1",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["bytes"]
+    },
+    {
+      "name": "cfb",
+      "version": "0.14.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["cfb"]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.5",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["cfg-if"]
+    },
+    {
+      "name": "cookie",
+      "version": "0.18.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["cookie"]
+    },
+    {
+      "name": "crossbeam-channel",
+      "version": "0.5.17",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["crossbeam-channel"]
+    },
+    {
+      "name": "crossbeam-utils",
+      "version": "0.8.23",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["crossbeam-channel"]
+    },
+    {
+      "name": "ctor",
+      "version": "1.0.13",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["ctor"]
+    },
+    {
+      "name": "deranged",
+      "version": "0.5.9",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["deranged"]
+    },
+    {
+      "name": "dirs",
+      "version": "7.0.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["dirs"]
+    },
+    {
+      "name": "dirs-sys",
+      "version": "0.5.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["dirs"]
+    },
+    {
+      "name": "dpi",
+      "version": "0.1.2",
+      "license": "Apache-2.0 AND MIT",
+      "selected": "Apache-2.0 AND MIT",
+      "parts": ["dpi", "dpi-mit"]
+    },
+    {
+      "name": "dunce",
+      "version": "1.0.5",
+      "license": "CC0-1.0 OR MIT-0 OR Apache-2.0",
+      "selected": "CC0-1.0",
+      "parts": ["dunce"]
+    },
+    {
+      "name": "equivalent",
+      "version": "1.0.3",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["equivalent"]
+    },
+    {
+      "name": "erased-serde",
+      "version": "0.4.11",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "fnv",
+      "version": "1.0.7",
+      "license": "Apache-2.0 / MIT",
+      "selected": "MIT",
+      "parts": ["fnv"]
+    },
+    {
+      "name": "form_urlencoded",
+      "version": "1.2.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["form_urlencoded"]
+    },
+    {
+      "name": "getrandom",
+      "version": "0.3.4",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["getrandom"]
+    },
+    {
+      "name": "glob",
+      "version": "0.3.4",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags"]
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.17.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["hashbrown"]
+    },
+    {
+      "name": "http",
+      "version": "1.5.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["http"]
+    },
+    {
+      "name": "icu_collections",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_locale_core",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_normalizer",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_normalizer_data",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_properties",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_properties_data",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "icu_provider",
+      "version": "2.4.0",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "idna",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["idna"]
+    },
+    {
+      "name": "idna_adapter",
+      "version": "1.2.2",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["idna_adapter"]
+    },
+    {
+      "name": "indexmap",
+      "version": "2.14.2",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["indexmap"]
+    },
+    {
+      "name": "infer",
+      "version": "0.22.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["infer"]
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.19",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "jiff",
+      "version": "1.1.0",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "jiff-core",
+      "version": "1.1.0",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "jiff-tzdb",
+      "version": "1.0.0",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "jiff-tzdb-platform",
+      "version": "1.0.0",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "json-patch",
+      "version": "5.0.0",
+      "license": "MIT/Apache-2.0",
+      "selected": "MIT",
+      "parts": ["json-patch"]
+    },
+    {
+      "name": "jsonptr",
+      "version": "0.8.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["jsonptr"]
+    },
+    {
+      "name": "keyboard-types",
+      "version": "0.8.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["keyboard-types"]
+    },
+    {
+      "name": "libc",
+      "version": "0.2.191",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["libc"]
+    },
+    {
+      "name": "litemap",
+      "version": "0.8.3",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "lock_api",
+      "version": "0.4.14",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["lock_api"]
+    },
+    {
+      "name": "log",
+      "version": "0.4.35",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags"]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.3",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "mime",
+      "version": "0.3.18",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["mime"]
+    },
+    {
+      "name": "mio",
+      "version": "1.2.4",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["mio"]
+    },
+    {
+      "name": "muda",
+      "version": "0.22.2",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["muda", "muda-spdx"]
+    },
+    {
+      "name": "num-conv",
+      "version": "0.2.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["num-conv"]
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "option-ext",
+      "version": "0.2.0",
+      "license": "MPL-2.0",
+      "selected": "MPL-2.0",
+      "parts": ["option-ext"]
+    },
+    {
+      "name": "parking_lot",
+      "version": "0.12.5",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["lock_api"]
+    },
+    {
+      "name": "parking_lot_core",
+      "version": "0.9.12",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["lock_api"]
+    },
+    {
+      "name": "percent-encoding",
+      "version": "2.3.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["idna"]
+    },
+    {
+      "name": "phf",
+      "version": "0.14.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["phf"]
+    },
+    {
+      "name": "phf_shared",
+      "version": "0.14.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["phf"]
+    },
+    {
+      "name": "pin-project-lite",
+      "version": "0.2.19",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "plist",
+      "version": "1.10.3",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["plist"]
+    },
+    {
+      "name": "potential_utf",
+      "version": "0.1.6",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "powerfmt",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["powerfmt"]
+    },
+    {
+      "name": "quick-xml",
+      "version": "0.42.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["quick-xml"]
+    },
+    {
+      "name": "raw-window-handle",
+      "version": "0.6.2",
+      "license": "MIT OR Apache-2.0 OR Zlib",
+      "selected": "MIT",
+      "parts": ["raw-window-handle"]
+    },
+    {
+      "name": "regex",
+      "version": "1.13.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags"]
+    },
+    {
+      "name": "regex-automata",
+      "version": "0.4.18",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags"]
+    },
+    {
+      "name": "regex-syntax",
+      "version": "0.8.11",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["bitflags", "regex-syntax-unicode"]
+    },
+    {
+      "name": "same-file",
+      "version": "1.0.6",
+      "license": "Unlicense/MIT",
+      "selected": "MIT",
+      "parts": ["same-file", "aho-corasick-copyright"]
+    },
+    {
+      "name": "scopeguard",
+      "version": "1.2.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["scopeguard"]
+    },
+    {
+      "name": "semver",
+      "version": "1.0.28",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "serde",
+      "version": "1.0.230",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "serde-untagged",
+      "version": "0.1.9",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.230",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "serde_spanned",
+      "version": "1.1.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_spanned"]
+    },
+    {
+      "name": "serde_with",
+      "version": "3.24.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_with"]
+    },
+    {
+      "name": "serialize-to-javascript",
+      "version": "0.1.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serialize-to-javascript"]
+    },
+    {
+      "name": "siphasher",
+      "version": "1.0.4",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["siphasher", "siphasher-copyright"]
+    },
+    {
+      "name": "smallvec",
+      "version": "1.16.5",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["smallvec"]
+    },
+    {
+      "name": "socket2",
+      "version": "0.6.5",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["cfg-if"]
+    },
+    {
+      "name": "softbuffer",
+      "version": "0.4.8",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["softbuffer"]
+    },
+    {
+      "name": "stable_deref_trait",
+      "version": "1.2.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["stable_deref_trait"]
+    },
+    {
+      "name": "tao",
+      "version": "0.38.0",
+      "license": "Apache-2.0",
+      "selected": "Apache-2.0",
+      "parts": ["dpi", "tao-spdx", "tao-w3c", "tao-windows"]
+    },
+    {
+      "name": "tauri",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["tauri"]
+    },
+    {
+      "name": "tauri-plugin-single-instance",
+      "version": "2.5.5",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["tauri-plugin-single-instance", "tauri-plugin-single-instance-spdx"]
+    },
+    {
+      "name": "tauri-runtime",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["tauri"]
+    },
+    {
+      "name": "tauri-runtime-wry",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["tauri"]
+    },
+    {
+      "name": "tauri-utils",
+      "version": "2.11.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["tauri"]
+    },
+    {
+      "name": "tauri-winrt-notification",
+      "version": "0.8.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["tauri-winrt-notification", "tauri-winrt-notification-spdx"]
+    },
+    {
+      "name": "thiserror",
+      "version": "2.0.21",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "time",
+      "version": "0.3.55",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["time"]
+    },
+    {
+      "name": "time-core",
+      "version": "0.1.9",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["time"]
+    },
+    {
+      "name": "tinystr",
+      "version": "0.8.5",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "tokio",
+      "version": "1.54.1",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["tokio"]
+    },
+    {
+      "name": "toml",
+      "version": "1.2.1+spec-1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_spanned"]
+    },
+    {
+      "name": "toml_datetime",
+      "version": "1.1.3+spec-1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_spanned"]
+    },
+    {
+      "name": "toml_parser",
+      "version": "1.1.5+spec-1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_spanned"]
+    },
+    {
+      "name": "toml_writer",
+      "version": "1.2.0+spec-1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["serde_spanned"]
+    },
+    {
+      "name": "tracing",
+      "version": "0.1.44",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["tracing"]
+    },
+    {
+      "name": "tracing-core",
+      "version": "0.1.36",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["tracing", "tracing-core-spin"]
+    },
+    {
+      "name": "tray-icon",
+      "version": "0.27.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["muda", "muda-spdx"]
+    },
+    {
+      "name": "ts-rs",
+      "version": "12.0.1",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["ts-rs"]
+    },
+    {
+      "name": "typeid",
+      "version": "1.0.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "unicode-segmentation",
+      "version": "1.13.3",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["unicode-segmentation", "unicode-segmentation-copyright"]
+    },
+    {
+      "name": "url",
+      "version": "2.5.9",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["idna"]
+    },
+    {
+      "name": "urlpattern",
+      "version": "0.6.0",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["urlpattern"]
+    },
+    {
+      "name": "utf8_iter",
+      "version": "1.1.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["utf8_iter", "utf8_iter-copyright"]
+    },
+    {
+      "name": "utf_types",
+      "version": "1.0.0",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["utf8_iter", "utf_types-copyright"]
+    },
+    {
+      "name": "uuid",
+      "version": "1.29.2",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["uuid"]
+    },
+    {
+      "name": "walkdir",
+      "version": "2.5.0",
+      "license": "Unlicense/MIT",
+      "selected": "MIT",
+      "parts": ["aho-corasick", "aho-corasick-copyright"]
+    },
+    {
+      "name": "web-time",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["web-time"]
+    },
+    {
+      "name": "webview2-com",
+      "version": "0.39.1",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["webview2-com"]
+    },
+    {
+      "name": "webview2-com-sys",
+      "version": "0.39.1",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["webview2-com"]
+    },
+    {
+      "name": "winapi-util",
+      "version": "0.1.11",
+      "license": "Unlicense OR MIT",
+      "selected": "MIT",
+      "parts": ["same-file", "aho-corasick-copyright"]
+    },
+    {
+      "name": "window-vibrancy",
+      "version": "0.8.1",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["window-vibrancy", "muda-spdx"]
+    },
+    {
+      "name": "windows",
+      "version": "0.62.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-collections",
+      "version": "0.3.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-core",
+      "version": "0.62.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-future",
+      "version": "0.3.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-numerics",
+      "version": "0.3.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-result",
+      "version": "0.4.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-strings",
+      "version": "0.5.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-threading",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-version",
+      "version": "0.1.7",
+      "license": "MIT OR Apache-2.0",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "winnow",
+      "version": "1.0.5",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["winnow"]
+    },
+    {
+      "name": "writeable",
+      "version": "0.6.4",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "wry",
+      "version": "0.58.2",
+      "license": "Apache-2.0 OR MIT",
+      "selected": "MIT",
+      "parts": ["wry", "wry-spdx"]
+    },
+    {
+      "name": "yoke",
+      "version": "0.8.4",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "zerofrom",
+      "version": "0.1.8",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "zerotrie",
+      "version": "0.2.5",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "zerovec",
+      "version": "0.11.9",
+      "license": "Unicode-3.0",
+      "selected": "Unicode-3.0",
+      "parts": ["icu_collections"]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.23",
+      "license": "MIT",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    }
+  ],
+  "ui": [
+    {
+      "name": "@tauri-apps/api",
+      "version": "2.13.0",
+      "license": "Apache-2.0 OR MIT",
+      "integrity": "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA==",
+      "selected": "MIT",
+      "parts": ["tauri"]
+    },
+    {
+      "name": "csstype",
+      "version": "3.2.3",
+      "license": "MIT",
+      "integrity": "sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==",
+      "selected": "MIT",
+      "parts": ["csstype"]
+    },
+    {
+      "name": "seroval",
+      "version": "1.6.12",
+      "license": "MIT",
+      "integrity": "sha512-CqbIVfk/7GL3ITwZI55lcPbpQbjHZ2DD5cUj4iH7E9YsCfHNJV1mx7yNp86Z84w5IpmkZZS/2s5vPOWmVWSdQg==",
+      "selected": "MIT",
+      "parts": ["seroval"]
+    },
+    {
+      "name": "seroval-plugins",
+      "version": "1.6.12",
+      "license": "MIT",
+      "integrity": "sha512-+reiwp/lYxiyctSrdvX7OQ1YLrcbWYgBiZrhSFL+V43b0/DGRLNVSDyZINbQe+tWplPOI2fw2dPrdv6hcc09kQ==",
+      "selected": "MIT",
+      "parts": ["seroval"]
+    },
+    {
+      "name": "solid-js",
+      "version": "1.9.20",
+      "license": "MIT",
+      "integrity": "sha512-7zEbPxRU5/hHX8O/rYtQ34p/wq44w09gv0u4+myOW5Ode8unKhoG5FbcGlqRXKqqDuDW9yOJ1OXoHgUUl/1f3Q==",
+      "selected": "MIT",
+      "parts": ["solid-js"]
+    }
+  ],
+  "extra": [
+    {
+      "name": "Microsoft tslib (bundled with @tauri-apps/api)",
+      "version": "2.13.0",
+      "selected": "ISC",
+      "parts": ["tslib"]
+    },
+    {
+      "name": "Vite modulepreload polyfill",
+      "version": "8.4.0",
+      "selected": "MIT",
+      "parts": ["vite"]
+    },
+    {
+      "name": "IANA time zone data in jiff-tzdb",
+      "version": "2026f",
+      "selected": "public domain (data)",
+      "parts": ["iana"]
+    },
+    {
+      "name": "Rust standard library (see ThirdParty/COPYRIGHT-library.html for exceptions)",
+      "version": "1.100.0",
+      "selected": "MIT, Apache-2.0 and applicable exceptions",
+      "parts": ["rust-MIT", "rust-Apache-2.0", "rust-LLVM-exception", "rust-BSD-2-Clause", "rust-Unicode-3.0"]
+    },
+    {
+      "name": "Microsoft.Web.WebView2 static loader",
+      "version": "1.0.3800.47",
+      "selected": "Microsoft SDK terms and notices",
+      "parts": ["sdk-license", "sdk-notice"]
+    },
+    {
+      "name": "NSIS, standard plugins and LZMA module",
+      "version": "3.13",
+      "selected": "Zlib and CPL-1.0 with LZMA linking exception",
+      "parts": ["nsis"]
+    },
+    {
+      "name": "nsis_tauri_utils",
+      "version": "0.6.1",
+      "selected": "MIT",
+      "parts": ["plugin"]
+    },
+    {
+      "name": "nsis-plugin (plugin dependency)",
+      "version": "constraint 0.1.2",
+      "selected": "MIT",
+      "parts": ["nsis-plugin"]
+    },
+    {
+      "name": "semver (plugin dependency)",
+      "version": "constraint 1.0",
+      "selected": "MIT",
+      "parts": ["anyhow"]
+    },
+    {
+      "name": "windows-sys (plugin dependency)",
+      "version": "constraint 0.61.2",
+      "selected": "MIT",
+      "parts": ["windows"]
+    },
+    {
+      "name": "windows-link (plugin dependency)",
+      "version": "via windows-sys",
+      "selected": "MIT",
+      "parts": ["windows"]
+    }
+  ],
+  "blocks": {
+    "aho-corasick": {
+      "path": "LICENSE-MIT",
+      "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+    },
+    "aho-corasick-copyright": {
+      "path": "COPYING",
+      "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+    },
+    "alloc-no-stdlib": {
+      "path": "LICENSE",
+      "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+    },
+    "alloc-stdlib": {
+      "path": "upstream/LICENSE",
+      "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+    },
+    "anyhow": {
+      "path": "LICENSE-MIT",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+    },
+    "base64": {
+      "path": "LICENSE-MIT",
+      "sha256": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c"
+    },
+    "bitflags": {
+      "path": "LICENSE-MIT",
+      "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+    },
+    "brotli": {
+      "path": "LICENSE.BSD-3-Clause",
+      "sha256": "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
+    },
+    "brotli-mit": {
+      "path": "LICENSE.MIT",
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94"
+    },
+    "bytes": {
+      "path": "LICENSE",
+      "sha256": "45f522cacecb1023856e46df79ca625dfc550c94910078bd8aec6e02880b3d42"
+    },
+    "cfb": {
+      "path": "LICENSE",
+      "sha256": "ebaac853b53fec0ed475796f533ce676912a4df9ad9d8a621fa76d5060591e10"
+    },
+    "cfg-if": {
+      "path": "LICENSE-MIT",
+      "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+    },
+    "cookie": {
+      "path": "LICENSE-MIT",
+      "sha256": "f28420c1906af38be726cd7842798f0194b27c41d6051c0d1e9ee348b8a4a0ea"
+    },
+    "crossbeam-channel": {
+      "path": "LICENSE-MIT",
+      "sha256": "5734ed989dfca1f625b40281ee9f4530f91b2411ec01cb748223e7eb87e201ab"
+    },
+    "ctor": {
+      "path": "LICENSE-MIT",
+      "sha256": "bccaa8b6c09f94e81f06696e179dbe058464bbdfbc823b6d49cada1d71e84ac3"
+    },
+    "deranged": {
+      "path": "LICENSE-MIT",
+      "sha256": "231c837c45eb53f108fb48929e488965bc4fcc14e9ea21d35f50e6b99d98685b"
+    },
+    "dirs": {
+      "path": "LICENSE-MIT",
+      "sha256": "6a2e0ade09a7d5f816f11566fee2b151b32235a7fad52b41d49cce96f833c1a9"
+    },
+    "dpi": {
+      "path": "LICENSE",
+      "sha256": "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a"
+    },
+    "dpi-mit": {
+      "path": "LICENSE-LIBM-MIT",
+      "sha256": "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997"
+    },
+    "dunce": {
+      "path": "LICENSE",
+      "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"
+    },
+    "equivalent": {
+      "path": "LICENSE-MIT",
+      "sha256": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+    },
+    "fnv": {
+      "path": "LICENSE-MIT",
+      "sha256": "65fdb6c76cd61612070c066eec9ecdb30ee74fb27859d0d9af58b9f499fd0c3e"
+    },
+    "form_urlencoded": {
+      "path": "LICENSE-MIT",
+      "sha256": "20c7855c364d57ea4c97889a5e8d98470a9952dade37bd9248b9a54431670e5e"
+    },
+    "getrandom": {
+      "path": "LICENSE-MIT",
+      "sha256": "29e9fe5074bd27e0e5d5d110394fbbcd841baee2651a3c4b4560a632702cede4"
+    },
+    "hashbrown": {
+      "path": "LICENSE-MIT",
+      "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+    },
+    "http": {
+      "path": "LICENSE-MIT",
+      "sha256": "dc91f8200e4b2a1f9261035d4c18c33c246911a6c0f7b543d75347e61b249cff"
+    },
+    "icu_collections": {
+      "path": "LICENSE",
+      "sha256": "f367c1b8e1aa262435251e442901da4607b4650e0e63a026f5044473ecfb90f2"
+    },
+    "idna": {
+      "path": "LICENSE-MIT",
+      "sha256": "b38f11f6096706e6de553dabe2a7ed142d59b6fa8c97e290c67496154745cdd5"
+    },
+    "idna_adapter": {
+      "path": "LICENSE-MIT",
+      "sha256": "8b43ce8accd61e9d370b5ca9e9c4f953279b5c239926c62315b40e24df51b726"
+    },
+    "indexmap": {
+      "path": "LICENSE-MIT",
+      "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
+    },
+    "infer": {
+      "path": "LICENSE",
+      "sha256": "270b0d81891aa44c7e8726cf9432dade9556a01c848bacd2f3ef839c9c1a1859"
+    },
+    "json-patch": {
+      "path": "LICENSE-MIT",
+      "sha256": "87f7527b1066337751f7f4d717089bf514ff8f7ee7d66c4c5b891b09e744ec11"
+    },
+    "jsonptr": {
+      "path": "LICENSE-MIT",
+      "sha256": "2bc107bdc18a74263d20bdefdb8073e17bc1a01b6b374dc5835683a33ee5ba7d"
+    },
+    "keyboard-types": {
+      "path": "LICENSE-MIT",
+      "sha256": "31dbbab009f1b2e59a1622d5955dfafc38ebe834000215b49d954c6f85fe927c"
+    },
+    "libc": {
+      "path": "LICENSE-MIT",
+      "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+    },
+    "lock_api": {
+      "path": "LICENSE-MIT",
+      "sha256": "c9a75f18b9ab2927829a208fc6aa2cf4e63b8420887ba29cdb265d6619ae82d5"
+    },
+    "mime": {
+      "path": "LICENSE-MIT",
+      "sha256": "df9cfd06d8a44d9a671eadd39ffd97f166481da015a30f45dfd27886209c5922"
+    },
+    "mio": {
+      "path": "LICENSE",
+      "sha256": "07919255c7e04793d8ea760d6c2ce32d19f9ff02bdbdde3ce90b1e1880929a9b"
+    },
+    "muda": {
+      "path": "LICENSE-MIT",
+      "sha256": "2ab5537b8c0cb1d475e2145b6a7994b04e7c71e6e5bd836f7f9c47c221a5ad9a"
+    },
+    "muda-spdx": {
+      "path": "LICENSE.spdx",
+      "start": "PackageCopyrightText:",
+      "end": "22, The Tauri Programme in the Commons Conservancy\n",
+      "sha256": "65bbbdf55ec2cd2ef3d21193841d698c01e1a49afc6d8cc7d5c48b6dac7d4914"
+    },
+    "num-conv": {
+      "path": "LICENSE-MIT",
+      "sha256": "e2e245f2b566d0bfafb0f6a04c16b82d710c4e6e7d799e39bb4ef6e541b85b98"
+    },
+    "option-ext": {
+      "path": "LICENSE.txt",
+      "sha256": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172"
+    },
+    "phf": {
+      "path": "LICENSE",
+      "sha256": "0ab4d106b6faac07fb6a051815fd1b4d862d730895e2d7d7358c2f13565e7a38"
+    },
+    "plist": {
+      "path": "LICENCE",
+      "sha256": "5b0ae40d1a35f7ae6591a28e44771240e6a88cb03a66c9189a45b9681639b466"
+    },
+    "powerfmt": {
+      "path": "LICENSE-MIT",
+      "sha256": "070dbc7dda03a29296f2d58bdb9b7331af90f2abc9f31df22875d1eabaf29852"
+    },
+    "quick-xml": {
+      "path": "LICENSE-MIT.md",
+      "sha256": "f0cf9b1c62bbe3bd3a69f5f79c7158f513f612b4940a0a812d1db39d605318bc"
+    },
+    "raw-window-handle": {
+      "path": "LICENSE-MIT.md",
+      "sha256": "9c5a80639a57c1c945570e7ebbca0706305849ce3c098021325cca9db2f7acc4"
+    },
+    "regex-syntax-unicode": {
+      "path": "src/unicode_tables/LICENSE-UNICODE",
+      "sha256": "74db5baf44a41b1000312c673544b3374e4198af5605c7f9080a402cec42cfa3"
+    },
+    "same-file": {
+      "path": "LICENSE-MIT",
+      "sha256": "cb3c929a05e6cbc9de9ab06a4c57eeb60ca8c724bef6c138c87d3a577e27aa14"
+    },
+    "scopeguard": {
+      "path": "LICENSE-MIT",
+      "sha256": "fb77f0a9c53e473abe5103c8632ef9f0f2874d4fb3f17cb2d8c661aab9cee9d7"
+    },
+    "serde_spanned": {
+      "path": "LICENSE-MIT",
+      "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+    },
+    "serde_with": {
+      "path": "LICENSE-MIT",
+      "sha256": "7576269ea71f767b99297934c0b2367532690f8c4badc695edf8e04ab6a1e545"
+    },
+    "serialize-to-javascript": {
+      "path": "LICENSE-MIT",
+      "sha256": "e53a7165e8bc3ced5e5628404b3d2d28ecc14ad720f1c09ba28385d5151ecf93"
+    },
+    "siphasher": {
+      "path": "LICENSE-MIT",
+      "sha256": "f9c4c77baa3828004ee54b8a4f2db2e88ed44a6237a493965bf551fac0fcb62d"
+    },
+    "siphasher-copyright": {
+      "path": "COPYING",
+      "sha256": "c962ee4d1d05ddc138b202b2540219ebc57893fcf97b364852094a9a94ce1365"
+    },
+    "smallvec": {
+      "path": "LICENSE-MIT",
+      "sha256": "0b28172679e0009b655da42797c03fd163a3379d5cfa67ba1f1655e974a2a1a9"
+    },
+    "softbuffer": {
+      "path": "LICENSE-MIT",
+      "sha256": "0463bfa47d6d763d8c824333efb0e6d6df3946c13c3b077c78ed9f23ca50d0f2"
+    },
+    "stable_deref_trait": {
+      "path": "LICENSE-MIT",
+      "sha256": "5e05b024f653a5ce199e77cbbbd42fb5553562ec714b819421ed0c3e552a75d7"
+    },
+    "tao-spdx": {
+      "path": "LICENSE.spdx",
+      "start": "PackageCopyrightText:",
+      "end": "23, The Tauri Programme in the Commons Conservancy\n",
+      "sha256": "a676c679b21ccfba999d47d61fb152789107f27439d34b9ae78026b2ec830c21"
+    },
+    "tao-w3c": {
+      "path": "src/keyboard.rs",
+      "start": "// Copyright 2014-2021",
+      "end": "// --------- END OF W3C SHORT NOTICE ---------------------------------------------------------------\n",
+      "sha256": "3f7eedf574718eefa8657bb5720d4fe59fcf9e97d304f3289d3abc775ef5a7e4"
+    },
+    "tao-windows": {
+      "path": "src/platform/windows.rs",
+      "start": "// Copyright 2014-2021",
+      "end": "// SPDX-License-Identifier: Apache-2.0\n",
+      "sha256": "70c943328ceb04ad8e6eb0b0ee102955588a7a32f6e851194c81a42532e39146"
+    },
+    "tauri": {
+      "path": "LICENSE-MIT",
+      "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
+    },
+    "tauri-plugin-single-instance": {
+      "path": "LICENSE_MIT",
+      "sha256": "b7f455413bfe5f9d7da501a4468d4c5f866a432c325947e98cc9535e8b26cd6d"
+    },
+    "tauri-plugin-single-instance-spdx": {
+      "path": "LICENSE.spdx",
+      "start": "PackageCopyrightText:",
+      "end": "22, The Tauri Programme in the Commons Conservancy\n",
+      "sha256": "2da81025b17576bdb7f91f1792a303b54bc978cc414d433fc3150747a2b1ab6a"
+    },
+    "tauri-winrt-notification": {
+      "path": "LICENSE_MIT",
+      "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
+    },
+    "tauri-winrt-notification-spdx": {
+      "path": "LICENSE.spdx",
+      "start": "PackageCopyrightText:",
+      "end": "22, The Tauri Programme in the Commons Conservancy\n",
+      "sha256": "2318b07e99b75b1e1f42f8c6aaccbfbf2b26bee49e4fe9e494cb88e277269ece"
+    },
+    "time": {
+      "path": "LICENSE-MIT",
+      "sha256": "2537228d9a1b44a5dc595241349cae7090b326c8de165aaf89bfddef4a00d0fc"
+    },
+    "tokio": {
+      "path": "LICENSE",
+      "sha256": "253cd04c6714889df2d32f3f64d669179a1c95c76ac43c40882c52eb06bc3552"
+    },
+    "tracing": {
+      "path": "LICENSE",
+      "sha256": "898b1ae9821e98daf8964c8d6c7f61641f5f5aa78ad500020771c0939ee0dea1"
+    },
+    "tracing-core-spin": {
+      "path": "src/spin/LICENSE",
+      "sha256": "58545fed1565e42d687aecec6897d35c6d37ccb71479a137c0deb2203e125c79"
+    },
+    "ts-rs": {
+      "path": "upstream/LICENSE",
+      "sha256": "db7f7f8e7236a2d0b41b855b2501b7b913caebbcda6ce498637a304ad1706ce1"
+    },
+    "unicode-segmentation": {
+      "path": "LICENSE-MIT",
+      "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+    },
+    "unicode-segmentation-copyright": {
+      "path": "COPYRIGHT",
+      "sha256": "23860c2a7b5d96b21569afedf033469bab9fe14a1b24a35068b8641c578ce24d"
+    },
+    "urlpattern": {
+      "path": "LICENSE",
+      "sha256": "5cf1c9dc617e4cad7fa03181ff893601ad5243aa3be527ef39034e1cd6377676"
+    },
+    "utf8_iter": {
+      "path": "LICENSE-MIT",
+      "sha256": "3fa4ca83dcc9237839b1bdeb2e6d16bdfb5ec0c5ce42b24694d8bbf0dcbef72c"
+    },
+    "utf8_iter-copyright": {
+      "path": "COPYRIGHT",
+      "sha256": "c30152c94a6d75e021adbc52b3a52470366a46edb917e17deae3259251af244c"
+    },
+    "utf_types-copyright": {
+      "path": "COPYRIGHT",
+      "sha256": "3210be7332b5bdf48eb24a945258b9f38616a2cceb0dfc06e3c3c7e9740475a0"
+    },
+    "uuid": {
+      "path": "LICENSE-MIT",
+      "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d"
+    },
+    "web-time": {
+      "path": "LICENSE-MIT",
+      "sha256": "f428305bbf2e70fbd807af0f3c7ac1b7acfb95311640f451e9d2e48db6d7e96b"
+    },
+    "webview2-com": {
+      "path": "upstream/LICENSE",
+      "sha256": "0dcf41516e608bbcb6cdc5229feb7b86fe4a643b85e7df251133c93408fdac73"
+    },
+    "window-vibrancy": {
+      "path": "LICENSE-MIT",
+      "sha256": "617b85f62a4f1b6a62d3d9f28f6d7003b7f68a70b7675a8174bbcc68401ac62d"
+    },
+    "windows": {
+      "path": "license-mit",
+      "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+    },
+    "winnow": {
+      "path": "LICENSE-MIT",
+      "sha256": "cb5aedb296c5246d1f22e9099f925a65146f9f0d6b4eebba97fd27a6cdbbab2d"
+    },
+    "wry": {
+      "path": "LICENSE-MIT",
+      "sha256": "ef88893533af22ffbb68ceef0724ba1389518df26165a34f3c99ad30b884df4f"
+    },
+    "wry-spdx": {
+      "path": "LICENSE.spdx",
+      "start": "PackageCopyrightText:",
+      "end": "23, The Tauri Programme in the Commons Conservancy\n",
+      "sha256": "85174f87339519e2b02e413f87adfa021e0ace1eed19fbc516506aff0f873a0d"
+    },
+    "csstype": {
+      "path": "LICENSE",
+      "sha256": "11d55bd4541c75ee7879547ac49089c489163dae49551389713c3d026cab383e"
+    },
+    "seroval": {
+      "path": "LICENSE",
+      "sha256": "2bd8a2c61751fc47dcd214f864b6fcdbcb518995fbf497c81a06c3bfe8d1d9d4"
+    },
+    "solid-js": {
+      "path": "LICENSE",
+      "sha256": "59a76ed2f4a3ebe8d20a58869ef9c09420f796aa179420c8fb916f5557defc9b"
+    },
+    "tslib": {
+      "path": "external/tslib/tslib.es6.js",
+      "start": "/******************************************************************************",
+      "end": "***************** */\r\n",
+      "sha256": "33822942b2f3f2ffb66f35be8bc66ff2c23cfcea7f07ddf2d7d20a0837b615ef"
+    },
+    "vite": {
+      "path": "LICENSE.md",
+      "start": "# Vite core license\n",
+      "end": "OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n",
+      "sha256": "e373c2e74cd342b9e74d0b8813a8fddf3c9788515669a79c2ac238195673d38b"
+    },
+    "iana": {
+      "path": "LICENSE",
+      "sha256": "0613408568889f5739e5ae252b722a2659c02002839ad970a63dc5e9174b27cf"
+    },
+    "rust-MIT": {
+      "path": "licenses/MIT.txt",
+      "sha256": "b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0"
+    },
+    "rust-Apache-2.0": {
+      "path": "licenses/Apache-2.0.txt",
+      "sha256": "074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff"
+    },
+    "rust-LLVM-exception": {
+      "path": "licenses/LLVM-exception.txt",
+      "sha256": "e34c58338bd89d43e709e226610d8f32b3e3c47f4ad9a99a8dc1d4ac7842488e"
+    },
+    "rust-BSD-2-Clause": {
+      "path": "licenses/BSD-2-Clause.txt",
+      "sha256": "f32fb3b417a194167cfad068223fc975ba96c5960513a10f66a3c28720aec1df"
+    },
+    "rust-Unicode-3.0": {
+      "path": "licenses/Unicode-3.0.txt",
+      "sha256": "f5062c9a188d81dfe66b56db4182dcf9e4b17c0d9b0d311a8e20b3a1b075c443"
+    },
+    "sdk-license": {
+      "path": "LICENSE.txt",
+      "sha256": "0af8f1b807512aae39c2ac1aa4d0cae65cabecb6fd554b8439a5162a0d6eca55"
+    },
+    "sdk-notice": {
+      "path": "NOTICE.txt",
+      "sha256": "106423785c5b7eba0a8e61d1837f2132e9c828e20ad530f565d981c1df60dd90"
+    },
+    "nsis": {
+      "path": "COPYING",
+      "sha256": "388357c1215ff403c5ebde3a5ecd273e68f8b79a579996775245d1ee65442aba"
+    },
+    "plugin": {
+      "path": "LICENSE_MIT",
+      "sha256": "29ac80422dbee6104256b5ce1d45950511fc2a17536f230936daf4c6ac05be39"
+    },
+    "nsis-plugin": {
+      "path": "nsis-plugin-0.1.2/LICENSE-MIT",
+      "sha256": "387aceac893287fdb8d61aff12b8a77cd901c1b05087f9e4e074337954040e53"
+    }
+  },
+  "files": {
+    "THIRD-PARTY-NOTICES.txt": "e7ee39bc741ac5f20c4f82629a25ac3fac16908587fe4311cd931e2a90e2b6a5",
+    "ThirdParty/option-ext-0.2.0.crate": "04744f49eae99ab78e0d5c0b603ab218f515ea8cfe5a456d7629ad883a3b6e7d",
+    "ThirdParty/option-ext-LICENSE.txt": "66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172",
+    "ThirdParty/COPYRIGHT-library.html": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799"
+  }
+}

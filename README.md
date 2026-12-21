@@ -27,6 +27,11 @@ and choose `YAW_<version>_x64-setup.exe` or `YAW_<version>_arm64-setup.exe` to m
 Follow the verification instructions in the release notes, then run the installer. It installs
 for your Windows account without administrator rights.
 
+Open `THIRD-PARTY-NOTICES.txt` next to `yaw.exe` for licenses and source instructions.
+The `ThirdParty` folder includes the unmodified option-ext source, its MPL-2.0 license
+and Rust library notices. These files follow your chosen install folder. Uninstalling
+removes them even if you keep your settings.
+
 YAW doesn't check for updates. Compare **About YAW** with the latest release. To upgrade,
 choose **Exit** from the tray menu and run the verified installer over your existing version,
 keeping your application data.
@@ -113,6 +118,9 @@ uninstaller removes YAW's startup entry and notification registration either way
   after uninstall. Keeping application data also keeps the installer's folder and language preferences.
 - Windows may warn about or block unsigned builds, including through Smart App Control.
   Even a signed download can trigger a SmartScreen warning while it's new.
+- Windows tar can unpack the build inputs but can't inspect the solid LZMA NSIS setup.
+  The installer build uses full 7-Zip to check the compressed files without running setup.
+  Installing YAW needs no archive tools.
 
 <details>
 <summary>WebView2, window appearance and implementation details</summary>
@@ -148,7 +156,12 @@ node scripts/check.mjs ui-build app-build   # build target/release/yaw.exe
 node scripts/check.mjs ui-build app-build installer   # also the NSIS installer, in target/release/bundle/nsis
 ```
 
-The installer step's first run downloads NSIS into the Tauri CLI's cache.
+For either installer build, use Windows tar and a trusted full 7-Zip installation in
+`%ProgramFiles%\7-Zip`, or set `YAW_7ZIP` to the absolute path to `7z.exe` beside
+`7z.dll` outside the checkout. The first build verifies and unpacks NSIS 3.13 and the
+Tauri plugin under `target/.tauri`. Each build checks those tools, fetches pinned
+notice inputs over HTTPS and verifies the setup. See the
+[release checks](docs/RELEASING.md#third-party-notices-and-source) for details.
 
 To cross-build ARM64, also install Visual Studio's ARM64 C++ tools, then run:
 

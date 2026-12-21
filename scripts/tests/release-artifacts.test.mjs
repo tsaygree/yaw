@@ -320,6 +320,8 @@ test('both release routes check inputs and propagate failures', async () => {
 
   const classify = (cmd) => {
     if (cmd.command === 'cargo') return 'cargo';
+    if (cmd.args?.includes('--prepare')) return 'prepare';
+    if (cmd.args?.includes('--verify')) return 'verify';
     if (cmd.args?.includes('--rendered')) return 'rendered';
     if (cmd.missing || cmd.args?.includes('bundle')) return 'bundle';
     return 'other';
@@ -347,7 +349,7 @@ test('both release routes check inputs and propagate failures', async () => {
     assert.equal(buildOk.status, 'passed', `${build} passes on clean output`);
     assert.deepEqual(buildEvents, ['cargo', ['check', ROOT, 'app', target]], `${build} sequence`);
 
-    // Clean installer route: check app -> bundle -> rendered -> check installer.
+    // Clean installer route: check app -> prepare -> bundle -> rendered -> verify -> check installer.
     const instEvents = [];
     const instOk = check.executeStep(
       installer,
@@ -363,7 +365,14 @@ test('both release routes check inputs and propagate failures', async () => {
     assert.equal(instOk.status, 'passed', `${installer} passes on clean output`);
     assert.deepEqual(
       instEvents,
-      [['check', ROOT, 'app', target], 'bundle', 'rendered', ['check', ROOT, 'installer', target]],
+      [
+        ['check', ROOT, 'app', target],
+        'prepare',
+        'bundle',
+        'rendered',
+        'verify',
+        ['check', ROOT, 'installer', target],
+      ],
       `${installer} sequence`,
     );
 
@@ -407,45 +416,30 @@ test('both release routes check inputs and propagate failures', async () => {
     assert.equal(unsafeInst.status, 'failed', `${installer} fails on unsafe app input`);
     assert.deepEqual(unsafeInstEvents, ['check:app'], `${installer} calls neither command on unsafe app`);
 
-    // Bundle failure fails installer and skips setup scan.
-    const bundleFailEvents = [];
-    const bundleFail = check.executeStep(
-      installer,
-      (cmd) => {
-        const tag = classify(cmd);
-        bundleFailEvents.push(tag);
-        return tag === 'bundle' ? { ok: false, note: 'bundle failed' } : { ok: true, note: '' };
-      },
-      (_root, kind) => {
-        bundleFailEvents.push(`check:${kind}`);
-        return [];
-      },
-    );
-    assert.equal(bundleFail.status, 'failed', `${installer} fails on bundle error`);
-    assert.ok(
-      !bundleFailEvents.includes('check:installer'),
-      `${installer} skips setup check after bundle fail`,
-    );
-
-    // Rendered failure fails installer and skips setup scan.
-    const renderedFailEvents = [];
-    const renderedFail = check.executeStep(
-      installer,
-      (cmd) => {
-        const tag = classify(cmd);
-        renderedFailEvents.push(tag);
-        return tag === 'rendered' ? { ok: false, note: 'rendered failed' } : { ok: true, note: '' };
-      },
-      (_root, kind) => {
-        renderedFailEvents.push(`check:${kind}`);
-        return [];
-      },
-    );
-    assert.equal(renderedFail.status, 'failed', `${installer} fails on rendered error`);
-    assert.ok(
-      !renderedFailEvents.includes('check:installer'),
-      `${installer} skips setup check after rendered fail`,
-    );
+    // Failing each installer command in turn stops immediately and skips later commands and setup scan.
+    const stages = ['prepare', 'bundle', 'rendered', 'verify'];
+    for (let i = 0; i < stages.length; i++) {
+      const failAt = stages[i];
+      const failEvents = [];
+      const failResult = check.executeStep(
+        installer,
+        (cmd) => {
+          const tag = classify(cmd);
+          failEvents.push(tag);
+          return tag === failAt ? { ok: false, note: `${failAt} failed` } : { ok: true, note: '' };
+        },
+        (_root, kind) => {
+          failEvents.push(`check:${kind}`);
+          return [];
+        },
+      );
+      assert.equal(failResult.status, 'failed', `${installer} fails on ${failAt} error`);
+      assert.deepEqual(
+        failEvents,
+        ['check:app', ...stages.slice(0, i + 1)],
+        `${installer} stops at ${failAt} without running later commands or setup scan`,
+      );
+    }
 
     // Setup finding fails installer.
     const setupFail = check.executeStep(

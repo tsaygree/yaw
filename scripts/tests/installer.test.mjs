@@ -508,8 +508,12 @@ test('check.mjs builds the installer on Windows, in the gate right after app-bui
   assert.ok(STEPS.installer, 'check.mjs has an installer step');
   assert.equal(STEPS.installer.windowsOnly, true);
   const commands = STEPS.installer.run();
-  assert.equal(commands.length, 2);
-  const [bundleCommand, rendered] = commands;
+  assert.equal(commands.length, 4);
+  const [prepare, bundleCommand, rendered, verify] = commands;
+  assert.deepEqual(prepare, {
+    command: process.execPath,
+    args: [join('scripts', 'check-notices.mjs'), '--prepare'],
+  });
   if (bundleCommand.missing) {
     assert.match(bundleCommand.missing, /@tauri-apps\/cli/);
   } else {
@@ -522,12 +526,18 @@ test('check.mjs builds the installer on Windows, in the gate right after app-bui
       '--no-sign',
       '--no-binary-patching',
       '--ci',
+      '--config',
+      join('target', 'notices', 'native', 'bundle.json'),
     ]);
     assert.equal(bundleCommand.cwd, ROOT);
   }
   assert.deepEqual(rendered, {
     command: process.execPath,
     args: [join('scripts', 'check-installer.mjs'), '--rendered'],
+  });
+  assert.deepEqual(verify, {
+    command: process.execPath,
+    args: [join('scripts', 'check-notices.mjs'), '--verify'],
   });
   assert.equal(GROUPS.gate.indexOf('installer'), GROUPS.gate.indexOf('app-build') + 1);
   assert.ok(!GROUPS.dev.includes('installer'), 'the dev group does not build the installer');
@@ -612,8 +622,12 @@ test('ARM64 build and installer steps use the cross target outside both groups',
   ]);
 
   const commands = STEPS['installer-arm64'].run();
-  assert.equal(commands.length, 2);
-  const [bundleCommand, rendered] = commands;
+  assert.equal(commands.length, 4);
+  const [prepare, bundleCommand, rendered, verify] = commands;
+  assert.deepEqual(prepare, {
+    command: process.execPath,
+    args: [join('scripts', 'check-notices.mjs'), '--prepare', '--target', ARM64_TARGET],
+  });
   if (bundleCommand.missing) {
     assert.match(bundleCommand.missing, /@tauri-apps\/cli/);
   } else {
@@ -626,6 +640,8 @@ test('ARM64 build and installer steps use the cross target outside both groups',
       '--no-sign',
       '--no-binary-patching',
       '--ci',
+      '--config',
+      join('target', 'notices', 'arm64', 'bundle.json'),
       '--target',
       ARM64_TARGET,
     ]);
@@ -634,6 +650,10 @@ test('ARM64 build and installer steps use the cross target outside both groups',
   assert.deepEqual(rendered, {
     command: process.execPath,
     args: [join('scripts', 'check-installer.mjs'), '--rendered', '--target', ARM64_TARGET],
+  });
+  assert.deepEqual(verify, {
+    command: process.execPath,
+    args: [join('scripts', 'check-notices.mjs'), '--verify', '--target', ARM64_TARGET],
   });
 
   for (const name of ['app-build-arm64', 'installer-arm64']) {

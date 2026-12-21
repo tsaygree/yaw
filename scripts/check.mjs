@@ -12,7 +12,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { delimiter, dirname, join, relative } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { ARM64, checkOutputs, releaseEnv } from './check-artifacts.mjs';
 import { capture, isMain, ROOT } from './lib.mjs';
 
@@ -51,19 +52,39 @@ const releaseBuild = (...target) => ({
   ...cargo('build', '-p', 'yaw', '--release', '--locked', '--features', 'custom-protocol', ...target),
   env: releaseEnv(process.env, ROOT, homedir()),
 });
-// Tauri's bundle-type patch would change the app after verification and invalidate its signature.
-const bundleNsis = (...target) => ({
-  ...uiTool('@tauri-apps/cli', 'tauri', [
-    'bundle',
-    '--bundles',
-    'nsis',
-    '--no-sign',
-    '--no-binary-patching',
-    '--ci',
-    ...target,
-  ]),
-  cwd: ROOT,
-});
+// Windows folds environment key case. Don't leave an inherited spelling that
+// Node might select in preference to the command's explicit override.
+export function commandEnv(base, overlay = {}) {
+  const keys = new Set(Object.keys(overlay).map((key) => key.toUpperCase()));
+  const kept = Object.entries(base).filter(([key]) => !keys.has(key.toUpperCase()));
+  return { ...Object.fromEntries(kept), ...overlay };
+}
+
+function installer(...target) {
+  const stage = join('target', 'notices', target.length ? 'arm64' : 'native');
+  const nsis = join(ROOT, 'target', '.tauri', 'NSIS-3.13');
+  return [
+    node('check-notices.mjs', '--prepare', ...target),
+    {
+      // Patching the app after verification would invalidate its signature.
+      ...uiTool('@tauri-apps/cli', 'tauri', [
+        'bundle',
+        '--bundles',
+        'nsis',
+        '--no-sign',
+        '--no-binary-patching',
+        '--ci',
+        '--config',
+        join(stage, 'bundle.json'),
+        ...target,
+      ]),
+      cwd: ROOT,
+      env: { NSIS_PATH: nsis, NSISDIR: nsis, NSISCONFDIR: nsis, APPDATA: join(ROOT, stage, 'appdata') },
+    },
+    node('check-installer.mjs', '--rendered', ...target),
+    node('check-notices.mjs', '--verify', ...target),
+  ];
+}
 const crates = WINDOWS ? ['--workspace'] : ['-p', 'yaw-core', '-p', 'yaw-windows'];
 const has = (command, args) =>
   spawnSync(command, args, { env, windowsHide: true, stdio: 'ignore' }).status === 0;
@@ -81,7 +102,7 @@ function needsArm64() {
 
 export const STEPS = {
   guardrails: {
-    what: 'architecture, privacy, images, hygiene, workflows, webview, installer and their tests',
+    what: 'architecture, privacy, images, hygiene, workflows, webview, installer, notices and their tests',
     run: () => [
       node('check-architecture.mjs'),
       node('check-privacy.mjs'),
@@ -90,6 +111,7 @@ export const STEPS = {
       node('check-workflows.mjs'),
       node('check-webview.mjs'),
       node('check-installer.mjs'),
+      node('check-notices.mjs'),
       { command: process.execPath, args: ['--test', 'scripts/tests/*.test.mjs'] },
     ],
   },
@@ -141,9 +163,9 @@ export const STEPS = {
   },
   installer: {
     output: 'installer',
-    what: "Tauri's NSIS per-user installer from the release build (needs app-build first), and a check of its generated script",
+    what: 'build the NSIS installer and check its script, notices and payload (needs app-build first)',
     windowsOnly: true,
-    run: () => [bundleNsis(), node('check-installer.mjs', '--rendered')],
+    run: () => installer(),
   },
   'app-build-arm64': {
     what: 'ARM64 release build (needs ui-build and Visual Studio ARM64 C++ tools)',
@@ -156,10 +178,10 @@ export const STEPS = {
   'installer-arm64': {
     output: 'installer',
     target: ARM64,
-    what: 'ARM64 NSIS installer and generated-script architecture check (needs app-build-arm64)',
+    what: 'build the ARM64 installer and check its script, notices and payload (needs app-build-arm64)',
     windowsOnly: true,
     needs: needsArm64,
-    run: () => [bundleNsis('--target', ARM64), node('check-installer.mjs', '--rendered', '--target', ARM64)],
+    run: () => installer('--target', ARM64),
   },
   'npm-audit': {
     what: 'npm audit of the UI packages',
@@ -204,7 +226,9 @@ function runCommand(c) {
     if (status) console.error(status);
     return { ok: !status, note: status ? 'files changed' : '' };
   }
-  console.log(`> ${[c.command === process.execPath ? 'node' : c.command, ...c.args].join(' ')}`);
+  const bundle = Boolean(c.env?.NSIS_PATH);
+  const shown = bundle ? [relative(ROOT, c.args[0]), ...c.args.slice(1)] : c.args;
+  console.log(`> ${[c.command === process.execPath ? 'node' : c.command, ...shown].join(' ')}`);
   if (c.coverage) {
     const r = spawnSync(c.command, c.args, { cwd: c.cwd ?? ROOT, env, encoding: 'utf8', windowsHide: true });
     process.stdout.write(r.stdout ?? '');
@@ -217,11 +241,25 @@ function runCommand(c) {
   }
   const r = spawnSync(c.command, c.args, {
     cwd: c.cwd ?? ROOT,
-    env: { ...env, ...c.env },
-    stdio: 'inherit',
+    env: commandEnv(env, c.env),
+    stdio: bundle ? 'pipe' : 'inherit',
     windowsHide: true,
     shell: c.shell ?? false,
   });
+  if (bundle) {
+    // The CLI includes local paths in its progress and errors. Its expected
+    // no-patching message confirms the flag that preserves app signatures.
+    const diagnostics = stripVTControlCharacters(`${r.stdout}\n${r.stderr}`);
+    const unexpected = diagnostics
+      .split(/\r?\n/)
+      .some(
+        (line) =>
+          /^\s*(?:warn(?:ing)?|error)\b/i.test(line) &&
+          !/^\s*Warn Skipping binary patching for .+ due to --no-binary-patching flag\.$/.test(line),
+      );
+    if (unexpected || r.error || r.status !== 0)
+      return { ok: false, note: 'NSIS bundling failed or reported a warning' };
+  }
   return { ok: r.status === 0, note: r.error ? 'command could not start' : '' };
 }
 

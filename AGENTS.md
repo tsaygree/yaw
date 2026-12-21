@@ -49,16 +49,22 @@ node scripts/check.mjs gate    # release gate: every check, on the exact commit 
 node scripts/check.mjs list    # all steps; any step can also be run by name
 ```
 
-- **dev:** guardrails (architecture, privacy, workflows, webview, installer, and the tests of these
+- **dev:** guardrails (architecture, privacy, workflows, webview, installer, offline notice review and the tests of these
   checks), rustfmt, clippy, Rust tests, Biome, TypeScript, Vitest.
 - **gate:** dev plus yaw-core coverage (at least 90% of lines), cargo-deny, the UI build, the release
   build of `yaw.exe`, the NSIS installer built from it, npm audit, gitleaks and a clean working tree.
-  The installer step's first run downloads NSIS into the Tauri CLI's cache.
+  Both installer steps fetch pinned notice inputs and verify the compressed payload. On first use
+  they verify and unpack the locked NSIS and plugin ZIPs under `target/.tauri`. Use a fresh checkout
+  if that tool tree has drifted. Review [notice inputs](docs/RELEASING.md#third-party-notices-and-source)
+  when changing dependencies, lockfiles or the Rust toolchain.
 - On Windows the Rust steps cover the whole workspace; elsewhere only the portable crates.
 - Setup: Rust comes from `rust-toolchain.toml` through rustup; Node.js 24 LTS; run
   `node scripts/check.mjs ui-install` once (npm ci in `ui/`). The gate also needs `cargo install --locked
   cargo-deny cargo-llvm-cov` and `rustup component add llvm-tools-preview`; gitleaks is optional
   locally (CI always runs it).
+- Installer builds need Windows tar for input archives and a trusted full 7-Zip for solid NSIS
+  payloads, which Windows tar cannot read. Use `%ProgramFiles%\7-Zip` or set `YAW_7ZIP` to an
+  absolute external `7z.exe` with its matching `7z.dll`. Never run setup to check its contents.
 
 The Windows-only `app-build-arm64` and `installer-arm64` steps need
 `rustup target add aarch64-pc-windows-msvc` and Visual Studio ARM64 C++ tools. They belong to

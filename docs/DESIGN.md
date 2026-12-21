@@ -421,6 +421,8 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
 %LocalAppData%\Yaw\
 ├─ yaw.exe              the installed program (the installer's default folder)
 ├─ uninstall.exe        the installed program's uninstaller
+├─ THIRD-PARTY-NOTICES.txt   licenses, attributions and source instructions
+├─ ThirdParty\          option-ext source and license, Rust library notices
 ├─ config.json          settings (§7)
 ├─ state.json           runtime state (§7)
 ├─ config.broken.json   only if a config file couldn't be read
@@ -439,7 +441,9 @@ are present as null. Runtime timestamps, shuffle bags and Rust-only requests nev
   and `HKCU\Software\YAW\YAW`, whose default value is the install folder and whose `Installer Language` is
   the language chosen; the next install reads it to offer the same folder and language.
 - **Installed program.** The installer's default folder is `%LocalAppData%\YAW`, the same folder (Windows
-  ignores case); the user can choose another one.
+  ignores case); the user can choose another one. The notices and source follow the program to
+  the chosen folder. The installer replaces them on upgrade. Its uninstaller deletes the listed
+  resources even when keeping settings and removes the empty `ThirdParty` directory nonrecursively.
 - **Uninstall.** In update mode, YAW's uninstall hook skips cleanup. Otherwise it removes the `Run`
   value and the notification identity key of the build being uninstalled, even if settings are kept. It
   removes the folder only when "Delete the application data" is ticked on its confirm page, because an
@@ -718,6 +722,7 @@ PNG screenshots made with synthetic data. Review the visible content as well as 
 | Repository privacy and hygiene | Privacy, image metadata, local Markdown links, work notes and Git ignore rules (§8) | Every cycle, CI |
 | Secrets in Git history | gitleaks | Release gate, CI |
 | No local build paths in release files | Remap compiler paths and scan the app and NSIS installers | Windows CI (x64), release builds (x64 and ARM64) |
+| Third-party notices and corresponding source | Check the reviewed inventory against locked inputs offline. Verify materials, tool trees, rendered install and removal commands and actual compressed bytes on both packaging routes | Guardrails and each Windows installer build |
 | Pinned actions, restricted YAML, read-only permissions at every scope, no secrets or release caches | Workflow checker over decoded values, expressions, keys, permissions, triggers and every `uses:`. Actionlint checks GitHub syntax | CI |
 | Tag pushes stop before building. Only private manual runs upload unsigned previews | Tests of the Release job, step order, commands and conditions | Every cycle, CI |
 | Public releases require timestamped signatures from the approved certificate on both apps and both installers | `verify-signatures` runs Windows SDK SignTool and rejects warnings | Explicit Windows check outside `dev`, `gate` and workflows |
@@ -737,6 +742,16 @@ checks. Both use `tauri bundle --no-sign --no-binary-patching` to leave the app 
 YAW uses only NSIS and has no updater. The scanner looks for local paths in raw UTF-8 and
 UTF-16LE strings, including paths to debug symbols. It cannot inspect compressed payloads,
 which is why it checks the app separately.
+
+The [notices check](../scripts/check-notices.mjs) compares both Windows runtime dependency
+trees, UI packages, helper code, the Rust library, static WebView2 loaders and installer
+components to [reviewed inputs](../scripts/notices.json). Each installer build prepares
+verbatim resources under its own `target/notices` directory. A build-only Tauri override
+maps exact files to the chosen install folder and selects checkout-local NSIS tools.
+The bundler gets the verified compiler and configuration paths and an empty user config
+directory. Both app architectures use the same x86 Unicode installer and plugins.
+The expanded script establishes destinations and cleanup. Full 7-Zip separately streams
+the app, resources and installer components for byte checks before any preview upload.
 
 The Release workflow checks that a matching tag is stable, equals `v` plus the yaw package
 version and points to a commit on `origin/main`. Even a valid tag fails immediately afterwards,
@@ -1568,6 +1583,10 @@ the repo can be made public without cleanup.
 - No machine-specific paths, user names or personal data in code, docs or tests.
   Examples use placeholders such as `C:\Users\<you>\...`.
 - Never commit `config.json`, `state.json`, IDE user files or build output (`.gitignore`).
+- Keep the original attributions, including upstream contact details, in the generated
+  files only. Commit review metadata and digests. Build-time HTTPS requests use fixed
+  sources or verified upstream coordinates. Neither the app nor the installer downloads
+  notices or opens them in the webview.
 - Test data is either generated during the test or small synthetic files. The mockup's
   sample pictures are drawn in code.
 - Keep signing certificates and keys outside the repo. No workflow has signing access,
@@ -1988,8 +2007,9 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - YAW uses the [MIT License](../LICENSE).
-- Bundle third-party notices and provide access to the corresponding source for covered
-  MPL components before distributing binaries.
+- Review the [bundled notices and source](RELEASING.md#third-party-notices-and-source)
+  against both final installers. Retain matching source and verify recipient access
+  to option-ext and the NSIS LZMA module before distributing binaries.
 - Approve a signing provider and protected release process. Sign, timestamp and verify the
   app and installer for both architectures. Check the installed apps against the signed inputs
   and assess the uninstaller. SmartScreen may still warn about new downloads.
@@ -2108,3 +2128,4 @@ v0.1 (M4).
 | 2026-12-05 | Tauri 2.13 (crate, build, API and CLI together). Its NSIS template moves the uninstaller's confirm page, with the "Delete the application data" checkbox, into include files next to the generated script, so the generated-script check reads the script with the files it includes; it also checks that `/DELETEAPPDATA` appears only as the uninstaller's own option. Tauri's uninstaller now takes `/DELETEAPPDATA` as the box ticked; YAW's hook follows the box, so the flag deletes YAW's folder too, and an upgrade never passes it. tauri-build 2.8 links Tauri's app manifest into the test programs, so YAW's build script no longer embeds its own: two manifests don't link. |
 | 2026-12-19 | Use `io.github.tsaygree.yaw-desktop` to tie the Windows notification identity and single-instance handover to this project's desktop app (§4.4). Keep YAW (Yet Another Wallpaper) because searches for both names found no exact match for a Windows wallpaper app in the results reviewed. Public GitHub results included unrelated `yaw` projects and YAWM (Yet Another Wallpaper Manager for Linux and Windows). WinGet found only unrelated substring matches. Microsoft Store searches in the configured market found neither name. On crates.io, `yaw` is a YAML editor. YAW's crates remain unpublished. |
 | 2026-12-19 | Block release tags after validation and remove the draft job until protected signing is ready. Keep all workflows read-only and free of secrets. Allow seven-day unsigned previews only on private manual runs. Preserve both app binaries during NSIS bundling and offer a standalone check of all four signatures against one approved certificate. |
+| 2026-12-21 | Ship reviewed third-party notices and option-ext source beside the app. Pin both local NSIS tool trees and check the generated script and actual compressed payload separately on each packaging route. |

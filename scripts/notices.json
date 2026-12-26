@@ -2,7 +2,7 @@
   "schema": 1,
   "locks": {
     "cargo": "9b13f98988dedecd03e3ab3a42bfff677dd9a43febc04da5ac051f58978df6f2",
-    "npm": "561380a97a7ac3f8efc5ba2021244fa00ca161d24b570fb5eb3cd8bf3c2e8fde",
+    "npm": "87ce58cb5a442669236a38d821c67fc4934b7e861261656752b83193c71fc859",
     "toolchain": "2005a6440b4cf56de43085410f26315d73dece6d34a6d32920669f65f33062c4"
   },
   "tools": {

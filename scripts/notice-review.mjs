@@ -184,7 +184,7 @@ export function checkReview(review, { cargo, npm, toolchain }) {
   // The lockfiles alone cannot detect a replaced component, a lost nested
   // attribution, or a different choice of runtime helpers or embedded DLLs.
   requireMatch(
-    hash(JSON.stringify(review)) === '979a4eda9614e8a857476eb0ebe154ba46b66731068c831fba29fdf7e125e1c3',
+    hash(JSON.stringify(review)) === '0f048be38003688a3e715a938fc85237d0852ad016e57ebaea03e350a925082f',
   );
   return { version, lockHash, lock };
 }

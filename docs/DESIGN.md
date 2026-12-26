@@ -1,8 +1,9 @@
 # YAW — Design
 
 **Status:** Draft v0.6. The tech stack, the UI (clickable mockup at `design/mockup/index.html`)
-and the architecture (§4) are approved. Implementation has started with the skeleton (ROADMAP.md
-phase 0); the plan and the development workflow are in [ROADMAP.md](ROADMAP.md).
+and the architecture (§4) are approved. The app and Windows installers build from source.
+Public binary releases remain blocked until code signing is in place (§13). See
+[ROADMAP.md](ROADMAP.md) for the plan and development workflow.
 
 ## 1. Goal
 
@@ -47,7 +48,8 @@ displays change pictures every 30 minutes.
 ### Non-functional
 
 - Windows 11 only (21H2 / build 22000 or later), x64 and ARM64. HDR pictures (`.jxr`) need 24H2.
-- Private first, ready to go public later (see §8): no logs, no telemetry, no secrets, no machine info.
+- YAW keeps no logs and sends no telemetry. Keep secrets and machine-specific information
+  out of the public repository (§8).
 - Small footprint while it waits in the tray: no webview runs while the settings window is closed.
 - The core logic doesn't depend on Windows, so other platforms can be added later.
 - No heavy machinery. YAW only needs to keep working across restarts; there's no service
@@ -1550,8 +1552,8 @@ no migration; future incompatible state may reset.
 
 ## 8. Privacy and public-readiness
 
-The first version is private, but the app and the repo follow these rules from day one so
-the repo can be made public without cleanup.
+YAW keeps settings and wallpaper choices on the user's PC. Keep personal data and
+machine-specific details out of contributions to the public repository.
 
 ### App
 
@@ -1608,11 +1610,11 @@ the repo can be made public without cleanup.
   - The hygiene check verifies local Markdown file and directory links with exact case.
     It skips anchors and external destinations. It also checks for unfinished work notes
     and tests the ignore rules with Git against private and intentionally tracked examples.
-  - Before making the repository public, run `node scripts/check.mjs public-check` to check
-    current documentation, the license and package and app metadata. This step stays outside
-    `dev`, `gate`, CI and release builds until the public transition.
-    Drain private workflow runs, prevent reruns of old revisions and remove or expire preview
-    artifacts before changing visibility. Review old drafts too.
+  - Run `node scripts/check.mjs public-check` separately to check current documentation,
+    the license and package and app metadata. It runs outside `dev`, `gate`, CI and release
+    builds. Before any visibility change, follow the [release policy](RELEASING.md#current-workflow)
+    to drain private runs, prevent reruns and reuse of old revisions, remove or expire
+    private previews and review drafts.
 
 ## 9. UI
 
@@ -2016,7 +2018,8 @@ v0.1 (M4).
 - Publish through GitHub Releases following the [release policy](RELEASING.md).
   Update discovery stays outside YAW (§8).
 - Review the repo history against §8.
-- Turn on branch protection for `main` (available once the repo is public).
+- Verify that branch protection on `main` requires **CI gate** to pass and blocks force
+  pushes and deletion.
 - Review the README's "Windows limits" list against this document, including that YAW
   changes the background of the current virtual desktop only (§5.2) and, from M4, that
   per-display backgrounds last only until the next virtual desktop switch (§5.3).

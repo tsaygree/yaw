@@ -94,8 +94,8 @@ neither `dev` nor `gate`; the Release workflow runs them to build the ARM64 inst
 
 ## Privacy
 
-The repository is private now and will be public later, so it is public-ready from day one
-(DESIGN.md §8):
+The repository, its commit history and pull requests are public. Follow the privacy
+rules in [DESIGN.md §8](docs/DESIGN.md#8-privacy-and-public-readiness).
 
 - No machine-specific paths, user names, computer names, personal email addresses or other personal
   data in code, docs, tests, commit messages or PR texts. Use placeholders such as
@@ -117,9 +117,9 @@ The repository is private now and will be public later, so it is public-ready fr
 ## Branches and pull requests
 
 - Branch from `origin/main`: `feature/<topic>` or `fix/<topic>`, with no agent or tool names.
-- Every change reaches `main` through a pull request whose **CI gate** check passes. Branch protection
-  is not available for this private repository, so this is a rule: never merge or fast-forward `main`
-  past a red or missing CI gate.
+- Every change reaches `main` through a pull request. Branch protection on `main` requires the
+  **CI gate** check to pass and blocks force pushes and branch deletion. Never merge or
+  fast-forward `main` if the check is missing or has not passed.
 - The PR description says what changed and why, how it was tested, what was not tested, and the
   reason for any new dependency. No machine facts.
 - The maintainer reviews and decides the merge. When the maintainer says "merge", `main` is

@@ -44,10 +44,9 @@ Windows code takes the full pipeline.
 4. The maintainer reviews and merges.
 5. The pull request's branch is deleted right after the merge, on GitHub and locally.
 
-Nothing is pushed without the maintainer's approval. Branch protection isn't available for
-this private repository on its current GitHub plan, so "CI must pass before merge" is a
-process rule written in `AGENTS.md`. It becomes enforced branch protection once the repo is
-public (DESIGN.md §13).
+Nothing is pushed without the maintainer's approval. Branch protection on `main` requires
+the **CI gate** check to pass and blocks force pushes and deletion. The maintainer
+fast-forwards `main` to the exact commit that passed CI (see [AGENTS.md](../AGENTS.md)).
 
 ### Rules for agents
 

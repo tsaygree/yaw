@@ -19,22 +19,88 @@ wallpaper in both modes. You can choose a different background for each display.
 
 ## Installation and updates
 
-**Before the first public release**, [build from source](#development). Local builds are
-unsigned. The [release policy](docs/RELEASING.md) requires signed installers for public downloads.
+**Before the first public release**, you can [build from reviewed source](#development)
+where your PC's policy permits it. **YAW and its installer are unsigned.** Neither has a
+Windows publisher signature. Check the [Windows limits](#startup-notifications-and-installation)
+before installing.
 
-Once a release is published, open [GitHub Releases](https://github.com/tsaygree/yaw/releases)
-and choose `YAW_<version>_x64-setup.exe` or `YAW_<version>_arm64-setup.exe` to match your PC.
-Follow the verification instructions in the release notes, then run the installer. It installs
-for your Windows account without administrator rights.
+Once a release is published, use the project's [GitHub Releases](https://github.com/tsaygree/yaw/releases)
+page. Check **Settings → System → About → System type**. Download `SHA256SUMS.txt` and
+just **one** installer from the same release into a new, empty folder.
+
+| Processor | Installer |
+| --- | --- |
+| x64 | `YAW_<version>_x64-setup.exe` |
+| ARM64 | `YAW_<version>_arm64-setup.exe` |
+
+### Verify your download
+
+Get the stable tag (`vMAJOR.MINOR.PATCH`) and its full 40-character commit ID from the
+[upstream repository](https://github.com/tsaygree/yaw). Check that the tag points to the
+reviewed revision on `main` you trust, including its [Release workflow](.github/workflows/release.yml).
+Use the commit ID even for an annotated tag. Never take these values from a checksum file.
+
+Install a current [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`
+for GitHub.com. Open PowerShell in the download folder. Replace both placeholders and
+set `$arch` to `x64` or `arm64`. Run the whole block **before running setup**.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $tag = '<trusted-stable-tag>'
+    $commit = '<full-reviewed-commit>'
+    $arch = 'x64'
+    if ($tag -cnotmatch '\Av(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z' -or
+        $commit -cnotmatch '\A[0-9a-f]{40}\z' -or $arch -cnotin 'x64','arm64') {
+        throw 'Check the tag, commit and architecture.'
+    }
+    $version = $tag.Substring(1)
+    $file = "YAW_${version}_${arch}-setup.exe"
+    $items = @(Get-ChildItem -LiteralPath . -Force)
+    if ($items.Count -ne 2) { throw 'Use a folder with only the two downloads.' }
+    foreach ($name in $file, 'SHA256SUMS.txt') {
+        if ($items.Name -cnotcontains $name) { throw 'Unexpected filename.' }
+        $item = Get-Item -LiteralPath $name
+        if ($item.PSIsContainer -or $item.Length -le 0 -or
+            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected file.' }
+    }
+    $bytes = [IO.File]::ReadAllBytes((Get-Item -LiteralPath 'SHA256SUMS.txt').FullName)
+    $text = [Text.Encoding]::ASCII.GetString($bytes)
+    $pattern = '\A([0-9a-f]{64})  ' + [regex]::Escape("YAW_${version}_x64-setup.exe") +
+               '\n([0-9a-f]{64})  ' + [regex]::Escape("YAW_${version}_arm64-setup.exe") + '\n\z'
+    $checks = [regex]::Match($text, $pattern)
+    if (!$checks.Success) { throw 'Invalid or ambiguous checksum list.' }
+    $index = if ($arch -ceq 'x64') { 1 } else { 2 }
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($hash -cne $checks.Groups[$index].Value) { throw 'Installer checksum mismatch.' }
+    gh attestation verify "$file" --repo tsaygree/yaw `
+        --signer-workflow tsaygree/yaw/.github/workflows/release.yml `
+        --source-ref "refs/tags/$tag" --source-digest "$commit" --deny-self-hosted-runners
+    if ($LASTEXITCODE -ne 0) { throw 'Build provenance verification failed.' }
+    "Verified $file"
+}
+```
+
+**Stop on any error, missing evidence or mismatch.** A matching checksum detects changes
+to the file, but someone could replace both downloads. [Build provenance](https://cli.github.com/manual/gh_attestation_verify)
+links the installer bytes to the GitHub-hosted workflow and source revision. It covers
+the two installers. The checksum list itself is outside that attestation. Neither check
+establishes Windows publisher trust or guarantees the software is safe.
+
+### Install and update
+
+After successful verification, run the exact installer you checked if Windows permits it.
+It installs for your Windows account without administrator rights.
 
 Open `THIRD-PARTY-NOTICES.txt` next to `yaw.exe` for licenses and source instructions.
 The `ThirdParty` folder includes the unmodified option-ext source, its MPL-2.0 license
 and Rust library notices. These files follow your chosen install folder. Uninstalling
 removes them even if you keep your settings.
 
-YAW doesn't check for updates. Compare **About YAW** with the latest release. To upgrade,
-choose **Exit** from the tray menu and run the verified installer over your existing version,
-keeping your application data.
+YAW doesn't check for updates. Compare **About YAW** with the latest published release.
+For each upgrade, [verify the new download](#verify-your-download), choose **Exit** from
+the tray menu and install over your existing version, keeping your application data.
+See the [release policy](docs/RELEASING.md) for the checks before publication.
 
 ## Set up your day
 
@@ -116,8 +182,11 @@ uninstaller removes YAW's startup entry and notification registration either way
   **Windows PowerShell** if registration fails or you run YAW from `target\debug` or `target\release`.
 - Windows keeps its own startup switch, notification settings and history, and tray preferences
   after uninstall. Keeping application data also keeps the installer's folder and language preferences.
-- Windows may warn about or block unsigned builds, including through Smart App Control.
-  Even a signed download can trigger a SmartScreen warning while it's new.
+- [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+  may warn about the unsigned download. On Windows 11, [Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+  in enforcement mode can block both setup and the installed app if their reputation
+  is insufficient. Keep Windows protection on. Where policy allows, you can
+  [build from reviewed source](#development). Windows may block a local build too.
 - Windows tar can unpack the build inputs but can't inspect the solid LZMA NSIS setup.
   The installer build uses full 7-Zip to check the compressed files without running setup.
   Installing YAW needs no archive tools.

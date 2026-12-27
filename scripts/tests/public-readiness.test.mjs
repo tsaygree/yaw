@@ -427,27 +427,64 @@ test('always-on guards and explicit cutover check use the intended routes', asyn
     'CI windows runs app-build then installer',
   );
 
-  // Release workflow has only the read-only build job, running guardrails before private preview upload.
+  // Release workflow isolates read-only Windows builds from privileged provenance and draft jobs.
   const relJobsMatch = release.match(/(?:^|\n)jobs:\n([\s\S]*)$/);
   assert.ok(relJobsMatch, 'release workflow has jobs block');
   const relJobsText = relJobsMatch[1].split(/\n(?=[^\s])/)[0];
   const relJobIds = [...relJobsText.matchAll(/(?:^|\n) {2}([A-Za-z_][A-Za-z0-9_-]*):/g)].map((m) => m[1]);
-  assert.deepEqual(relJobIds, ['build'], 'release has no writer');
+  assert.deepEqual(
+    relJobIds,
+    ['build_x64', 'build_arm64', 'attest', 'draft'],
+    'release has isolated build and write jobs',
+  );
+  assert.ok(!release.includes('verify-signatures'), 'release does not invoke verify-signatures');
 
-  const relBuildMatch = relJobsText.match(/(?:^|\n) {2}build:\n[\s\S]*?(?=\n {2}[A-Za-z_][A-Za-z0-9_-]*:|$)/);
-  assert.ok(relBuildMatch, 'release workflow has build job');
-  const relBuild = relBuildMatch[0];
-  const checkIdx = relBuild.search(
-    /node scripts\/check\.mjs[^\n]*\bguardrails\b[^\n]*\$\{\{\s*matrix\.build\s*\}\}\s+\$\{\{\s*matrix\.installer\s*\}\}/,
-  );
-  const uploadIdx = relBuild.indexOf('actions/upload-artifact@');
-  assert.ok(checkIdx >= 0, 'release invokes guardrails, matrix.build and matrix.installer');
-  assert.ok(uploadIdx > checkIdx, 'release checks run before upload-artifact');
-  const uploadStep = relBuild.split(/\n(?= +- )/).find((s) => s.includes('actions/upload-artifact@'));
-  assert.ok(uploadStep, 'release workflow has upload step');
-  assert.match(
-    uploadStep,
-    /^\s+if:\s*(?:\$\{\{\s*)?github\.event_name == 'workflow_dispatch' && github\.event\.repository\.private == true(?:\s*\}\})?\s*$/m,
-    'release upload runs only on private workflow_dispatch',
-  );
+  const relJob = (id) => {
+    const m = relJobsText.match(
+      new RegExp(`(?:^|\\n) {2}${id}:\\n[\\s\\S]*?(?=\\n {2}[A-Za-z_][A-Za-z0-9_-]*:|$)`),
+    );
+    assert.ok(m, `release workflow has ${id} job`);
+    return m[0];
+  };
+
+  const tagCond =
+    "github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false";
+  const privateDispatchCond =
+    "github.event_name == 'workflow_dispatch' && github.event.repository.private == true";
+
+  for (const [id, appStep, instStep] of [
+    ['build_x64', 'app-build', 'installer'],
+    ['build_arm64', 'app-build-arm64', 'installer-arm64'],
+  ]) {
+    const job = relJob(id);
+    assert.match(job, /^\s{4}runs-on:\s*windows-2025\s*$/m, `${id} runs on windows-2025`);
+    assert.doesNotMatch(job, /^\s{4}permissions:/m, `${id} inherits read-only permissions`);
+    const checkIdx = job.search(
+      new RegExp(`node scripts/check\\.mjs[^\\n]*\\bguardrails\\b[^\\n]*\\b${appStep}\\s+${instStep}\\b`),
+    );
+    assert.ok(checkIdx >= 0, `${id} runs guardrails, ${appStep} and ${instStep}`);
+    const uploadSteps = job.split(/\n(?= +- )/).filter((s) => s.includes('actions/upload-artifact@'));
+    assert.equal(uploadSteps.length, 2, `${id} has tag upload and private preview upload`);
+    const firstUploadIdx = job.indexOf('actions/upload-artifact@');
+    assert.ok(firstUploadIdx > checkIdx, `${id} runs checks before either upload`);
+    assert.match(
+      uploadSteps[0],
+      new RegExp(`^\\s+if:\\s*${tagCond.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm'),
+      `${id} raw upload runs only on public stable tag pushes`,
+    );
+    assert.match(
+      uploadSteps[1],
+      new RegExp(`^\\s+if:\\s*${privateDispatchCond.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'm'),
+      `${id} preview upload runs only on private workflow_dispatch`,
+    );
+  }
+
+  for (const id of ['attest', 'draft']) {
+    const job = relJob(id);
+    assert.doesNotMatch(
+      job,
+      /actions\/checkout|uses:\s*\.\/|scripts\/|check\.mjs|check-release\.mjs/i,
+      `${id} runs no repo scripts`,
+    );
+  }
 });

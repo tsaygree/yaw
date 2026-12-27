@@ -1,6 +1,6 @@
 # Release (DESIGN.md sections 4.6 and 4.7; ROADMAP.md phase 6).
-# Tag pushes stop after validation. Only private manual runs upload unsigned previews.
-# The build has read-only permissions and uses no caches.
+# Only a new public tag can reach the two jobs with write permissions.
+# Review changes to this file with the policy pin in scripts/check-workflows.mjs.
 name: Release
 
 on:
@@ -20,22 +20,20 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  build:
-    name: Installer (${{ matrix.arch }})
+  # Separate jobs keep each upload ID and digest tied to its architecture.
+  build_x64:
+    name: Installer (x64)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false)
     runs-on: windows-2025
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            build: app-build
-            installer: installer
-            out: target/release/bundle/nsis
-          - arch: arm64
-            build: app-build-arm64
-            installer: installer-arm64
-            out: target/aarch64-pc-windows-msvc/release/bundle/nsis
+    outputs:
+      file: ${{ steps.select.outputs.file }}
+      sha256: ${{ steps.select.outputs.sha256 }}
+      run_id: ${{ steps.select.outputs.run_id }}
+      attempt: ${{ steps.select.outputs.attempt }}
+      commit: ${{ steps.select.outputs.commit }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,26 +42,363 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
+          package-manager-cache: false
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup toolchain install
-      - name: ARM64 Rust target
-        if: matrix.arch == 'arm64'
-        run: rustup target add aarch64-pc-windows-msvc
-      - name: Check release tag and main ancestry
-        if: github.event_name == 'push'
+      - name: Check release tag, commit and main ancestry
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        shell: pwsh
         env:
           TAG: ${{ github.ref_name }}
-        run: node scripts/check-release.mjs --tag "$env:TAG"
-      - name: Block unsigned releases
-        if: github.event_name == 'push'
-        shell: pwsh
-        run: throw 'Public releases are blocked until code signing is configured.'
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected release commit' }
+          node scripts/check-release.mjs --tag "$env:TAG"
       - run: node scripts/check.mjs ui-install
-      - run: node scripts/check.mjs guardrails ui-build ${{ matrix.build }} ${{ matrix.installer }} clean-tree
+      - run: node scripts/check.mjs guardrails ui-build app-build installer clean-tree
+      - name: Identify and hash the verified installer
+        id: select
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        shell: node {0}
+        env:
+          ARCH: x64
+          NSIS: target/release/bundle/nsis
+        run: |
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const assert = require('node:assert/strict');
+          const { ARCH, NSIS, GITHUB_REF_NAME: tag, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt,
+            GITHUB_SHA: commit, GITHUB_OUTPUT: output } = process.env;
+          const positive = s => typeof s === 'string' && /^[1-9]\d*$/.test(s);
+          assert(typeof tag === 'string' && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag),
+            'Invalid release tag');
+          assert(positive(run) && positive(attempt) && typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit),
+            'Invalid run metadata');
+          const target = ARCH === 'arm64' ? 'target/aarch64-pc-windows-msvc' : 'target';
+          assert(['x64', 'arm64'].includes(ARCH) && NSIS === `${target}/release/bundle/nsis`, 'Invalid installer location');
+          const file = `YAW_${tag.slice(1)}_${ARCH}-setup.exe`;
+          const candidates = fs.readdirSync(NSIS).filter(name => /-setup\.exe$/i.test(name));
+          assert(candidates.length === 1 && candidates[0] === file, 'Expected exactly one matching installer');
+          const path = `${NSIS}/${file}`;
+          const stat = fs.lstatSync(path);
+          assert(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0, 'Invalid installer');
+          const sha256 = createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+          fs.appendFileSync(output, `file=${file}\npath=${path}\nsha256=${sha256}\n` +
+            `run_id=${run}\nattempt=${attempt}\ncommit=${commit}\n`);
+      - id: upload
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.select.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'workflow_dispatch' && github.event.repository.private == true
         with:
-          name: unsigned-preview-${{ matrix.arch }}
-          path: ${{ matrix.out }}/*-setup.exe
+          name: unsigned-preview-x64
+          path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
           retention-days: 7
+
+  build_arm64:
+    name: Installer (ARM64)
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    outputs:
+      file: ${{ steps.select.outputs.file }}
+      sha256: ${{ steps.select.outputs.sha256 }}
+      run_id: ${{ steps.select.outputs.run_id }}
+      attempt: ${{ steps.select.outputs.attempt }}
+      commit: ${{ steps.select.outputs.commit }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      artifact_digest: ${{ steps.upload.outputs.artifact-digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup toolchain install
+      - name: ARM64 Rust target
+        run: rustup target add aarch64-pc-windows-msvc
+      - name: Check release tag, commit and main ancestry
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Unexpected release commit' }
+          node scripts/check-release.mjs --tag "$env:TAG"
+      - run: node scripts/check.mjs ui-install
+      - run: node scripts/check.mjs guardrails ui-build app-build-arm64 installer-arm64 clean-tree
+      - name: Identify and hash the verified installer
+        id: select
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        shell: node {0}
+        env:
+          ARCH: arm64
+          NSIS: target/aarch64-pc-windows-msvc/release/bundle/nsis
+        run: |
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const assert = require('node:assert/strict');
+          const { ARCH, NSIS, GITHUB_REF_NAME: tag, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt,
+            GITHUB_SHA: commit, GITHUB_OUTPUT: output } = process.env;
+          const positive = s => typeof s === 'string' && /^[1-9]\d*$/.test(s);
+          assert(typeof tag === 'string' && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag),
+            'Invalid release tag');
+          assert(positive(run) && positive(attempt) && typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit),
+            'Invalid run metadata');
+          const target = ARCH === 'arm64' ? 'target/aarch64-pc-windows-msvc' : 'target';
+          assert(['x64', 'arm64'].includes(ARCH) && NSIS === `${target}/release/bundle/nsis`, 'Invalid installer location');
+          const file = `YAW_${tag.slice(1)}_${ARCH}-setup.exe`;
+          const candidates = fs.readdirSync(NSIS).filter(name => /-setup\.exe$/i.test(name));
+          assert(candidates.length === 1 && candidates[0] === file, 'Expected exactly one matching installer');
+          const path = `${NSIS}/${file}`;
+          const stat = fs.lstatSync(path);
+          assert(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0, 'Invalid installer');
+          const sha256 = createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+          fs.appendFileSync(output, `file=${file}\npath=${path}\nsha256=${sha256}\n` +
+            `run_id=${run}\nattempt=${attempt}\ncommit=${commit}\n`);
+      - id: upload
+        if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.select.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'workflow_dispatch' && github.event.repository.private == true
+        with:
+          name: unsigned-preview-arm64
+          path: target/aarch64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  # Both privileged jobs check the same build outputs independently, without a checkout.
+  attest:
+    needs: [build_x64, build_arm64]
+    if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false && needs.build_x64.result == 'success' && needs.build_arm64.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      BUILD_X64: ${{ toJSON(needs.build_x64.outputs) }}
+      BUILD_ARM64: ${{ toJSON(needs.build_arm64.outputs) }}
+    outputs:
+      manifest_sha256: ${{ steps.bind.outputs.manifest_sha256 }}
+      run_id: ${{ steps.bind.outputs.run_id }}
+      attempt: ${{ steps.bind.outputs.attempt }}
+      commit: ${{ steps.bind.outputs.commit }}
+    steps:
+      - name: Bind both installer subjects to this attempt
+        id: bind
+        shell: node {0}
+        run: |
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const assert = require('node:assert/strict');
+          const { GITHUB_REF_NAME: tag, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt,
+            GITHUB_SHA: commit, GITHUB_OUTPUT: output } = process.env;
+          const positive = s => typeof s === 'string' && /^[1-9]\d*$/.test(s);
+          assert(typeof tag === 'string' && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag),
+            'Invalid release tag');
+          assert(positive(run) && positive(attempt) && typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit),
+            'Invalid run metadata');
+
+          function current(json) {
+            let record;
+            try { record = JSON.parse(json); } catch { throw new Error('Invalid job outputs'); }
+            assert(record?.run_id === run && record.attempt === attempt && record.commit === commit,
+              'Outputs do not belong to this run attempt');
+            return record;
+          }
+          function installer(json, arch) {
+            const build = current(json);
+            const { file, artifact_id: id, sha256, artifact_digest } = build;
+            assert(file === `YAW_${tag.slice(1)}_${arch}-setup.exe`, 'Unexpected installer name');
+            assert(positive(id) && Number.isSafeInteger(Number(id)), 'Invalid artifact ID');
+            assert(typeof sha256 === 'string' && /^[0-9a-f]{64}$/.test(sha256) && artifact_digest === sha256,
+              'Invalid installer or upload digest');
+            return build;
+          }
+          const x64 = installer(process.env.BUILD_X64, 'x64');
+          const arm64 = installer(process.env.BUILD_ARM64, 'arm64');
+          assert(x64.artifact_id !== arm64.artifact_id && x64.sha256 !== arm64.sha256, 'Duplicate installer');
+          const sums = `${x64.sha256}  ${x64.file}\n${arm64.sha256}  ${arm64.file}\n`;
+          const digest = createHash('sha256').update(sums).digest('hex');
+
+          fs.writeFileSync('SHA256SUMS.txt', sums, { flag: 'wx' });
+          fs.appendFileSync(output, `manifest_sha256=${digest}\nrun_id=${run}\nattempt=${attempt}\ncommit=${commit}\n`);
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS.txt
+          push-to-registry: false
+          create-storage-record: false
+
+  draft:
+    needs: [build_x64, build_arm64, attest]
+    if: github.event_name == 'push' && github.repository == 'tsaygree/yaw' && github.event.repository.visibility == 'public' && github.ref_type == 'tag' && github.event.created == true && github.event.deleted == false && github.event.forced == false && needs.build_x64.result == 'success' && needs.build_arm64.result == 'success' && needs.attest.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      BUILD_X64: ${{ toJSON(needs.build_x64.outputs) }}
+      BUILD_ARM64: ${{ toJSON(needs.build_arm64.outputs) }}
+      ATTEST: ${{ toJSON(needs.attest.outputs) }}
+    steps:
+      - name: Check attested subjects before selecting download IDs
+        id: bind
+        shell: node {0}
+        run: |
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const assert = require('node:assert/strict');
+          const { GITHUB_REF_NAME: tag, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt,
+            GITHUB_SHA: commit, GITHUB_OUTPUT: output } = process.env;
+          const positive = s => typeof s === 'string' && /^[1-9]\d*$/.test(s);
+          assert(typeof tag === 'string' && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag),
+            'Invalid release tag');
+          assert(positive(run) && positive(attempt) && typeof commit === 'string' && /^[0-9a-f]{40}$/.test(commit),
+            'Invalid run metadata');
+
+          function current(json) {
+            let record;
+            try { record = JSON.parse(json); } catch { throw new Error('Invalid job outputs'); }
+            assert(record?.run_id === run && record.attempt === attempt && record.commit === commit,
+              'Outputs do not belong to this run attempt');
+            return record;
+          }
+          function installer(json, arch) {
+            const build = current(json);
+            const { file, artifact_id: id, sha256, artifact_digest } = build;
+            assert(file === `YAW_${tag.slice(1)}_${arch}-setup.exe`, 'Unexpected installer name');
+            assert(positive(id) && Number.isSafeInteger(Number(id)), 'Invalid artifact ID');
+            assert(typeof sha256 === 'string' && /^[0-9a-f]{64}$/.test(sha256) && artifact_digest === sha256,
+              'Invalid installer or upload digest');
+            return build;
+          }
+          const x64 = installer(process.env.BUILD_X64, 'x64');
+          const arm64 = installer(process.env.BUILD_ARM64, 'arm64');
+          assert(x64.artifact_id !== arm64.artifact_id && x64.sha256 !== arm64.sha256, 'Duplicate installer');
+          const sums = `${x64.sha256}  ${x64.file}\n${arm64.sha256}  ${arm64.file}\n`;
+          const digest = createHash('sha256').update(sums).digest('hex');
+
+          assert(current(process.env.ATTEST).manifest_sha256 === digest, 'Attested subjects changed');
+          fs.mkdirSync('x64');
+          fs.mkdirSync('arm64');
+          fs.appendFileSync(output, `x64_id=${x64.artifact_id}\narm64_id=${arm64.artifact_id}\n`);
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.bind.outputs.x64_id }}
+          path: x64
+          skip-decompress: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.bind.outputs.arm64_id }}
+          path: arm64
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Verify the downloads and create a draft for maintainer review
+        id: create_draft
+        shell: node {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          const fs = require('node:fs');
+          const { createHash } = require('node:crypto');
+          const { execFileSync } = require('node:child_process');
+          const assert = require('node:assert/strict');
+          const { GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: tag, GITHUB_SHA: commit, GH_TOKEN } = process.env;
+          const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+          const validSha = s => typeof s === 'string' && /^[0-9a-f]{40}$/.test(s);
+          assert(GH_TOKEN?.trim() && repo === 'tsaygree/yaw', 'Missing release credentials or wrong repository');
+          assert(typeof tag === 'string' && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)
+            && validSha(commit), 'Invalid release ref');
+
+          function parse(json) {
+            try { return JSON.parse(json); } catch { throw new Error('Invalid release data'); }
+          }
+          function download(arch, build) {
+            const name = `YAW_${tag.slice(1)}_${arch}-setup.exe`;
+            const dir = fs.lstatSync(arch);
+            assert(dir.isDirectory() && !dir.isSymbolicLink(), 'Invalid download directory');
+            const entries = fs.readdirSync(arch);
+            assert(entries.length === 1 && entries[0] === name && build?.file === name, 'Unexpected download');
+            const path = `${arch}/${name}`;
+            const stat = fs.lstatSync(path);
+            assert(stat.isFile() && !stat.isSymbolicLink() && stat.size > 0, 'Invalid installer');
+            const bytes = fs.readFileSync(path);
+            const hash = sha256(bytes);
+            assert(hash === build.sha256 && hash === build.artifact_digest, 'Download digest mismatch');
+            return { path, name, hash, size: bytes.length };
+          }
+          const x64 = download('x64', parse(process.env.BUILD_X64));
+          const arm64 = download('arm64', parse(process.env.BUILD_ARM64));
+          const sums = Buffer.from(`${x64.hash}  ${x64.name}\n${arm64.hash}  ${arm64.name}\n`, 'ascii');
+          const manifest = { name: 'SHA256SUMS.txt', hash: sha256(sums), size: sums.length };
+          assert(manifest.hash === parse(process.env.ATTEST)?.manifest_sha256, 'Attested subjects changed');
+          fs.writeFileSync(manifest.name, sums, { flag: 'wx' });
+
+          function gh(...args) {
+            try {
+              return execFileSync('gh', args, { encoding: 'utf8', stdio: 'pipe', maxBuffer: 64 * 1024 * 1024 });
+            } catch {
+              throw new Error('GitHub request failed. Inspect the tag and any draft before retrying.');
+            }
+          }
+          function checkTag() {
+            const ref = parse(gh('api', `repos/${repo}/git/ref/tags/${tag}`));
+            assert(ref?.ref === `refs/tags/${tag}`, 'Unexpected remote ref');
+            let target = ref.object;
+            const seen = new Set();
+            while (target?.type === 'tag') {
+              const { sha } = target;
+              assert(validSha(sha) && !seen.has(sha) && seen.size < 16, 'Invalid tag chain');
+              seen.add(sha);
+              const annotated = parse(gh('api', `repos/${repo}/git/tags/${sha}`));
+              assert(annotated?.sha === sha, 'Unexpected tag object');
+              target = annotated.object;
+            }
+            assert(target?.type === 'commit' && target.sha === commit, 'Release tag no longer matches commit');
+          }
+          function releases() {
+            const pages = parse(gh('api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`));
+            assert(Array.isArray(pages) && pages.length && pages.every(Array.isArray), 'Invalid release pages');
+            const all = pages.flat();
+            assert(all.every(r => typeof r?.tag_name === 'string'), 'Invalid release list');
+            return all.filter(r => r.tag_name === tag);
+          }
+
+          checkTag();
+          assert(releases().length === 0, 'Release or draft already exists');
+          gh('release', 'create', tag, x64.path, arm64.path, manifest.name, '--repo', repo,
+            '--verify-tag', '--draft', '--title', `YAW ${tag}`,
+            '--notes', 'Unsigned installers. Maintainer review required before publication.');
+
+          // Creation and uploads are separate requests. Leave any partial draft for inspection.
+          checkTag();
+          const matching = releases();
+          assert(matching.length === 1 && matching[0].draft === true, 'Expected one unpublished draft');
+          const { assets } = matching[0];
+          assert(Array.isArray(assets) && assets.length === 3, 'Expected three draft assets');
+          for (const { name, hash, size } of [x64, arm64, manifest]) {
+            const asset = assets.find(a => a?.name === name);
+            assert(asset?.state === 'uploaded' && asset.size === size && asset.digest === `sha256:${hash}`,
+              'Draft asset missing or changed');
+          }

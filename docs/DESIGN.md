@@ -2,7 +2,7 @@
 
 **Status:** Draft v0.6. The tech stack, the UI (clickable mockup at `design/mockup/index.html`)
 and the architecture (§4) are approved. The app and Windows installers build from source.
-Public binary releases remain blocked until code signing is in place (§13). See
+The v0.1 release plan uses unsigned installers, checksums and GitHub build provenance (§13). See
 [ROADMAP.md](ROADMAP.md) for the plan and development workflow.
 
 ## 1. Goal
@@ -666,18 +666,26 @@ YAW writes no logs. A problem is state, not a log line.
   prompt), no download (WebView2 comes with Windows 11), no updater, no service, no scheduled task.
   The app manifest is `asInvoker`. Single instance is per user session: a second start hands
   over to the running YAW and exits before it starts a tray icon or an engine; the running YAW
-  opens or focuses its settings window. Public releases require code signing (§13).
+  opens or focuses its settings window. The app and installer have no Windows publisher
+  signature. Windows may warn or block execution even after successful download checks (§13).
 - **Supply chain:** committed lockfiles used as is (`--locked`, `npm ci`); cargo-deny
   (advisories, licenses, bans, crates.io only); npm audit; a short npm list (solid-js,
   @tauri-apps/api, vite, vite-plugin-solid, typescript, vitest, Biome, and the Tauri CLI
   `@tauri-apps/cli`, build only: it packages the installer), and a new dependency
   needs a stated reason in its PR. GitHub Actions are pinned to exact commits. All workflows
-  require read-only permissions at every scope and forbid secrets. Release builds use no caches.
+  forbid the `secrets` context. CI, previews and release builds are read-only. Release uses
+  no caches. Only two jobs in the reviewed release workflow may request write permissions,
+  each on a fresh hosted runner without checkout or repository scripts. The provenance job
+  has `contents: read`, `id-token: write` for OIDC and `attestations: write`. The draft job
+  has only `contents: write`. These grants apply to the entire job. Only its final step
+  maps the built-in `github.token` to `GH_TOKEN` for the GitHub CLI.
   The repository-format workflow checker accepts only a restricted block-YAML subset and flags
   unsupported structural syntax. It checks decoded scalar values, rejects every secrets-context
   reference (including whole-context expressions and implicit `if` expressions), and distinguishes
-  expression code from quoted string literals. Actionlint checks GitHub syntax. These format and
-  permission checks do not establish that a remote action is safe or sandbox arbitrary run commands.
+  expression code from quoted string literals. It requires the complete reviewed `release.yml`
+  by SHA-256 and allows the three plain write grants only at their exact job and scope
+  paths in that file. Actionlint checks GitHub syntax. A change to the checker itself
+  needs review too. These checks cannot sandbox commands or make an untrusted revision safe.
   Gitleaks and a privacy script check repository content; Dependabot runs monthly, grouped.
   It skips solid-js major versions until vite-plugin-solid supports Solid 2: the plugin accepts only
   Solid 1, so a Solid 2 update would keep the whole grouped npm update from installing. Minor and patch
@@ -725,9 +733,10 @@ PNG screenshots made with synthetic data. Review the visible content as well as 
 | Secrets in Git history | gitleaks | Release gate, CI |
 | No local build paths in release files | Remap compiler paths and scan the app and NSIS installers | Windows CI (x64), release builds (x64 and ARM64) |
 | Third-party notices and corresponding source | Check the reviewed inventory against locked inputs offline. Verify materials, tool trees, rendered install and removal commands and actual compressed bytes on both packaging routes | Guardrails and each Windows installer build |
-| Pinned actions, restricted YAML, read-only permissions at every scope, no secrets or release caches | Workflow checker over decoded values, expressions, keys, permissions, triggers and every `uses:`. Actionlint checks GitHub syntax | CI |
-| Tag pushes stop before building. Only private manual runs upload unsigned previews | Tests of the Release job, step order, commands and conditions | Every cycle, CI |
-| Public releases require timestamped signatures from the approved certificate on both apps and both installers | `verify-signatures` runs Windows SDK SignTool and rejects warnings | Explicit Windows check outside `dev`, `gate` and workflows |
+| Pinned actions, restricted YAML, reviewed write grants only, no secrets context or release caches | Workflow checker over decoded values, expressions, keys, permissions, triggers and every `uses:` plus a whole-file pin for Release | Guardrails and CI |
+| Only new public version tags reach provenance and draft creation. Only private dispatches upload previews | Graph and mutation tests check the four jobs, triggers, actions, step order and permissions | Every cycle, CI |
+| Exactly two installers from the same run attempt and a matching checksum file reach one draft | Offline tests run the inline transfer checks with synthetic bytes and simulated GitHub responses, including failures | Every cycle, CI |
+| Optional future Authenticode check for both apps and both installers | `verify-signatures` runs Windows SDK SignTool against an approved leaf certificate and rejects warnings | Standalone Windows check outside `dev`, `gate` and workflows |
 | Format and lint | rustfmt, clippy, `tsc --strict`, Biome | Every cycle, CI |
 | The uninstaller cleans up what YAW wrote; the installer is per-user and downloads nothing | Installer script reading `tauri.conf.json`'s bundle keys, the hooks file and the names in the Rust sources; after the installer build, a check of Tauri's generated NSIS script and the files it includes | Every cycle (guardrails); release gate (installer build) |
 
@@ -753,22 +762,32 @@ maps exact files to the chosen install folder and selects checkout-local NSIS to
 The bundler gets the verified compiler and configuration paths and an empty user config
 directory. Both app architectures use the same x86 Unicode installer and plugins.
 The expanded script establishes destinations and cleanup. Full 7-Zip separately streams
-the app, resources and installer components for byte checks before any preview upload.
+the app, resources and installer components for byte checks before any upload.
 
-The Release workflow checks that a matching tag is stable, equals `v` plus the yaw package
-version and points to a commit on `origin/main`. Even a valid tag fails immediately afterwards,
-before installing UI dependencies, building or uploading. There is no draft job. Do not tag a
-release until signing is enabled. Agents never push version tags.
+On a new, unforced version tag in the public upstream repository, `build_x64` and
+`build_arm64` check the event commit, stable tag syntax, locked `yaw` package version
+and `origin/main` ancestry before installing UI dependencies. Both run guardrails
+and verify the app, NSIS installer and clean tree. Each uploads only its exact setup
+as a raw, one-day Actions artifact. Either installer can become public before the other
+build finishes. The separate `public-check` stays outside Release (§8).
 
-Manual runs build unsigned x64 and ARM64 installers on Windows. Only a dispatch from a private
-repository uploads the previews, retained for seven days. Windows may warn or block them,
-including Smart App Control when enabled. Local `app-build-arm64` and `installer-arm64` steps
-are outside both `dev` and `gate`. They need the Rust ARM64 target and Visual Studio ARM64 C++
-tools. ARM64 runtime validation needs an ARM64 PC.
+After both builds succeed, `attest` checks each filename, artifact ID, SHA-256 and raw
+upload digest against the same run, attempt and commit. It constructs `SHA256SUMS.txt`
+and records public GitHub build provenance for the two installer subjects. On success,
+`draft` independently validates both records and the checksum list's hash from `attest`,
+downloads by ID and rebuilds the list from the checked bytes. It checks the remote tag and existing
+releases before creating a draft, then rechecks the tag, draft and three uploaded assets.
+These operations are non-atomic. Failures require inspection. Only the maintainer pushes
+version tags and publishes after [draft review](RELEASING.md).
 
-The [release policy](RELEASING.md) describes the independent signer thumbprint and four files
-required by `node scripts/check.mjs verify-signatures`. Missing prerequisites or unsigned
-previews fail this check. It never signs files or authorizes publication.
+Manual runs build both unsigned installers even when dispatched on a tag. They never
+attest or create a draft. Only private dispatches upload previews, retained for seven days.
+Local `app-build-arm64` and `installer-arm64` steps are outside both `dev` and `gate`.
+They need the Rust ARM64 target and Visual Studio ARM64 C++ tools. ARM64 runtime
+validation needs an ARM64 PC.
+
+The [standalone signature check](RELEASING.md#check-existing-signatures) is for possible
+future signed builds. It fails on unsigned files and never signs or authorizes publication.
 
 ### 4.8 Repository layout
 
@@ -1591,9 +1610,11 @@ machine-specific details out of contributions to the public repository.
   notices or opens them in the webview.
 - Test data is either generated during the test or small synthetic files. The mockup's
   sample pictures are drawn in code.
-- Keep signing certificates and keys outside the repo. No workflow has signing access,
-  secrets or write permission (§4.6). Supply the approved thumbprint only to the verification
-  process. The check reports fixed failure categories without paths or certificate data.
+- Keep signing certificates and keys outside the repo. No workflow has Authenticode
+  signing access or uses the secrets context. The two privileged jobs use GitHub's built-in
+  permissions (§4.6). Treat tag artifacts and provenance as public even on an incomplete
+  run. Keep private previews out of public releases. Supply any future approved thumbprint
+  only to the standalone check, which reports fixed categories without certificate data.
 - No files from the development pipeline (state, reports, screenshots); they live outside
   the repo (ROADMAP.md).
 - CI runs the repository checks and gitleaks (§4.7). The privacy check looks for home and
@@ -2009,13 +2030,15 @@ v0.1 (M4).
 ## 13. Before a public release
 
 - YAW uses the [MIT License](../LICENSE).
-- Review the [bundled notices and source](RELEASING.md#third-party-notices-and-source)
-  against both final installers. Retain matching source and verify recipient access
-  to option-ext and the NSIS LZMA module before distributing binaries.
-- Approve a signing provider and protected release process. Sign, timestamp and verify the
-  app and installer for both architectures. Check the installed apps against the signed inputs
-  and assess the uninstaller. SmartScreen may still warn about new downloads.
-- Publish through GitHub Releases following the [release policy](RELEASING.md).
+- Before tagging, confirm distribution rights and review the [bundled notices and source](RELEASING.md#third-party-notices-and-source)
+  for both architectures. Retain matching source and verify recipient access to option-ext
+  and the NSIS LZMA module. Check the delivered files again on both final installers.
+- Restrict release tags to the maintainer and the reviewed, tested commit on `main`.
+  Verify both unsigned draft installers against `SHA256SUMS.txt` and GitHub build provenance
+  for that tag, commit and workflow. Verify installed bytes, install, upgrade and uninstall
+  on native Windows 11 x64 and ARM64. Document SmartScreen and Smart App Control behavior.
+- The maintainer reviews the draft and publishes manually through GitHub Releases following
+  the [release policy](RELEASING.md). Authenticode remains optional future work.
   Update discovery stays outside YAW (§8).
 - Review the repo history against §8.
 - Verify that branch protection on `main` requires **CI gate** to pass and blocks force
@@ -2132,3 +2155,4 @@ v0.1 (M4).
 | 2026-12-19 | Use `io.github.tsaygree.yaw-desktop` to tie the Windows notification identity and single-instance handover to this project's desktop app (§4.4). Keep YAW (Yet Another Wallpaper) because searches for both names found no exact match for a Windows wallpaper app in the results reviewed. Public GitHub results included unrelated `yaw` projects and YAWM (Yet Another Wallpaper Manager for Linux and Windows). WinGet found only unrelated substring matches. Microsoft Store searches in the configured market found neither name. On crates.io, `yaw` is a YAML editor. YAW's crates remain unpublished. |
 | 2026-12-19 | Block release tags after validation and remove the draft job until protected signing is ready. Keep all workflows read-only and free of secrets. Allow seven-day unsigned previews only on private manual runs. Preserve both app binaries during NSIS bundling and offer a standalone check of all four signatures against one approved certificate. |
 | 2026-12-21 | Ship reviewed third-party notices and option-ext source beside the app. Pin both local NSIS tool trees and check the generated script and actual compressed payload separately on each packaging route. |
+| 2026-12-27 | Ship unsigned x64 and ARM64 installers for v0.1 with `SHA256SUMS.txt` and GitHub build provenance. Isolate attestation and draft creation from read-only builds. The maintainer tags reviewed commits and publishes drafts manually. Authenticode remains optional for later. |

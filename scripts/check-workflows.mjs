@@ -1,10 +1,29 @@
 // GitHub Actions supply-chain rules (DESIGN.md section 4.6).
 // A repository-format checker for a closed YAML subset; actionlint checks GitHub syntax.
-// All workflows are read-only and must avoid the secrets context.
+// Only the reviewed release workflow may request the three grants below.
 // Usage: node scripts/check-workflows.mjs
+import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isMain, ROOT, report } from './lib.mjs';
+
+// Review the entire diff, including action updates, before replacing this pin with
+// the SHA-256 of the complete UTF-8 LF file (including comments and final LF). See RELEASING.md.
+const RELEASE_SHA256 = 'd58f9fd594fd34b1c907f85b73c7de808e3b33998bf07b33521e575d2da463a1';
+
+function reviewedRelease(text) {
+  return typeof text === 'string' && createHash('sha256').update(text).digest('hex') === RELEASE_SHA256;
+}
+
+function releaseWrite({ path, kind, quoted, value, inSequence }) {
+  if (kind !== 'scalar' || quoted || inSequence || value !== 'write') return false;
+  const [jobs, job, permissions, scope] = path;
+  if (path.length !== 4 || jobs !== 'jobs' || permissions !== 'permissions') return false;
+  return (
+    (job === 'attest' && (scope === 'id-token' || scope === 'attestations')) ||
+    (job === 'draft' && scope === 'contents')
+  );
+}
 
 const EVENT_LISTS = new Set([
   'branches',
@@ -198,6 +217,7 @@ export function checkWorkflow(name, text) {
   const findings = new Set();
   const add = (line, message) => findings.add(`${name}:${line}: ${message}`);
   const isRelease = name === 'release.yml';
+  const reviewed = isRelease && reviewedRelease(text);
   const nodes = [];
   const root = { path: [], indent: -1, kind: 'mapping', keys: new Set() };
   const stack = [root];
@@ -291,6 +311,8 @@ export function checkWorkflow(name, text) {
       continue;
     }
     const node = { ...parsed, key, path, line: n, indent: indent + (sequence ? 2 : 0), keys: new Set() };
+    // Sequence items share their parent's path. A grant must use block mappings throughout.
+    node.inSequence = stack.some((ancestor) => ancestor.kind === 'item');
     if (parent.keys.has(key)) add(n, 'unsupported duplicate key');
     parent.keys.add(key);
     nodes.push(node);
@@ -328,6 +350,7 @@ export function checkWorkflow(name, text) {
 
   const permission = (node, grant, valid) => {
     if (valid.includes(grant)) return;
+    if (reviewed && releaseWrite(node)) return;
     if (grant !== 'write' && grant !== 'write-all') add(node.line, 'unsupported permission syntax');
     else if (node.path[0] === 'permissions') add(node.line, 'top-level write permissions are forbidden');
     else if (grant === 'write-all') add(node.line, 'write-all permission is forbidden');
@@ -385,12 +408,24 @@ export function checkWorkflow(name, text) {
   return [...findings];
 }
 
+/** Repository policy also requires the reviewed workflow, even if no file requests writes. */
+export function checkWorkflows(files) {
+  const findings = files.size ? [] : ['.github/workflows: no workflows found'];
+  if (!reviewedRelease(files.get('release.yml')))
+    findings.push('.github/workflows: missing or changed reviewed release.yml');
+  for (const [name, text] of files) findings.push(...checkWorkflow(name, text));
+  return findings;
+}
+
 function main() {
   const dir = join(ROOT, '.github', 'workflows');
-  const files = existsSync(dir) ? readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)) : [];
-  const findings = files.length ? [] : ['.github/workflows: no workflows found'];
-  for (const file of files) findings.push(...checkWorkflow(file, readFileSync(join(dir, file), 'utf8')));
-  report('workflows', findings);
+  const files = new Map();
+  if (existsSync(dir)) {
+    for (const name of readdirSync(dir)) {
+      if (/\.ya?ml$/i.test(name)) files.set(name, readFileSync(join(dir, name), 'utf8'));
+    }
+  }
+  report('workflows', checkWorkflows(files));
 }
 
 if (isMain(import.meta.url)) main();

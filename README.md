@@ -19,88 +19,59 @@ wallpaper in both modes. You can choose a different background for each display.
 
 ## Installation and updates
 
-**Before the first public release**, you can [build from reviewed source](#development)
-where your PC's policy permits it. **YAW and its installer are unsigned.** Neither has a
-Windows publisher signature. Check the [Windows limits](#startup-notifications-and-installation)
-before installing.
+1. Open [GitHub Releases](https://github.com/tsaygree/yaw/releases/latest) and look under **Assets**.
+2. Download the installer ending in `_x64-setup.exe` or `_arm64-setup.exe` to match your PC.
+   To check which one you need, go to **Settings → System → About → System type**.
+3. Double-click the installer and follow the prompts. YAW installs for your Windows account
+   without administrator rights.
 
-Once a release is published, use the project's [GitHub Releases](https://github.com/tsaygree/yaw/releases)
-page. Check **Settings → System → About → System type**. Download `SHA256SUMS.txt` and
-just **one** installer from the same release into a new, empty folder.
+**YAW and its installer are unsigned.** Windows may show a warning or block them.
+See [Windows limits](#startup-notifications-and-installation).
 
-| Processor | Installer |
-| --- | --- |
-| x64 | `YAW_<version>_x64-setup.exe` |
-| ARM64 | `YAW_<version>_arm64-setup.exe` |
+<a name="verify-your-download"></a>
+<details>
+<summary>Verify your download before installing (optional)</summary>
 
-### Verify your download
-
-Get the stable tag (`vMAJOR.MINOR.PATCH`) and its full 40-character commit ID from the
-[upstream repository](https://github.com/tsaygree/yaw). Check that the tag points to the
-reviewed revision on `main` you trust, including its [Release workflow](.github/workflows/release.yml).
-Use the commit ID even for an annotated tag. Never take these values from a checksum file.
-
-Install a current [GitHub CLI](https://cli.github.com/) and sign in with `gh auth login`
-for GitHub.com. Open PowerShell in the download folder. Replace both placeholders and
-set `$arch` to `x64` or `arm64`. Run the whole block **before running setup**.
+Download `SHA256SUMS.txt` from the same release. Open PowerShell in the download folder
+and replace the example filename with the one you downloaded.
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $tag = '<trusted-stable-tag>'
-    $commit = '<full-reviewed-commit>'
-    $arch = 'x64'
-    if ($tag -cnotmatch '\Av(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2}\z' -or
-        $commit -cnotmatch '\A[0-9a-f]{40}\z' -or $arch -cnotin 'x64','arm64') {
-        throw 'Check the tag, commit and architecture.'
-    }
-    $version = $tag.Substring(1)
-    $file = "YAW_${version}_${arch}-setup.exe"
-    $items = @(Get-ChildItem -LiteralPath . -Force)
-    if ($items.Count -ne 2) { throw 'Use a folder with only the two downloads.' }
-    foreach ($name in $file, 'SHA256SUMS.txt') {
-        if ($items.Name -cnotcontains $name) { throw 'Unexpected filename.' }
-        $item = Get-Item -LiteralPath $name
-        if ($item.PSIsContainer -or $item.Length -le 0 -or
-            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unexpected file.' }
-    }
-    $bytes = [IO.File]::ReadAllBytes((Get-Item -LiteralPath 'SHA256SUMS.txt').FullName)
-    $text = [Text.Encoding]::ASCII.GetString($bytes)
-    $pattern = '\A([0-9a-f]{64})  ' + [regex]::Escape("YAW_${version}_x64-setup.exe") +
-               '\n([0-9a-f]{64})  ' + [regex]::Escape("YAW_${version}_arm64-setup.exe") + '\n\z'
-    $checks = [regex]::Match($text, $pattern)
-    if (!$checks.Success) { throw 'Invalid or ambiguous checksum list.' }
-    $index = if ($arch -ceq 'x64') { 1 } else { 2 }
-    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($hash -cne $checks.Groups[$index].Value) { throw 'Installer checksum mismatch.' }
-    gh attestation verify "$file" --repo tsaygree/yaw `
-        --signer-workflow tsaygree/yaw/.github/workflows/release.yml `
-        --source-ref "refs/tags/$tag" --source-digest "$commit" --deny-self-hosted-runners
-    if ($LASTEXITCODE -ne 0) { throw 'Build provenance verification failed.' }
-    "Verified $file"
-}
+$file = 'YAW_0.1.0_x64-setup.exe'
+(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
-**Stop on any error, missing evidence or mismatch.** A matching checksum detects changes
-to the file, but someone could replace both downloads. [Build provenance](https://cli.github.com/manual/gh_attestation_verify)
-links the installer bytes to the GitHub-hosted workflow and source revision. It covers
-the two installers. The checksum list itself is outside that attestation. Neither check
-establishes Windows publisher trust or guarantees the software is safe.
+Compare the result with the hash beside that filename in `SHA256SUMS.txt`.
 
-### Install and update
+To check that YAW's release workflow built the installer, sign in to the
+[GitHub CLI](https://cli.github.com/) with `gh auth login`. In the same PowerShell window,
+run this command with the tag for your release.
 
-After successful verification, run the exact installer you checked if Windows permits it.
-It installs for your Windows account without administrator rights.
+```powershell
+gh attestation verify "$file" --repo tsaygree/yaw `
+    --signer-workflow tsaygree/yaw/.github/workflows/release.yml `
+    --source-ref refs/tags/v0.1.0 --deny-self-hosted-runners
+```
+
+**If a check fails or a hash is missing or different, don't run the installer.**
+These checks don't provide a Windows publisher signature. The
+[full verification script](docs/RELEASING.md#4-verify-the-three-draft-assets)
+checks both installers against the checksum file, release tag and reviewed commit.
+
+</details>
+
+**To update**, compare the version in **About YAW** with the latest release. YAW doesn't
+check for updates. Download the new installer, choose **Exit** from YAW's tray menu
+and install over the existing version. Keep your application data to save your settings.
+
+<details>
+<summary>Third-party licenses and source code</summary>
 
 Open `THIRD-PARTY-NOTICES.txt` next to `yaw.exe` for licenses and source instructions.
 The `ThirdParty` folder includes the unmodified option-ext source, its MPL-2.0 license
 and Rust library notices. These files follow your chosen install folder. Uninstalling
 removes them even if you keep your settings.
 
-YAW doesn't check for updates. Compare **About YAW** with the latest published release.
-For each upgrade, [verify the new download](#verify-your-download), choose **Exit** from
-the tray menu and install over your existing version, keeping your application data.
-See the [release policy](docs/RELEASING.md) for the checks before publication.
+</details>
 
 ## Set up your day
 
